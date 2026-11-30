@@ -100,7 +100,7 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
   const isCalendar = pathname === '/hotel/calendar';
 
   return (
-    <header className="min-h-14 md:min-h-16 border-b border-slate-800 bg-[#0f172a]/60 backdrop-blur-md px-3 md:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 relative z-30">
+    <header className="min-h-14 lg:h-16 border-b border-slate-800 bg-[#0f172a]/60 backdrop-blur-md px-3 md:px-4 py-2 lg:py-0 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 shrink-0 relative z-30">
       {/* Left: Sidebar Toggle + Property */}
       <div className="flex items-center gap-2 md:gap-3 shrink-0">
         {/* Sidebar Toggle Button */}
@@ -148,13 +148,13 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
         </div>
       </div>
 
-      {/* Center: Live Room Status Ticker — hidden on mobile */}
-      <div className="hidden lg:flex flex-1 justify-center px-4">
+      {/* Center: Live Room Status Ticker — hidden on mobile/tablet, truncates cleanly on laptop */}
+      <div className="hidden lg:flex flex-1 min-w-0 overflow-hidden justify-center px-2">
         <RoomStatusTicker />
       </div>
 
       {/* Right Action Tray */}
-      <div className="flex flex-wrap items-center gap-1.5 md:gap-3">
+      <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 md:gap-2.5 lg:shrink-0">
         {/* Owner Hub shortcut button for Hotel Admins & Owners */}
         {(session?.role === 'HOTEL_ADMIN' || session?.role === 'SUPER_ADMIN' || session?.role === 'RESTAURANTS_ADMIN') && (
           <button
