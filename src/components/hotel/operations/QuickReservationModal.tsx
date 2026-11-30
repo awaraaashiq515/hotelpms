@@ -80,6 +80,27 @@ interface QuickReservationModalProps {
     billingAddress?: string;
     segment?: string;
   } | null;
+  initialEmailBooking?: {
+    id: string;
+    source?: string;
+    subject?: string;
+    guestName?: string;
+    guestEmail?: string;
+    guestPhone?: string;
+    checkIn?: string;
+    checkOut?: string;
+    amount?: number;
+    adults?: number;
+    children?: number;
+    mealPlan?: string;
+    roomCategory?: string;
+    roomsCount?: number;
+    specialRequests?: string;
+    isPrepaid?: boolean;
+    gstNumber?: string;
+    companyName?: string;
+    billingAddress?: string;
+  } | null;
 }
 
 // Room allocation mode
@@ -203,8 +224,11 @@ export function QuickReservationModal({
   initialDepartureDate,
   initialRoomId,
   initialGuestData,
+  initialEmailBooking,
 }: QuickReservationModalProps) {
   const [mounted, setMounted] = useState(false);
+  const [aiReadingEmail, setAiReadingEmail] = useState(false);
+  const [aiFilledFromEmail, setAiFilledFromEmail] = useState(false);
   useEffect(() => {
     setMounted(true);
   }, []);
@@ -541,8 +565,126 @@ export function QuickReservationModal({
         setSelectedRoomId(first.id);
         setRatePerNight(first.baseRate || 3500);
       }
+
+      // ── Auto-fill from OTA / Email Booking + Run Gemini AI ──
+      if (initialEmailBooking?.id) {
+        setAiFilledFromEmail(false);
+        const applyEmailFields = (ebData: {
+          guestName?: string | null;
+          guestEmail?: string | null;
+          guestPhone?: string | null;
+          checkIn?: string | null;
+          checkOut?: string | null;
+          amount?: number | null;
+          adults?: number | null;
+          children?: number | null;
+          mealPlan?: string | null;
+          roomCategory?: string | null;
+          matchedRoomTypeId?: string | null;
+          roomsCount?: number | null;
+          specialRequests?: string | null;
+          isPrepaid?: boolean | null;
+          gstNumber?: string | null;
+          companyName?: string | null;
+          billingAddress?: string | null;
+        }) => {
+          if (ebData.guestName) {
+            const parts = ebData.guestName.trim().split(/\s+/);
+            setGuestFirstName(parts[0] || '');
+            setGuestLastName(parts.slice(1).join(' ') || '');
+          }
+          if (ebData.guestEmail) setGuestEmail(ebData.guestEmail);
+          if (ebData.guestPhone) setGuestMobile(ebData.guestPhone);
+          if (ebData.checkIn) setArrivalDate(ebData.checkIn);
+          if (ebData.checkOut) setDepartureDate(ebData.checkOut);
+          if (ebData.adults) setAdults(ebData.adults);
+          if (ebData.children !== undefined && ebData.children !== null) setChildren(ebData.children);
+          if (ebData.mealPlan) {
+            const mp = ebData.mealPlan === 'RO' ? 'EP' : ebData.mealPlan;
+            setMealPlan(mp);
+          }
+          if (ebData.specialRequests) setGuestNotes(ebData.specialRequests);
+          if (ebData.amount && Number(ebData.amount) > 0) {
+            setCustomTotalOverride(Number(ebData.amount));
+            if (ebData.isPrepaid) {
+              setAdvanceAmount(Number(ebData.amount));
+            }
+          }
+          if (ebData.gstNumber || ebData.companyName) {
+            setIsCorporateBooking(true);
+            if (ebData.companyName) setCompanyName(ebData.companyName);
+            if (ebData.gstNumber) setGstNumber(ebData.gstNumber);
+            if (ebData.billingAddress) setBillingAddress(ebData.billingAddress);
+          }
+
+          // Match room category & auto-select 1 or 2+ rooms
+          if (roomsList.length > 0) {
+            let matchingRooms = roomsList;
+            if (ebData.matchedRoomTypeId) {
+              const byId = roomsList.filter((r) => r.roomTypeId === ebData.matchedRoomTypeId);
+              if (byId.length > 0) matchingRooms = byId;
+            } else if (ebData.roomCategory) {
+              const cat = ebData.roomCategory.toLowerCase();
+              const byName = roomsList.filter(
+                (r) =>
+                  r.roomTypeName.toLowerCase().includes(cat) ||
+                  cat.includes(r.roomTypeName.toLowerCase().replace(/\s+room$/i, '').trim())
+              );
+              if (byName.length > 0) matchingRooms = byName;
+            }
+            const availableMatching = matchingRooms.filter((r) => r.status !== 'OCCUPIED');
+            const pool = availableMatching.length > 0 ? availableMatching : matchingRooms;
+            if (pool[0]) {
+              setSelectedRoomId(pool[0].id);
+              setSelectedRoomTypeId(pool[0].roomTypeId);
+              setRatePerNight(pool[0].baseRate || 3500);
+            }
+            if ((ebData.roomsCount || 1) >= 2 && pool[1]) {
+              setRoomAllocMode('link');
+              setLinkedRoomId(pool[1].id);
+            }
+          }
+        };
+
+        applyEmailFields(initialEmailBooking);
+
+        setAiReadingEmail(true);
+        fetch('/api/hotel/email-bookings/ai-parse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ emailBookingId: initialEmailBooking.id }),
+        })
+          .then((r) => r.json())
+          .then((json) => {
+            if (json.success && json.data) {
+              const ai = json.data;
+              applyEmailFields({
+                guestName: ai.guestName,
+                guestEmail: ai.guestEmail,
+                guestPhone: ai.guestPhone,
+                checkIn: ai.checkInIso,
+                checkOut: ai.checkOutIso,
+                amount: ai.amount ?? ai.grossAmount,
+                adults: ai.adults,
+                children: ai.children,
+                mealPlan: ai.mealPlan,
+                roomCategory: ai.roomCategory,
+                matchedRoomTypeId: ai.matchedRoomTypeId,
+                roomsCount: ai.roomsCount,
+                specialRequests: ai.specialRequests,
+                isPrepaid: ai.isPrepaid,
+                gstNumber: ai.gstNumber,
+                companyName: ai.companyName,
+                billingAddress: ai.billingAddress,
+              });
+              if (ai.usedAi) setAiFilledFromEmail(true);
+            }
+          })
+          .catch(() => {})
+          .finally(() => setAiReadingEmail(false));
+      }
     }
-  }, [isOpen, initialArrivalDate, initialDepartureDate, initialRoomId, roomsList, initialGuestData]);
+  }, [isOpen, initialArrivalDate, initialDepartureDate, initialRoomId, roomsList, initialGuestData, initialEmailBooking]);
 
   // Update room rate when room selection changes
   const handleRoomChange = (rId: string) => {
@@ -732,7 +874,7 @@ export function QuickReservationModal({
       scrollToSection('guest');
       return;
     }
-    if (!guestMobile.trim()) {
+    if (!initialEmailBooking?.id && !guestMobile.trim()) {
       alert('Please enter guest mobile number.');
       scrollToSection('guest');
       return;
@@ -835,14 +977,56 @@ export function QuickReservationModal({
         billingAddress: isCorporateBooking && billingAddress.trim() ? billingAddress.trim() : null,
       };
 
-      const res = await fetch('/api/hotel/bookings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+      let res: Response;
+      if (initialEmailBooking?.id) {
+        const assignedRoomIds = [
+          selectedRoom?.id,
+          roomAllocMode === 'link' && linkedRoomId ? linkedRoomId : '',
+        ].filter(Boolean) as string[];
+
+        res = await fetch('/api/hotel/email-bookings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            emailBookingId: initialEmailBooking.id,
+            action: 'IMPORT',
+            guestName: `${guestFirstName.trim()} ${guestLastName.trim()}`.trim(),
+            guestEmail: guestEmail.trim(),
+            guestPhone: guestMobile.trim(),
+            checkIn: arrivalDate,
+            checkOut: departureDate,
+            amount: computedGrandTotal,
+            advanceAmount: Number(advanceAmount || 0),
+            roomTypeId: selectedRoom?.roomTypeId,
+            assignedRoomId: assignedRoomIds[0] || null,
+            assignedRoomIds,
+            adults: Number(adults || 1),
+            children: Number(children || 0),
+            mealPlan: mealPlan === 'EP' ? 'RO' : mealPlan,
+            poolAccess: poolPackageId !== 'NONE',
+            poolPackage: selectedPoolObj?.id || 'NONE',
+            poolPassCost: selectedPoolObj?.price || 0,
+            spaPackage: selectedSpaObj?.id || 'NONE',
+            spaPackageCost: selectedSpaObj?.price || 0,
+            addOnNotes: fullNotes,
+            gstNumber: isCorporateBooking && gstNumber.trim() ? gstNumber.trim().toUpperCase() : null,
+            companyName: isCorporateBooking && companyName.trim() ? companyName.trim() : null,
+            billingAddress: isCorporateBooking && billingAddress.trim() ? billingAddress.trim() : null,
+          }),
+        });
+      } else {
+        res = await fetch('/api/hotel/bookings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      }
 
       const data = await res.json();
       if (data.success) {
+        if (initialEmailBooking?.id && data.message) {
+          toast.success(data.message);
+        }
         onCreated();
         onClose();
         // Reset state
@@ -1018,6 +1202,34 @@ export function QuickReservationModal({
           onSubmit={handleSubmit}
           className="flex-1 overflow-y-auto p-6 space-y-6 scroll-smooth"
         >
+          {initialEmailBooking?.id && (
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-indigo-950/70 via-slate-900 to-cyan-950/60 border border-cyan-500/30 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-300 shrink-0">
+                  {aiReadingEmail ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-white">
+                      {initialEmailBooking.source || 'OTA / Email'} Reservation
+                    </span>
+                    {aiReadingEmail ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 animate-pulse">
+                        Gemini AI reading email...
+                      </span>
+                    ) : aiFilledFromEmail ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        ✨ Gemini AI Auto-Filled
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    All details from the email have been filled into your standard booking form. Verify room(s) &amp; confirm.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
           {/* ══════════════════════════════════════════════════════════════════
               SECTION 1: GUEST DETAILS & ID PROOF (KYC)
              ══════════════════════════════════════════════════════════════════ */}

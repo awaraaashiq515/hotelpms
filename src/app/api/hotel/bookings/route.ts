@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { sendAuthKeyWhatsAppTemplate, sendWhatsAppMessage, sendMetaWhatsAppTemplate } from '@/lib/whatsapp';
+import { sendBookingConfirmationEmail } from '@/lib/mail';
 import { maskAadhaar } from '@/lib/hotel/security-utils';
 import { checkRoomAvailability } from '@/server/services/availability.service';
 
@@ -638,6 +639,33 @@ export async function POST(request: NextRequest) {
       }
     }
 
+
+    // ── Auto-send Booking Confirmation Email to Guest (if email provided) ──
+    if (guestEmail && guestEmail.includes('@') && property?.id) {
+      const allottedRooms = (reservation.rooms || [])
+        .map((r: any) => r.room?.roomNumber)
+        .filter(Boolean) as string[];
+      sendBookingConfirmationEmail({
+        propertyId: property.id,
+        propertyName: property.name || 'Hotel',
+        to: guestEmail,
+        bookingNo: reservation.bookingNo,
+        guestName: guestFirstName || 'Guest',
+        checkIn: new Date(reservation.arrivalDate),
+        checkOut: new Date(reservation.departureDate),
+        roomCategory: reservation.roomType?.name || 'Standard Room',
+        roomNumbers: allottedRooms,
+        roomsCount: Math.max(1, allottedRooms.length),
+        adults: reservation.adults,
+        children: reservation.children,
+        mealPlan: reservation.mealPlan || 'RO',
+        totalAmount: Number(reservation.totalAmount || 0),
+        advanceAmount: Number(reservation.advanceAmount || 0),
+        dueAmount: Number(reservation.dueAmount || 0),
+        source: 'Direct Reservation',
+        notes: reservation.addOnNotes || null,
+      }).catch((err) => console.error('[Direct Booking Email Error]:', err));
+    }
 
     return apiResponse(reservation, 'Booking created successfully', 201);
   } catch (error) {

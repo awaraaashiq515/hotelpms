@@ -149,8 +149,16 @@ function BookingsContent() {
   // Email / OTA Bookings State
   const [emailBookings, setEmailBookings] = useState<any[]>([]);
   const [selectedEmailBooking, setSelectedEmailBooking] = useState<any | null>(null);
+  const [activeEmailBookingForWizard, setActiveEmailBookingForWizard] = useState<any | null>(null);
   const [importEmailModalBooking, setImportEmailModalBooking] = useState<any | null>(null);
   const [importingEmail, setImportingEmail] = useState(false);
+  const [syncingGmail, setSyncingGmail] = useState(false);
+  const [aiParsingEmail, setAiParsingEmail] = useState(false);
+  const [aiExtracted, setAiExtracted] = useState(false);
+  const [isPasteEmailModalOpen, setIsPasteEmailModalOpen] = useState(false);
+  const [pasteEmailSubject, setPasteEmailSubject] = useState('');
+  const [pasteEmailBody, setPasteEmailBody] = useState('');
+  const [parsingPastedEmail, setParsingPastedEmail] = useState(false);
   const [emailImportForm, setEmailImportForm] = useState({
     id: '',
     guestName: '',
@@ -162,6 +170,7 @@ function BookingsContent() {
     advanceAmount: '',
     roomTypeId: '',
     assignedRoomId: '',
+    assignedRoomIds: [] as string[],
     adults: 2,
     children: 0,
     mealPlan: 'RO' as 'RO' | 'CP' | 'MAP' | 'AP',
@@ -174,6 +183,9 @@ function BookingsContent() {
     netPayout: 0,
     commissionAmount: 0,
     paymentMode: '',
+    gstNumber: '',
+    companyName: '',
+    billingAddress: '',
   });
 
   const [bookings, setBookings] = useState<any[]>([]);
@@ -183,7 +195,16 @@ function BookingsContent() {
   const [searchQuery, setSearchQuery] = useState('');
 
   // Advanced Booking Filters (Date & Source & Agent)
-  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'DIRECT' | 'AGENT' | 'EMAIL'>('ALL');
+  const paramSource = searchParams.get('source')?.toUpperCase();
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'DIRECT' | 'AGENT' | 'EMAIL'>(
+    paramSource === 'EMAIL' || paramSource === 'DIRECT' || paramSource === 'AGENT' ? paramSource : 'ALL'
+  );
+
+  useEffect(() => {
+    if (paramSource === 'EMAIL' || paramSource === 'DIRECT' || paramSource === 'AGENT' || paramSource === 'ALL') {
+      setSourceFilter(paramSource);
+    }
+  }, [paramSource]);
   const [selectedAgentId, setSelectedAgentId] = useState<string>('ALL');
   const [bookingStatusFilter, setBookingStatusFilter] = useState<string>('ALL');
   const [datePreset, setDatePreset] = useState<'ALL' | 'TODAY' | 'TOMORROW' | 'THIS_WEEK' | 'THIS_MONTH' | 'CUSTOM'>('ALL');
@@ -411,6 +432,174 @@ function BookingsContent() {
     return () => clearInterval(timer);
   }, []);
 
+  const runGeminiEmailParse = async (emailBookingId: string) => {
+    if (!emailBookingId) return;
+    setAiParsingEmail(true);
+    try {
+      const res = await fetch('/api/hotel/email-bookings/ai-parse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ emailBookingId }),
+      });
+      const json = await res.json();
+      if (json.success && json.data) {
+        const ai = json.data;
+        const nextCheckIn = ai.checkInIso || '';
+        const nextCheckOut = ai.checkOutIso || '';
+        setEmailImportForm((prev) => {
+          const ci = nextCheckIn || prev.checkIn;
+          const co = nextCheckOut || prev.checkOut;
+          const nextRoomTypeId =
+            ai.matchedRoomTypeId ||
+            matchRoomTypeFromCategory(ai.roomCategory, roomTypes)?.id ||
+            prev.roomTypeId;
+          const avail = getAvailableRoomsForCategory(nextRoomTypeId, rooms, bookings, ci, co);
+          const countNeeded = Math.max(1, Number(ai.roomsCount || prev.roomsCount || 1));
+          const readyRooms = avail.filter((r: any) => r.isReady);
+          const pickedRooms = (readyRooms.length >= countNeeded ? readyRooms : avail).slice(0, countNeeded).map((r: any) => r.id);
+          const nextAmt = ai.amount ?? ai.grossAmount ?? (prev.amount ? Number(prev.amount) : 0);
+          return {
+            ...prev,
+            guestName: ai.guestName || prev.guestName,
+            guestEmail: ai.guestEmail || prev.guestEmail,
+            guestPhone: ai.guestPhone || prev.guestPhone,
+            checkIn: ci,
+            checkOut: co,
+            amount: nextAmt ? String(nextAmt) : prev.amount,
+            advanceAmount: ai.isPrepaid && nextAmt ? String(nextAmt) : prev.advanceAmount,
+            roomTypeId: nextRoomTypeId,
+            assignedRoomId: pickedRooms[0] || prev.assignedRoomId,
+            assignedRoomIds: pickedRooms.length > 0 ? pickedRooms : prev.assignedRoomIds,
+            adults: ai.adults || prev.adults,
+            children: ai.children ?? prev.children,
+            mealPlan: ai.mealPlan || prev.mealPlan,
+            source: ai.source || prev.source,
+            detectedRoomCategory: ai.roomCategory || prev.detectedRoomCategory,
+            roomsCount: ai.roomsCount || prev.roomsCount,
+            addOnNotes: ai.specialRequests || prev.addOnNotes,
+            isPrepaid: typeof ai.isPrepaid === 'boolean' ? ai.isPrepaid : prev.isPrepaid,
+            grossAmount: ai.grossAmount ?? prev.grossAmount,
+            netPayout: ai.netPayout ?? prev.netPayout,
+            commissionAmount: ai.commissionAmount ?? prev.commissionAmount,
+            paymentMode: ai.paymentMode || prev.paymentMode,
+            gstNumber: ai.gstNumber || prev.gstNumber,
+            companyName: ai.companyName || prev.companyName,
+            billingAddress: ai.billingAddress || prev.billingAddress,
+          };
+        });
+        setAiExtracted(!!ai.usedAi);
+        if (ai.usedAi) {
+          toast.success('Gemini AI read the email and auto-filled all details!');
+        }
+      }
+    } catch {
+      // keep fallback parsed values if AI call fails
+    } finally {
+      setAiParsingEmail(false);
+    }
+  };
+
+  const handleSyncGmailNow = async () => {
+    setSyncingGmail(true);
+    try {
+      const res = await fetch('/api/hotel/email-bookings/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const json = await res.json();
+      if (json.success) {
+        toast.success(json.message || 'Gmail sync completed');
+        silentReloadBookings();
+      } else {
+        toast.error(json.message || 'Gmail sync failed');
+      }
+    } catch {
+      toast.error('Network error syncing Gmail');
+    } finally {
+      setSyncingGmail(false);
+    }
+  };
+
+  const handlePasteEmailAiExtract = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pasteEmailBody.trim() && !pasteEmailSubject.trim()) {
+      toast.error('Please paste email subject or body');
+      return;
+    }
+    setParsingPastedEmail(true);
+    try {
+      const res = await fetch('/api/hotel/email-bookings/ai-parse', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rawSubject: pasteEmailSubject.trim() || 'OTA Booking Email',
+          rawBody: pasteEmailBody.trim(),
+          createRecord: true,
+        }),
+      });
+      const json = await res.json();
+      if (json.success && json.emailBooking) {
+        const eb = json.emailBooking;
+        const ai = json.data || {};
+        const checkInStr = ai.checkInIso || (eb.checkIn ? new Date(eb.checkIn).toISOString().split('T')[0] : '');
+        const checkOutStr = ai.checkOutIso || (eb.checkOut ? new Date(eb.checkOut).toISOString().split('T')[0] : '');
+        const selectedRoomTypeId =
+          ai.matchedRoomTypeId ||
+          matchRoomTypeFromCategory(ai.roomCategory, roomTypes)?.id ||
+          roomTypes[0]?.id ||
+          '';
+        const avail = getAvailableRoomsForCategory(selectedRoomTypeId, rooms, bookings, checkInStr, checkOutStr);
+        const countNeeded = Math.max(1, Number(ai.roomsCount || 1));
+        const readyRooms = avail.filter((r: any) => r.isReady);
+        const pickedRooms = (readyRooms.length >= countNeeded ? readyRooms : avail).slice(0, countNeeded).map((r: any) => r.id);
+        const totalAmt = ai.amount ?? eb.amount ?? 0;
+
+        setEmailImportForm({
+          id: eb.id,
+          guestName: ai.guestName || eb.guestName || 'OTA Guest',
+          guestEmail: ai.guestEmail || eb.guestEmail || '',
+          guestPhone: ai.guestPhone || eb.guestPhone || '',
+          checkIn: checkInStr,
+          checkOut: checkOutStr,
+          amount: totalAmt ? String(totalAmt) : '',
+          advanceAmount: ai.isPrepaid && totalAmt ? String(totalAmt) : '',
+          roomTypeId: selectedRoomTypeId,
+          assignedRoomId: pickedRooms[0] || '',
+          assignedRoomIds: pickedRooms,
+          adults: ai.adults || 2,
+          children: ai.children || 0,
+          mealPlan: ai.mealPlan || 'RO',
+          source: ai.source || eb.source || 'Direct',
+          detectedRoomCategory: ai.roomCategory || '',
+          roomsCount: ai.roomsCount || 1,
+          addOnNotes: ai.specialRequests || '',
+          isPrepaid: !!ai.isPrepaid,
+          grossAmount: ai.grossAmount || 0,
+          netPayout: ai.netPayout || 0,
+          commissionAmount: ai.commissionAmount || 0,
+          paymentMode: ai.paymentMode || '',
+          gstNumber: ai.gstNumber || '',
+          companyName: ai.companyName || '',
+          billingAddress: ai.billingAddress || '',
+        });
+        setAiExtracted(!!ai.usedAi);
+        setIsPasteEmailModalOpen(false);
+        setPasteEmailSubject('');
+        setPasteEmailBody('');
+        setImportEmailModalBooking(eb);
+        silentReloadBookings();
+        toast.success(ai.usedAi ? 'Gemini AI read the email & pre-filled everything!' : 'Email parsed & ready to confirm!');
+      } else {
+        toast.error(json.message || 'Could not parse email');
+      }
+    } catch {
+      toast.error('Network error parsing email');
+    } finally {
+      setParsingPastedEmail(false);
+    }
+  };
+
   const openEmailImportModal = (bookingRow: any) => {
     const eb = bookingRow.emailBooking || bookingRow;
     const parsed =
@@ -426,38 +615,28 @@ function BookingsContent() {
 
     const checkInStr = toDateStr(parsed.checkIn || eb.checkIn || bookingRow.arrivalDate);
     const checkOutStr = toDateStr(parsed.checkOut || eb.checkOut || bookingRow.departureDate);
-    const matchedRT = matchRoomTypeFromCategory(parsed.roomCategory, roomTypes);
-    const selectedRoomTypeId = matchedRT?.id || roomTypes[0]?.id || '';
-    const availableRooms = getAvailableRoomsForCategory(selectedRoomTypeId, rooms, bookings, checkInStr, checkOutStr);
-    const autoRoom = availableRooms.find((r: any) => r.isReady) || availableRooms[0];
     const totalAmt = parsed.amount ?? eb.amount ?? bookingRow.totalAmount ?? 0;
 
-    setEmailImportForm({
+    setActiveEmailBookingForWizard({
       id: eb.id,
-      guestName: parsed.guestName || eb.guestName || bookingRow.guestName || 'OTA Guest',
+      source: parsed.source || eb.source || bookingRow.source || 'OTA / Email',
+      subject: eb.subject || '',
+      guestName: parsed.guestName || eb.guestName || bookingRow.guestName || '',
       guestEmail: parsed.guestEmail || eb.guestEmail || bookingRow.guestEmail || '',
       guestPhone: parsed.guestPhone || eb.guestPhone || bookingRow.guestMobile || '',
       checkIn: checkInStr,
       checkOut: checkOutStr,
-      amount: totalAmt ? String(totalAmt) : '',
-      advanceAmount: parsed.isPrepaid && totalAmt ? String(totalAmt) : '',
-      roomTypeId: selectedRoomTypeId,
-      assignedRoomId: autoRoom?.id || '',
+      amount: totalAmt ? Number(totalAmt) : 0,
       adults: parsed.adults || 2,
       children: parsed.children || 0,
       mealPlan: parsed.mealPlan || 'RO',
-      source: parsed.source || eb.source || bookingRow.source || 'Direct',
-      detectedRoomCategory: parsed.roomCategory || '',
+      roomCategory: parsed.roomCategory || '',
       roomsCount: parsed.roomsCount || 1,
-      addOnNotes: parsed.specialRequests || '',
+      specialRequests: parsed.specialRequests || '',
       isPrepaid: parsed.isPrepaid || false,
-      grossAmount: parsed.grossAmount || 0,
-      netPayout: parsed.netPayout || 0,
-      commissionAmount: parsed.commissionAmount || 0,
-      paymentMode: parsed.paymentMode || '',
     });
     setSelectedEmailBooking(null);
-    setImportEmailModalBooking(bookingRow);
+    setIsCreateWizardOpen(true);
   };
 
   const handleConfirmEmailImport = async (e: React.FormEvent) => {
@@ -479,16 +658,20 @@ function BookingsContent() {
           amount: emailImportForm.amount ? Number(emailImportForm.amount) : 0,
           advanceAmount: emailImportForm.advanceAmount ? Number(emailImportForm.advanceAmount) : 0,
           roomTypeId: emailImportForm.roomTypeId,
-          assignedRoomId: emailImportForm.assignedRoomId || null,
+          assignedRoomId: emailImportForm.assignedRoomIds[0] || emailImportForm.assignedRoomId || null,
+          assignedRoomIds: emailImportForm.assignedRoomIds,
           adults: Number(emailImportForm.adults) || 2,
           children: Number(emailImportForm.children) || 0,
           mealPlan: emailImportForm.mealPlan || 'RO',
           addOnNotes: emailImportForm.addOnNotes || null,
+          gstNumber: emailImportForm.gstNumber || null,
+          companyName: emailImportForm.companyName || null,
+          billingAddress: emailImportForm.billingAddress || null,
         }),
       });
       const json = await res.json();
       if (json.success) {
-        toast.success(`Imported & Room Allotted for ${emailImportForm.guestName}!`);
+        toast.success(json.message || `Imported & Room Allotted for ${emailImportForm.guestName}!`);
         setImportEmailModalBooking(null);
         loadData();
       } else {
@@ -1028,7 +1211,7 @@ function BookingsContent() {
                   : 'text-slate-400 hover:text-slate-200'
                 }`}
             >
-              <CalendarDays size={13} /> Active Bookings
+              <CalendarDays size={13} /> All Bookings
             </button>
             <button
               onClick={() => { setActiveTab('agent-bookings'); loadAgentBookings(); }}
@@ -1044,18 +1227,6 @@ function BookingsContent() {
                 </span>
               )}
             </button>
-            <Link
-              href="/hotel/email-bookings"
-              className="px-3.5 py-1.5 rounded-lg font-bold text-xs transition-all flex items-center gap-1.5 text-slate-400 hover:text-white hover:bg-slate-900 cursor-pointer"
-              title="Open dedicated Email & OTA Bookings Desk"
-            >
-              <Mail size={13} className="text-cyan-400" /> Email &amp; OTA
-              {emailBookings.filter(b => b.status === 'PENDING').length > 0 && (
-                <span className="ml-1 bg-cyan-500 text-black text-[9px] font-black px-1.5 py-0.2 rounded-full leading-none animate-pulse">
-                  {emailBookings.filter(b => b.status === 'PENDING').length}
-                </span>
-              )}
-            </Link>
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -1063,37 +1234,34 @@ function BookingsContent() {
               href="/guest-portal"
               target="_blank"
               rel="noopener noreferrer"
-              className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-indigo-300 hover:text-indigo-200 border border-indigo-500/30 text-xs font-bold transition-all flex items-center gap-1 shadow-xs active:scale-95 cursor-pointer"
-              title="Open Guest Self-Service Portal in new tab"
+              className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-indigo-300 border border-slate-800 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer"
+              title="Open Guest Self-Service Portal"
             >
-              <Globe size={13} className="text-indigo-400" />
-              <span>Guest Portal</span>
-              <ExternalLink size={10} className="text-slate-400" />
+              <Globe size={14} className="text-indigo-400" />
             </a>
 
             <Link
               href="/hotel/rooms/qr-codes"
-              className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 hover:text-emerald-200 border border-emerald-500/30 text-xs font-bold transition-all flex items-center gap-1 shadow-xs active:scale-95 cursor-pointer"
-              title="Print QR Standees & Placards"
+              className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-slate-800 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer"
+              title="Print Room QR Codes"
             >
-              <QrCode size={13} className="text-emerald-400" />
-              <span>QR Codes</span>
+              <QrCode size={14} className="text-emerald-400" />
             </Link>
 
             <button
               type="button"
               onClick={() => setIsOwnerVipModalOpen(true)}
-              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-600 hover:from-amber-400 hover:to-yellow-500 text-white font-black text-xs transition-all flex items-center gap-1.5 shadow-md shadow-amber-500/20 border border-amber-300/30 active:scale-95 cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 font-bold text-xs transition-all flex items-center gap-1.5 border border-amber-500/30 cursor-pointer"
             >
-              <Crown size={13} /> + Owner / VIP
+              <Crown size={13} /> Owner / VIP
             </button>
 
             <button
               type="button"
               onClick={() => setIsCreateWizardOpen(true)}
-              className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-black text-xs transition-all flex items-center gap-1.5 shadow-md shadow-indigo-600/25 border border-indigo-400/25 active:scale-95 cursor-pointer"
+              className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-xs transition-all flex items-center gap-1.5 shadow-md shadow-indigo-600/25 cursor-pointer"
             >
-              <Plus size={14} /> Create Booking
+              <Plus size={14} /> New Booking
             </button>
           </div>
         </div>
@@ -1487,15 +1655,15 @@ function BookingsContent() {
                   { id: 'ALL', label: 'All Dates' },
                   { id: 'TODAY', label: 'Today' },
                   { id: 'TOMORROW', label: 'Tomorrow' },
-                  { id: 'THIS_WEEK', label: 'Next 7D' },
-                  { id: 'THIS_MONTH', label: 'Month' },
-                  { id: 'CUSTOM', label: 'Custom' },
+                  { id: 'THIS_WEEK', label: 'This Week' },
+                  { id: 'THIS_MONTH', label: 'This Month' },
+                  { id: 'CUSTOM', label: 'Custom Date' },
                 ].map((preset) => (
                   <button
                     key={preset.id}
                     type="button"
                     onClick={() => handleDatePresetChange(preset.id as any)}
-                    className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition-all ${datePreset === preset.id
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer ${datePreset === preset.id
                         ? 'bg-indigo-600 text-white shadow-xs'
                         : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800/80 hover:border-slate-700'
                       }`}
@@ -1504,40 +1672,44 @@ function BookingsContent() {
                   </button>
                 ))}
 
-                {/* Date Target Mode (Stay / Arrival / Departure) */}
-                <select
-                  value={dateFilterType}
-                  onChange={(e) => setDateFilterType(e.target.value as any)}
-                  className="px-2 py-0.5 h-6 rounded-md border border-slate-800 bg-slate-900 text-slate-300 text-[10.5px] font-semibold focus:outline-none focus:border-indigo-500 ml-1"
-                  title="Filter target: Active stays (overlapping), Arrival date or Departure date"
-                >
-                  <option value="STAY">Active Stays</option>
-                  <option value="ARRIVAL">Arrival Date</option>
-                  <option value="DEPARTURE">Departure Date</option>
-                </select>
+                {/* Show Date Mode & Custom Range only when a date filter is active */}
+                {datePreset !== 'ALL' && (
+                  <>
+                    <select
+                      value={dateFilterType}
+                      onChange={(e) => setDateFilterType(e.target.value as any)}
+                      className="px-2 py-0.5 h-6 rounded-md border border-slate-800 bg-slate-900 text-slate-300 text-[10.5px] font-semibold focus:outline-none focus:border-indigo-500 ml-1"
+                    >
+                      <option value="STAY">Active Stays</option>
+                      <option value="ARRIVAL">Check-In</option>
+                      <option value="DEPARTURE">Check-Out</option>
+                    </select>
 
-                {/* Date range pickers */}
-                <div className="flex items-center gap-1 text-[10.5px] ml-1">
-                  <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => {
-                      setStartDate(e.target.value);
-                      setDatePreset('CUSTOM');
-                    }}
-                    className="px-1.5 py-0.5 h-6 rounded-md border border-slate-800 bg-slate-900 text-slate-200 text-[10.5px] focus:outline-none focus:border-indigo-500"
-                  />
-                  <span className="text-slate-500 text-[10px]">to</span>
-                  <input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => {
-                      setEndDate(e.target.value);
-                      setDatePreset('CUSTOM');
-                    }}
-                    className="px-1.5 py-0.5 h-6 rounded-md border border-slate-800 bg-slate-900 text-slate-200 text-[10.5px] focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
+                    {datePreset === 'CUSTOM' && (
+                      <div className="flex items-center gap-1 text-[10.5px] ml-1">
+                        <input
+                          type="date"
+                          value={startDate}
+                          onChange={(e) => {
+                            setStartDate(e.target.value);
+                            setDatePreset('CUSTOM');
+                          }}
+                          className="px-1.5 py-0.5 h-6 rounded-md border border-slate-800 bg-slate-900 text-slate-200 text-[10.5px] focus:outline-none focus:border-indigo-500"
+                        />
+                        <span className="text-slate-500 text-[10px]">to</span>
+                        <input
+                          type="date"
+                          value={endDate}
+                          onChange={(e) => {
+                            setEndDate(e.target.value);
+                            setDatePreset('CUSTOM');
+                          }}
+                          className="px-1.5 py-0.5 h-6 rounded-md border border-slate-800 bg-slate-900 text-slate-200 text-[10.5px] focus:outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
 
                 {/* Reset Filters button */}
                 {activeFiltersCount > 0 && (
@@ -1571,6 +1743,39 @@ function BookingsContent() {
               </div>
             </div>
           </div>
+
+          {/* Unified OTA / Email + Gemini AI Action Bar (full-width, only shown in OTA / Email view) */}
+          {sourceFilter === 'EMAIL' && (
+            <div className="w-full px-4 py-3 rounded-2xl bg-gradient-to-r from-cyan-950/60 via-slate-900/90 to-indigo-950/60 border border-cyan-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-300 shrink-0">
+                  <Sparkles size={16} />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-white">OTA / Email Desk (Gemini AI)</span>
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                      Auto-Extract Enabled
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 truncate">
+                    Gemini AI reads your OTA &amp; guest emails and pre-fills all booking details when you confirm.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <button
+                  type="button"
+                  disabled={syncingGmail}
+                  onClick={handleSyncGmailNow}
+                  className="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer whitespace-nowrap"
+                >
+                  <RefreshCw size={13} className={syncingGmail ? 'animate-spin' : ''} />
+                  <span>{syncingGmail ? 'Syncing & Reading with AI...' : 'Sync Gmail Now'}</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="rounded-3xl bg-[#0f172a]/40 border border-slate-800/80 overflow-hidden shadow-xl backdrop-blur-sm w-full">
             <div className="w-full">
@@ -2038,9 +2243,15 @@ function BookingsContent() {
       <QuickReservationModal
         isOpen={isCreateWizardOpen}
         roomsList={formattedRoomsList}
-        onClose={() => setIsCreateWizardOpen(false)}
+        onClose={() => {
+          setIsCreateWizardOpen(false);
+          setActiveEmailBookingForWizard(null);
+        }}
         onCreated={() => {
-          toast.success('Reservation created successfully!');
+          if (!activeEmailBookingForWizard) {
+            toast.success('Reservation created successfully!');
+          }
+          setActiveEmailBookingForWizard(null);
           loadData();
           loadAgentBookings();
         }}
@@ -2048,6 +2259,7 @@ function BookingsContent() {
         initialDepartureDate={paramDeparture || undefined}
         initialRoomId={paramRoomId || undefined}
         initialGuestData={initialGuestFromParams}
+        initialEmailBooking={activeEmailBookingForWizard}
       />
 
       {/* Owner / VIP Guest Fast Check-In Modal */}
@@ -2820,10 +3032,10 @@ function BookingsContent() {
             <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0">
-                  <Sparkles className="w-5 h-5" />
+                  {aiParsingEmail ? <Loader2 className="w-5 h-5 animate-spin" /> : <Sparkles className="w-5 h-5" />}
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-base font-bold text-white">
                       Import &amp; Allot Room ({emailImportForm.source})
                     </h3>
@@ -2832,20 +3044,44 @@ function BookingsContent() {
                         Pre-Paid
                       </span>
                     )}
+                    {aiParsingEmail && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 animate-pulse">
+                        Gemini AI reading email...
+                      </span>
+                    )}
+                    {!aiParsingEmail && aiExtracted && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                        ✨ Gemini AI Auto-Filled
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-slate-400 mt-0.5">
                     Auto-filled from email • Verify room category &amp; allot available room
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                disabled={importingEmail}
-                onClick={() => setImportEmailModalBooking(null)}
-                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                {emailImportForm.id && (
+                  <button
+                    type="button"
+                    disabled={aiParsingEmail}
+                    onClick={() => runGeminiEmailParse(emailImportForm.id)}
+                    className="px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 border border-indigo-500/40 text-indigo-200 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                    title="Re-read this email with Gemini AI"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{aiParsingEmail ? 'Reading...' : 'Re-read AI'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={importingEmail}
+                  onClick={() => setImportEmailModalBooking(null)}
+                  className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             {/* Form Body */}
@@ -2956,61 +3192,110 @@ function BookingsContent() {
                     emailImportForm.checkOut
                   );
                   const readyCount = categoryRooms.filter((r: any) => r.isReady).length;
+                  const selectedIds = emailImportForm.assignedRoomIds || [];
+                  const toggleRoomSelection = (roomId: string) => {
+                    const exists = selectedIds.includes(roomId);
+                    const nextIds = exists
+                      ? selectedIds.filter((id: string) => id !== roomId)
+                      : [...selectedIds, roomId];
+                    setEmailImportForm({
+                      ...emailImportForm,
+                      assignedRoomIds: nextIds,
+                      assignedRoomId: nextIds[0] || '',
+                    });
+                  };
                   return (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-900/80 border border-slate-800">
-                      <div>
-                        <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                          Room Category (PMS Match) *
-                        </label>
-                        <select
-                          required
-                          value={emailImportForm.roomTypeId}
-                          onChange={(e) => {
-                            const newTypeId = e.target.value;
-                            const nextRooms = getAvailableRoomsForCategory(
-                              newTypeId,
-                              rooms,
-                              bookings,
-                              emailImportForm.checkIn,
-                              emailImportForm.checkOut
-                            );
-                            const nextAuto = nextRooms.find((r: any) => r.isReady) || nextRooms[0];
-                            setEmailImportForm({
-                              ...emailImportForm,
-                              roomTypeId: newTypeId,
-                              assignedRoomId: nextAuto?.id || '',
-                            });
-                          }}
-                          className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white font-bold focus:outline-none focus:border-cyan-500"
-                        >
-                          {roomTypes.map((rt: any) => (
-                            <option key={rt.id} value={rt.id}>
-                              {rt.name} (₹{Number(rt.baseRate || 0).toLocaleString('en-IN')}/night)
-                            </option>
-                          ))}
-                        </select>
+                    <div className="space-y-3 p-3.5 rounded-xl bg-slate-900/80 border border-slate-800">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                            Room Category (PMS Match) *
+                          </label>
+                          <select
+                            required
+                            value={emailImportForm.roomTypeId}
+                            onChange={(e) => {
+                              const newTypeId = e.target.value;
+                              const nextRooms = getAvailableRoomsForCategory(
+                                newTypeId,
+                                rooms,
+                                bookings,
+                                emailImportForm.checkIn,
+                                emailImportForm.checkOut
+                              );
+                              const countNeeded = Math.max(1, Number(emailImportForm.roomsCount || 1));
+                              const readyList = nextRooms.filter((r: any) => r.isReady);
+                              const picked = (readyList.length >= countNeeded ? readyList : nextRooms)
+                                .slice(0, countNeeded)
+                                .map((r: any) => r.id);
+                              setEmailImportForm({
+                                ...emailImportForm,
+                                roomTypeId: newTypeId,
+                                assignedRoomId: picked[0] || '',
+                                assignedRoomIds: picked,
+                              });
+                            }}
+                            className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white font-bold focus:outline-none focus:border-cyan-500"
+                          >
+                            {roomTypes.map((rt: any) => (
+                              <option key={rt.id} value={rt.id}>
+                                {rt.name} (₹{Number(rt.baseRate || 0).toLocaleString('en-IN')}/night)
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="flex flex-col justify-end">
+                          <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-xs">
+                            <span className="text-slate-400 font-semibold">
+                              Rooms Booked: <strong className="text-white">{emailImportForm.roomsCount || 1}</strong>
+                            </span>
+                            <span className={`font-bold ${selectedIds.length >= (emailImportForm.roomsCount || 1) ? 'text-emerald-400' : 'text-amber-400'}`}>
+                              Selected: {selectedIds.length} / {emailImportForm.roomsCount || 1}
+                            </span>
+                          </div>
+                        </div>
                       </div>
+
                       <div>
-                        <div className="flex items-center justify-between mb-1">
+                        <div className="flex items-center justify-between mb-1.5">
                           <label className="text-[10px] uppercase font-bold text-slate-400">
-                            Allot Room Number
+                            Allot Room Number(s) — Click to select 1 or multiple rooms
                           </label>
                           <span className={`text-[10px] font-bold ${readyCount > 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
                             {readyCount} Available
                           </span>
                         </div>
-                        <select
-                          value={emailImportForm.assignedRoomId}
-                          onChange={(e) => setEmailImportForm({ ...emailImportForm, assignedRoomId: e.target.value })}
-                          className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white font-bold focus:outline-none focus:border-cyan-500"
-                        >
-                          <option value="">-- Assign Later (Unassigned) --</option>
-                          {categoryRooms.map((r: any) => (
-                            <option key={r.id} value={r.id}>
-                              Room {r.roomNumber} {r.isReady ? '✓ Available' : r.isDateBusy ? '(Booked on Dates)' : `(${r.status})`}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-1">
+                          {categoryRooms.length === 0 ? (
+                            <span className="text-xs text-slate-500">No rooms configured for this category</span>
+                          ) : (
+                            categoryRooms.map((r: any) => {
+                              const isSelected = selectedIds.includes(r.id);
+                              return (
+                                <button
+                                  key={r.id}
+                                  type="button"
+                                  onClick={() => toggleRoomSelection(r.id)}
+                                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all flex items-center gap-1.5 cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-emerald-600 text-white border-emerald-400 shadow-sm'
+                                      : r.isReady
+                                        ? 'bg-slate-950 text-slate-200 border-slate-700 hover:border-cyan-500'
+                                        : 'bg-slate-950/50 text-slate-500 border-slate-800 hover:border-slate-600'
+                                  }`}
+                                  title={r.isReady ? 'Available' : r.isDateBusy ? 'Booked on these dates' : r.status}
+                                >
+                                  <span>Room {r.roomNumber}</span>
+                                  {isSelected ? (
+                                    <Check className="w-3 h-3" />
+                                  ) : !r.isReady ? (
+                                    <span className="text-[9px] opacity-75">({r.isDateBusy ? 'Busy' : r.status})</span>
+                                  ) : null}
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -3105,6 +3390,30 @@ function BookingsContent() {
                     className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
                   />
                 </div>
+
+                {/* Corporate / GST Details (auto-filled by Gemini AI if present) */}
+                {(emailImportForm.gstNumber || emailImportForm.companyName || emailImportForm.billingAddress) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-900/60 border border-slate-800">
+                    <div>
+                      <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Company Name</label>
+                      <input
+                        type="text"
+                        value={emailImportForm.companyName}
+                        onChange={(e) => setEmailImportForm({ ...emailImportForm, companyName: e.target.value })}
+                        className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-cyan-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">GST Number</label>
+                      <input
+                        type="text"
+                        value={emailImportForm.gstNumber}
+                        onChange={(e) => setEmailImportForm({ ...emailImportForm, gstNumber: e.target.value.toUpperCase() })}
+                        className="w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Footer */}
@@ -3134,6 +3443,82 @@ function BookingsContent() {
                 >
                   {importingEmail ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                   <span>Confirm Import &amp; Allot Room</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Paste Email & Gemini AI Extract Modal ── */}
+      {isPasteEmailModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          onClick={() => !parsingPastedEmail && setIsPasteEmailModalOpen(false)}
+        >
+          <div
+            className="bg-[#0f172a] border border-indigo-500/40 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-300">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">Paste Booking Email (Gemini AI)</h3>
+                  <p className="text-xs text-slate-400">
+                    Paste any OTA or guest email — Gemini AI will read it and auto-fill the booking form.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={parsingPastedEmail}
+                onClick={() => setIsPasteEmailModalOpen(false)}
+                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handlePasteEmailAiExtract} className="p-4 sm:p-5 space-y-4">
+              <div>
+                <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Email Subject</label>
+                <input
+                  type="text"
+                  value={pasteEmailSubject}
+                  onChange={(e) => setPasteEmailSubject(e.target.value)}
+                  placeholder="e.g. Booking.com Confirmation #123456 - Rahul Sharma"
+                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Email Body / Text *</label>
+                <textarea
+                  required
+                  rows={8}
+                  value={pasteEmailBody}
+                  onChange={(e) => setPasteEmailBody(e.target.value)}
+                  placeholder="Paste the full email text here (Guest name, check-in/out, room type, amount, phone, etc.)..."
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-slate-200 font-mono focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={parsingPastedEmail}
+                  onClick={() => setIsPasteEmailModalOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={parsingPastedEmail}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg cursor-pointer disabled:opacity-50"
+                >
+                  {parsingPastedEmail ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                  <span>{parsingPastedEmail ? 'Gemini AI Reading...' : 'Read with Gemini AI & Fill Form'}</span>
                 </button>
               </div>
             </form>

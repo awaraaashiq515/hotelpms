@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
 import { prisma } from '@/lib/prisma';
 import { syncAllProperties, syncGmailForProperty } from '@/lib/gmail-imap-syncer';
+import { parseEmailWithGemini } from '@/lib/gemini-email-parser';
 
 // POST /api/hotel/email-bookings/sync
 // Body: { propertyId?: string } - if propertyId given, sync only that property, else sync all
@@ -36,6 +37,55 @@ export async function POST(request: NextRequest) {
     if (propertyId) {
       // Sync single property
       const result = await syncGmailForProperty(propertyId);
+
+      // Also auto-enrich any existing PENDING email bookings that have incomplete data using Gemini AI
+      const incompletePending = await prisma.emailBooking.findMany({
+        where: {
+          propertyId,
+          status: 'PENDING',
+          OR: [
+            { guestName: null },
+            { guestName: 'Unknown Guest' },
+            { guestName: 'OTA Guest' },
+            { checkIn: null },
+            { amount: null },
+          ],
+        },
+        take: 15,
+      });
+
+      if (incompletePending.length > 0) {
+        const roomTypes = await prisma.roomType.findMany({
+          where: { propertyId },
+          select: { id: true, name: true },
+        });
+        await Promise.all(
+          incompletePending.map(async (eb) => {
+            const parsed = await parseEmailWithGemini({
+              subject: eb.subject,
+              body: eb.body,
+              sender: eb.sender,
+              roomTypes,
+              fallbackGuestName: eb.guestName,
+              fallbackGuestEmail: eb.guestEmail,
+              fallbackGuestPhone: eb.guestPhone,
+            });
+            await prisma.emailBooking.update({
+              where: { id: eb.id },
+              data: {
+                guestName: parsed.guestName || eb.guestName,
+                guestEmail: parsed.guestEmail || eb.guestEmail,
+                guestPhone: parsed.guestPhone || eb.guestPhone,
+                checkIn: parsed.checkIn || eb.checkIn,
+                checkOut: parsed.checkOut || eb.checkOut,
+                amount: parsed.amount ?? eb.amount,
+                source: parsed.source || eb.source,
+              },
+            }).catch(() => {});
+          })
+        );
+      }
+
       console.log('[DEBUG] syncGmailForProperty result:', result);
       return NextResponse.json({
         success: true,

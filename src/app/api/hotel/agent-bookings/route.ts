@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { sendBookingConfirmationEmail } from '@/lib/mail';
 
 export async function GET(request: NextRequest) {
   try {
@@ -605,6 +606,46 @@ export async function PATCH(request: NextRequest) {
 
     const updated = await prisma.agentBooking.update({ where: { id }, data: updateData });
 
+    // Auto-send confirmation email to Agent & Guest when booking is accepted/confirmed
+    let emailSent = false;
+    if (status === 'CONFIRMED' && booking.status !== 'CONFIRMED') {
+      const recipients = [booking.agent?.email, booking.guestEmail].filter(Boolean) as string[];
+      if (recipients.length > 0) {
+        const propInfo = await prisma.property.findUnique({
+          where: { id: booking.propertyId },
+          select: { name: true },
+        });
+        const allottedRoomNumsMatch = (updated.notes || '').match(/\[ALLOTTED_ROOMS:\s*([^\]]+)\]/i);
+        const roomNumbers = allottedRoomNumsMatch?.[1]
+          ? allottedRoomNumsMatch[1].split(',').map((s) => s.trim()).filter(Boolean)
+          : [];
+        const resRecord = updated.reservationId
+          ? await prisma.reservation.findUnique({
+              where: { id: updated.reservationId },
+              select: { bookingNo: true },
+            })
+          : null;
+
+        emailSent = await sendBookingConfirmationEmail({
+          propertyId: booking.propertyId,
+          propertyName: propInfo?.name || 'Hotel',
+          to: recipients,
+          bookingNo: resRecord?.bookingNo || `AGT-${updated.id.slice(-6).toUpperCase()}`,
+          guestName: updated.guestName,
+          checkIn: updated.checkIn,
+          checkOut: updated.checkOut,
+          roomCategory: updated.roomType,
+          roomNumbers,
+          roomsCount: Math.max(1, roomNumbers.length),
+          adults: updated.adults,
+          children: updated.children,
+          totalAmount: updated.totalAmount,
+          source: `Travel Agent (${booking.agent?.name || 'Agent'})`,
+          notes: updated.specialRequests || null,
+        }).catch(() => false);
+      }
+    }
+
     // If marking commission paid, update agent total earnings
     if (commissionPaid === true && !booking.commissionPaid) {
       await prisma.travelAgent.update({
@@ -643,9 +684,12 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({
       success: true,
       data: updated,
+      emailSent,
       message: isEditResubmission
         ? 'Booking updated successfully! Sent to hotel front desk for approval.'
-        : 'Booking updated.',
+        : emailSent
+          ? 'Booking confirmed & confirmation email sent!'
+          : 'Booking updated.',
     });
   } catch (error: any) {
     return apiError(error);

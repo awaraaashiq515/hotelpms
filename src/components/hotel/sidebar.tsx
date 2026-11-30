@@ -118,7 +118,7 @@ const NAV_GROUPS: NavGroup[] = [
       { name: 'Availability',       path: '/hotel/calendar',       icon: Calendar },
       { name: 'Check-out',          path: '/hotel/checkout',       icon: DoorOpen },
       { name: 'Agent Bookings',     path: '/hotel/agent-bookings', icon: Handshake, badge: 'NEW', badgeColor: 'bg-violet-500/20 text-violet-300' },
-      { name: 'Email Bookings',     path: '/hotel/email-bookings', icon: ScrollText },
+      { name: 'OTA / Email',        path: '/hotel/bookings?source=EMAIL', icon: ScrollText, badge: 'AI', badgeColor: 'bg-cyan-500/20 text-cyan-300' },
       { name: 'Security Portal',    path: '/security-portal',      icon: Shield, badge: 'VERIFY', badgeColor: 'bg-cyan-500/20 text-cyan-300' },
     ],
   },
@@ -363,6 +363,8 @@ export const HotelSidebar: React.FC = () => {
       { name: 'Bar POS',                path: '/hotel/pos/bar-pos',                           icon: Wine },
       { name: 'Cafe POS',               path: '/hotel/pos/cafe-pos',                          icon: Coffee },
       // ── Displays ──
+      { name: 'OrderMint Display App',  path: '/ordermint-display',                           icon: Tv, badge: 'APP', badgeColor: 'bg-orange-500/20 text-orange-300' },
+      { name: 'Display Users',          path: '/hotel/display-users',                         icon: UserCheck, badge: 'USERS', badgeColor: 'bg-indigo-500/20 text-indigo-300' },
       { name: 'Master Order Display',   path: '/master-order-display',                        icon: Tv, badge: 'ALL-IN-1', badgeColor: 'bg-emerald-500/20 text-emerald-300' },
       { name: 'Kitchen Staff App',      path: '/kitchen-portal',                              icon: ChefHat, badge: 'STAFF', badgeColor: 'bg-orange-500/20 text-orange-300' },
       { name: 'Kitchen Display',        path: '/hotel/pos/kitchen-display',                   icon: Eye },

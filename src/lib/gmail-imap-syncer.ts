@@ -1,20 +1,7 @@
 import Imap from 'imap';
 import { simpleParser, ParsedMail } from 'mailparser';
 import { prisma } from '@/lib/prisma';
-import { parseEmailBookingDetails } from '@/lib/email-booking-parser';
-
-function parseBookingData(subject: string, rawText: string) {
-  const parsed = parseEmailBookingDetails(subject, rawText);
-  return {
-    guestName: parsed.guestName,
-    guestEmail: parsed.guestEmail,
-    guestPhone: parsed.guestPhone,
-    checkIn: parsed.checkIn,
-    checkOut: parsed.checkOut,
-    amount: parsed.amount,
-    source: parsed.source,
-  };
-}
+import { parseEmailWithGemini } from '@/lib/gemini-email-parser';
 
 function isBookingEmail(subject: string, text: string): boolean {
   const content = `${subject} ${text}`.toLowerCase();
@@ -146,14 +133,24 @@ export async function syncGmailForProperty(propertyId: string): Promise<{ synced
             await Promise.all(streamPromises);
             console.log(`[DEBUG] All ${rawEmails.length} emails parsed. Processing booking matches in parallel...`);
 
-            // ── PHASE 2: Filter booking emails & run all DB operations in parallel ──
+            // ── PHASE 2: Filter booking emails & run all DB + Gemini AI operations in parallel ──
             const bookingEmails = rawEmails.filter(e => isBookingEmail(e.subject, e.text));
             console.log(`[DEBUG] ${bookingEmails.length} booking emails found out of ${rawEmails.length}`);
+
+            const propertyRoomTypes = await prisma.roomType.findMany({
+              where: { propertyId: property.id },
+              select: { id: true, name: true },
+            });
 
             const dbResults = await Promise.all(
               bookingEmails.map(async (email) => {
                 const { subject, text, sender } = email;
-                const booking = parseBookingData(subject, text);
+                const booking = await parseEmailWithGemini({
+                  subject,
+                  body: text,
+                  sender,
+                  roomTypes: propertyRoomTypes,
+                });
 
                 console.log('[DEBUG] Processing booking email:', subject, 'from:', sender, 'guest:', booking.guestName);
 
@@ -192,23 +189,26 @@ export async function syncGmailForProperty(propertyId: string): Promise<{ synced
                   });
                 }
 
-                // Update stale record if we now have a real guest name
+                // Update stale PENDING record with Gemini AI extracted data
                 if (existing) {
-                  if (
-                    existing.guestName === 'Unknown Guest' &&
-                    booking.guestName &&
-                    booking.guestName !== 'Unknown Guest'
-                  ) {
+                  const needsUpdate =
+                    existing.status === 'PENDING' &&
+                    (!existing.guestName ||
+                      existing.guestName === 'Unknown Guest' ||
+                      existing.guestName === 'OTA Guest' ||
+                      !existing.checkIn ||
+                      !existing.amount);
+                  if (needsUpdate && booking.guestName && booking.guestName !== 'Unknown Guest') {
                     try {
                       await prisma.emailBooking.update({
                         where: { id: existing.id },
                         data: {
-                          guestName: booking.guestName,
+                          guestName: booking.guestName || existing.guestName,
                           guestEmail: booking.guestEmail || existing.guestEmail,
                           guestPhone: booking.guestPhone || existing.guestPhone,
                           checkIn: booking.checkIn || existing.checkIn,
                           checkOut: booking.checkOut || existing.checkOut,
-                          amount: booking.amount || existing.amount,
+                          amount: booking.amount ?? existing.amount,
                           source: booking.source || existing.source,
                         }
                       });

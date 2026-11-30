@@ -1,11 +1,15 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Save, Shield } from 'lucide-react';
+import { Save, Shield, Sparkles, Eye, EyeOff, CheckCircle2, Loader2, Zap } from 'lucide-react';
 import { TwoFactorSection } from '@/components/settings/TwoFactorSection';
 
 export default function WebsiteSettingsPage() {
   const [loading, setLoading] = useState(false);
+  const [showGeminiKey, setShowGeminiKey] = useState(false);
+  const [testingGemini, setTestingGemini] = useState(false);
+  const [savingGemini, setSavingGemini] = useState(false);
+  const [geminiStatus, setGeminiStatus] = useState<{ ok: boolean; msg: string } | null>(null);
   const [settings, setSettings] = useState({
     hotelName: '',
     tagline: '',
@@ -73,9 +77,72 @@ export default function WebsiteSettingsPage() {
             maintenanceMode: fetchedData.maintenanceMode ?? false,
             hotelEnabled: fetchedData.hotelEnabled ?? false,
           });
+          if (!fetchedData.geminiApiKey) {
+            fetch('/api/admin/settings/ai')
+              .then(r => r.json())
+              .then(aiJson => {
+                if (aiJson.success && aiJson.data?.geminiApiKey) {
+                  setSettings(prev => ({ ...prev, geminiApiKey: aiJson.data.geminiApiKey }));
+                }
+              })
+              .catch(() => {});
+          }
         }
       });
   }, []);
+
+  const handleSaveGeminiKey = async () => {
+    const key = settings.geminiApiKey.trim();
+    if (!key) {
+      setGeminiStatus({ ok: false, msg: 'Please enter a valid Gemini API Key first.' });
+      return;
+    }
+    setSavingGemini(true);
+    setGeminiStatus(null);
+    try {
+      const [r1, r2] = await Promise.all([
+        fetch('/api/admin/settings/ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ geminiApiKey: key }),
+        }),
+        fetch('/api/website/settings', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...settings, geminiApiKey: key }),
+        }),
+      ]);
+      const j1 = await r1.json();
+      const j2 = await r2.json();
+      if (j1.success || j2.success) {
+        setGeminiStatus({ ok: true, msg: 'Gemini API Key saved! AI will now auto-read & auto-fill OTA emails.' });
+      } else {
+        setGeminiStatus({ ok: false, msg: j1.message || j2.message || 'Failed to save API Key.' });
+      }
+    } catch {
+      setGeminiStatus({ ok: false, msg: 'Network error while saving API Key.' });
+    } finally {
+      setSavingGemini(false);
+    }
+  };
+
+  const handleTestGeminiKey = async () => {
+    setTestingGemini(true);
+    setGeminiStatus(null);
+    try {
+      const res = await fetch('/api/admin/settings/ai/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ geminiApiKey: settings.geminiApiKey.trim() }),
+      });
+      const json = await res.json();
+      setGeminiStatus({ ok: !!json.success, msg: json.message || (json.success ? 'Connected!' : 'Test failed') });
+    } catch {
+      setGeminiStatus({ ok: false, msg: 'Network error testing Gemini API Key.' });
+    } finally {
+      setTestingGemini(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -86,6 +153,13 @@ export default function WebsiteSettingsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings),
       });
+      if (settings.geminiApiKey?.trim()) {
+        await fetch('/api/admin/settings/ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ geminiApiKey: settings.geminiApiKey.trim() }),
+        }).catch(() => {});
+      }
       const json = await res.json();
       if (json.success) {
         setSettings(json.data);
@@ -118,6 +192,80 @@ export default function WebsiteSettingsPage() {
           <Save size={18} />
           {loading ? 'Saving...' : 'Save Changes'}
         </button>
+      </div>
+
+      {/* Prominent Super Admin Gemini AI Email Auto-Read & Auto-Fill Card */}
+      <div className="bg-gradient-to-br from-indigo-950/70 via-slate-900 to-cyan-950/50 p-6 md:p-8 rounded-3xl border border-indigo-500/30 shadow-lg space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300 shrink-0">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base font-bold text-white">Gemini AI — Auto-Read &amp; Auto-Fill Booking Emails</h2>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                  settings.geminiApiKey?.trim()
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                    : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                }`}>
+                  {settings.geminiApiKey?.trim() ? 'Active' : 'Key Required'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 mt-0.5">
+                Enter your Google Gemini API Key here. AI will automatically read incoming OTA / Hotel emails and pre-fill all booking details when confirming reservations.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+          <div className="relative flex-1">
+            <input
+              type={showGeminiKey ? 'text' : 'password'}
+              value={settings.geminiApiKey}
+              onChange={e => setSettings({ ...settings, geminiApiKey: e.target.value })}
+              placeholder="AIzaSy... (Paste Google Gemini API Key)"
+              className="w-full p-3.5 pr-11 bg-slate-950/80 text-white rounded-xl border border-slate-700 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 outline-none font-mono text-sm"
+            />
+            <button
+              type="button"
+              onClick={() => setShowGeminiKey(v => !v)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+              title={showGeminiKey ? 'Hide Key' : 'Show Key'}
+            >
+              {showGeminiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={handleTestGeminiKey}
+            disabled={testingGemini || !settings.geminiApiKey?.trim()}
+            className="px-4 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-cyan-300 text-xs font-bold border border-slate-700 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            {testingGemini ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+            <span>Test Key</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveGeminiKey}
+            disabled={savingGemini}
+            className="px-5 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/25 cursor-pointer whitespace-nowrap"
+          >
+            {savingGemini ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+            <span>Save Gemini Key</span>
+          </button>
+        </div>
+
+        {geminiStatus && (
+          <div className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold border ${
+            geminiStatus.ok
+              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+              : 'bg-rose-500/15 border-rose-500/30 text-rose-300'
+          }`}>
+            {geminiStatus.msg}
+          </div>
+        )}
       </div>
 
       {/* Links to SMS & Payments Settings */}
