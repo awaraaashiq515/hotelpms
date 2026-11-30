@@ -94,16 +94,15 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
     } catch (e) {
       console.error('Logout failed', e);
     }
-    router.push('/login');
-    router.refresh();
+    window.location.replace('/login');
   };
 
   const isCalendar = pathname === '/hotel/calendar';
 
   return (
-    <header className="h-16 border-b border-slate-800 bg-[#0f172a]/60 backdrop-blur-md px-4 flex items-center justify-between shrink-0 relative z-30">
+    <header className="h-14 md:h-16 border-b border-slate-800 bg-[#0f172a]/60 backdrop-blur-md px-3 md:px-4 flex items-center justify-between shrink-0 relative z-30">
       {/* Left: Sidebar Toggle + Property */}
-      <div className="flex items-center gap-3 shrink-0">
+      <div className="flex items-center gap-2 md:gap-3 shrink-0">
         {/* Sidebar Toggle Button */}
         <button
           onClick={toggle}
@@ -140,20 +139,22 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
           </button>
         )}
 
-        <Building2 className="text-indigo-400 shrink-0" size={18} />
+        <Building2 className="text-indigo-400 shrink-0 hidden sm:block" size={18} />
         <div className="flex flex-col text-left">
-          <span className="text-[10px] font-semibold text-slate-400 leading-none">Current Property</span>
-          <span className="text-sm font-black text-slate-100 leading-none mt-1 truncate max-w-[160px] sm:max-w-[240px]">
+          <span className="text-[10px] font-semibold text-slate-400 leading-none hidden sm:block">Current Property</span>
+          <span className="text-xs sm:text-sm font-black text-slate-100 leading-none mt-0.5 truncate max-w-[120px] sm:max-w-[200px] md:max-w-[240px]">
             {selectedProperty?.name || 'Hotel Property'}
           </span>
         </div>
       </div>
 
-      {/* Center: Live Room Status Ticker */}
-      <RoomStatusTicker />
+      {/* Center: Live Room Status Ticker — hidden on mobile */}
+      <div className="hidden lg:flex flex-1 justify-center px-4">
+        <RoomStatusTicker />
+      </div>
 
       {/* Right Action Tray */}
-      <div className="flex items-center gap-3 md:gap-4 shrink-0">
+      <div className="flex items-center gap-1.5 md:gap-3 shrink-0">
         {/* Owner Hub shortcut button for Hotel Admins & Owners */}
         {(session?.role === 'HOTEL_ADMIN' || session?.role === 'SUPER_ADMIN' || session?.role === 'RESTAURANTS_ADMIN') && (
           <button

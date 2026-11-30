@@ -142,7 +142,7 @@ function HotelLayoutInner({ children }: { children: React.ReactNode }) {
   return (
     <div className="dark min-h-screen flex bg-[#090d16] text-slate-100 selection:bg-indigo-600 selection:text-white print:bg-white print:text-black print:min-h-0 print:block">
       {/* Collapsible Hotel Navigation Sidebar */}
-      <div className="print:hidden">
+      <div className="print:hidden shrink-0">
         <HotelSidebar />
       </div>
 
@@ -151,7 +151,24 @@ function HotelLayoutInner({ children }: { children: React.ReactNode }) {
         {/* Portal Header */}
         <div className="print:hidden">
           <HotelSubscriptionWarningBanner session={session} />
-          <HotelHeader session={session} property={selectedProperty} />
+          {/* Mobile header bar with hamburger */}
+          <div className="md:hidden flex items-center gap-3 px-4 py-3 bg-[#0f172a]/90 border-b border-slate-800 h-14 shrink-0">
+            <button
+              onClick={toggle}
+              className="w-9 h-9 rounded-xl bg-slate-800 border border-slate-700/60 flex items-center justify-center text-slate-300 hover:text-white transition-colors"
+            >
+              <PanelLeftOpen size={18} />
+            </button>
+            <div className="flex flex-col">
+              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest leading-none">OrderMint PMS</span>
+              <span className="text-sm font-black text-white leading-tight truncate max-w-[200px]">
+                {selectedProperty?.name || 'Hotel Portal'}
+              </span>
+            </div>
+          </div>
+          <div className="hidden md:block">
+            <HotelHeader session={session} property={selectedProperty} />
+          </div>
         </div>
 
         {/* Scrollable View Area */}

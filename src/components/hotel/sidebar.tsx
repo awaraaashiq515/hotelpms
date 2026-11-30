@@ -254,6 +254,29 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+/* ── OrderMint PMS Brand Logo ── */
+function OrderMintLogo({ collapsed }: { collapsed: boolean }) {
+  if (collapsed) {
+    return (
+      <div className="w-9 h-9 rounded-xl bg-black border border-[#00FFB3]/30 flex items-center justify-center shadow-lg shadow-[#00FFB3]/10 shrink-0">
+        <span style={{ fontFamily: 'sans-serif', fontWeight: 900, fontSize: 10, letterSpacing: '-0.5px', lineHeight: 1 }}>
+          <span style={{ color: '#fff' }}>O</span><span style={{ color: '#00FFB3' }}>M</span>
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-xl bg-black px-3 py-1.5 inline-flex flex-col items-end shadow-lg border border-[#00FFB3]/20 shrink-0">
+      <div style={{ fontFamily: 'sans-serif', fontWeight: 900, fontSize: 18, lineHeight: 1, letterSpacing: '-0.5px' }}>
+        <span style={{ color: '#fff' }}>ORDER</span>
+        <span style={{ color: '#00FFB3' }}>MINT</span>
+        <sup style={{ color: '#fff', fontSize: 8, verticalAlign: 'super', marginLeft: 1 }}>™</sup>
+      </div>
+      <div style={{ color: '#fff', fontWeight: 800, fontSize: 9, letterSpacing: '0.3em', marginTop: 1 }}>PMS</div>
+    </div>
+  );
+}
+
 export const HotelSidebar: React.FC = () => {
   const pathname = usePathname();
   const router = useRouter();
@@ -265,6 +288,15 @@ export const HotelSidebar: React.FC = () => {
   const [userRole, setUserRole] = React.useState<string | null>(null);
   const [websiteSettings, setWebsiteSettings] = React.useState<any>(null);
   const [logoFailed, setLogoFailed] = React.useState(false);
+  const [isMobile, setIsMobile] = React.useState(false);
+
+  // Detect mobile viewport
+  React.useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
 
   // Load website & branding settings from Super Admin
   React.useEffect(() => {
@@ -427,52 +459,41 @@ export const HotelSidebar: React.FC = () => {
     } catch (e) {
       console.error('Logout failed', e);
     }
-    router.push('/login');
-    router.refresh();
+    window.location.replace('/login');
   };
 
   return (
-    <aside
-      className={`
-        bg-[#080d1a] text-slate-200 flex flex-col sticky top-0 left-0 h-screen z-40
-        shadow-2xl border-r border-slate-800/60
-        transition-all duration-300 ease-in-out shrink-0
-        ${isOpen ? 'w-[260px]' : 'w-[68px]'}
-      `}
-    >
+    <>
+      {/* Mobile overlay backdrop */}
+      {isMobile && isOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-sm"
+          onClick={() => setIsOpen(false)}
+        />
+      )}
+
+      <aside
+        className={`
+          bg-[#080d1a] text-slate-200 flex flex-col h-screen z-40
+          shadow-2xl border-r border-slate-800/60
+          transition-all duration-300 ease-in-out shrink-0
+          ${isMobile
+            ? `fixed top-0 left-0 ${isOpen ? 'w-[260px] translate-x-0' : 'w-[260px] -translate-x-full'}`
+            : `sticky top-0 left-0 ${isOpen ? 'w-[260px]' : 'w-[68px]'}`
+          }
+        `}
+      >
       {/* ── Brand ── */}
-      <div className="px-4 py-5 border-b border-slate-800/60 bg-gradient-to-b from-slate-900/80 to-transparent flex items-center justify-between shrink-0">
-        <Link href="/hotel" className="flex items-center gap-3 min-w-0 hover:opacity-90 transition-opacity">
-          <div className="w-10 h-10 bg-slate-900 border border-slate-700/60 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-500/20 overflow-hidden shrink-0">
-            {!logoFailed && (websiteSettings?.logoUrl || websiteSettings?.logoScrolledUrl) ? (
-              <img
-                src={websiteSettings.logoUrl || websiteSettings.logoScrolledUrl}
-                alt={websiteSettings?.hotelName || 'Logo'}
-                className="w-full h-full object-contain p-1"
-                onError={() => setLogoFailed(true)}
-              />
-            ) : (
-              <div className="w-full h-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center">
-                <span className="text-white font-black text-lg italic">
-                  {websiteSettings?.hotelName ? websiteSettings.hotelName.trim().charAt(0).toUpperCase() : 'H'}
-                </span>
-              </div>
-            )}
-          </div>
+      <div className="px-4 py-4 border-b border-slate-800/60 bg-gradient-to-b from-slate-900/80 to-transparent flex items-center justify-between shrink-0 min-h-[68px]">
+        <Link href="/hotel" className="flex items-center gap-3 min-w-0 hover:opacity-90 transition-opacity" onClick={() => isMobile && setIsOpen(false)}>
+          <OrderMintLogo collapsed={!isOpen} />
           {isOpen && (
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-black text-white tracking-tight leading-none truncate">
-                {websiteSettings?.hotelName ? (
-                  <>
-                    <span>{websiteSettings.hotelName.split(' ')[0]}</span>{' '}
-                    <span className="text-indigo-400 font-light">{websiteSettings.hotelName.split(' ').slice(1).join(' ')}</span>
-                  </>
-                ) : (
-                  <>Guest<span className="text-indigo-400 font-light">Flow</span> <span className="text-violet-400 text-xs font-black">AI</span></>
-                )}
+              <p className="text-[10px] text-slate-400/80 font-bold uppercase tracking-widest leading-none">
+                {websiteSettings?.hotelName ? 'Property' : 'Hotel'}
               </p>
-              <p className="text-[9px] text-indigo-300/70 font-bold uppercase tracking-widest mt-1 truncate">
-                {websiteSettings?.tagline || 'Hotel PMS'}
+              <p className="text-sm font-black text-white tracking-tight leading-tight truncate mt-0.5">
+                {websiteSettings?.hotelName || 'Dashboard'}
               </p>
             </div>
           )}
@@ -610,6 +631,7 @@ export const HotelSidebar: React.FC = () => {
           {isOpen && <span>Logout</span>}
         </button>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 };
