@@ -9,7 +9,8 @@ const config: CapacitorConfig = {
     cleartext: true, // Allows testing on local network HTTP
     url: "https://ordermintpms.tech/login",
     allowNavigation: ["ordermintpms.tech", "*.ordermintpms.tech"]
-  }
+  },
+  appendUserAgent: 'Capacitor OrderMintApp',
 };
 
 export default config;

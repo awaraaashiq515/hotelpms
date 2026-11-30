@@ -133,8 +133,7 @@ export const DashboardAdminTopNavbar: React.FC = () => {
     } catch (e) {
       console.error('Logout failed', e);
     }
-    router.push('/login');
-    router.refresh();
+    window.location.replace('/login');
   };
 
   const [searchQuery, setSearchQuery] = useState('');

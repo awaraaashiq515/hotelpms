@@ -65,7 +65,7 @@ export const AdminSidebar = () => {
     } catch {
       // ignore
     }
-    router.push('/login');
+    window.location.replace('/login');
   };
 
   const menuItems = [
@@ -174,10 +174,12 @@ export const AdminSidebar = () => {
             </div>
           </button>
           
-          <Link href="/" className="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 transition-all text-sm group">
-            <Globe size={18} className="transition-colors" />
-            <span className="font-medium">View Website</span>
-          </Link>
+          {!(typeof window !== 'undefined' && (document.cookie.includes('ordermint_app_mode=1') || (navigator.userAgent || '').includes('; wv)') || (navigator.userAgent || '').includes('Capacitor'))) && (
+            <Link href="/" className="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-slate-800 transition-all text-sm group">
+              <Globe size={18} className="transition-colors" />
+              <span className="font-medium">View Website</span>
+            </Link>
+          )}
           
           <button
             onClick={handleLogout}

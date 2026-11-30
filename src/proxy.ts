@@ -116,7 +116,16 @@ export async function proxy(request: NextRequest) {
   const sessionCookie = request.cookies.get('session')?.value
 
   const userAgent = request.headers.get('user-agent') || ''
-  const isApp = userAgent.includes('Capacitor') || userAgent.includes('Electron')
+  const xRequestedWith = (request.headers.get('x-requested-with') || '').toLowerCase()
+  const referer = request.headers.get('referer') || ''
+  const isApp =
+    userAgent.includes('Capacitor') ||
+    userAgent.includes('Electron') ||
+    userAgent.includes('; wv)') ||
+    xRequestedWith.includes('com.ordermint') ||
+    xRequestedWith.includes('com.guestflow') ||
+    referer.startsWith('android-app://') ||
+    request.cookies.get('ordermint_app_mode')?.value === '1'
 
   // ── App Route Guard (Mobile & Desktop App) ──
   // Block the 6 public marketing/website pages in the mobile and desktop apps.

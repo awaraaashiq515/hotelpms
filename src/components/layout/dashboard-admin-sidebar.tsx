@@ -220,8 +220,7 @@ export const DashboardAdminSidebar: React.FC = () => {
     } catch (e) {
       console.error('Logout failed', e);
     }
-    router.push('/login');
-    router.refresh();
+    window.location.replace('/login');
   };
 
   const isMobile = typeof window !== 'undefined' ? window.innerWidth < 1024 : false;

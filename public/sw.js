@@ -1,9 +1,9 @@
 // Basic Service Worker for OrderMint POS PWA
-const CACHE_NAME = 'ordermint-pos-v2'; // Bumped version to force update
+const CACHE_NAME = 'ordermint-pos-v3'; // Bumped version to force update
 const OFFLINE_URL = '/offline.html';
 
 const ASSETS_TO_CACHE = [
-  '/',
+  '/login',
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png'
@@ -62,7 +62,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request).catch(() => {
-        return caches.match('/');
+        return caches.match('/login');
       })
     );
     return;

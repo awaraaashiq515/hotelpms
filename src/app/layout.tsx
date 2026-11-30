@@ -92,15 +92,21 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{
             __html: `
               (function() {
-                var ua = navigator.userAgent || navigator.vendor || window.opera;
-                var isApp = (typeof window.Capacitor !== 'undefined') || ua.indexOf('Capacitor') > -1 || ua.indexOf('Electron') > -1;
+                var ua = navigator.userAgent || navigator.vendor || window.opera || '';
+                var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || (window.navigator.standalone === true);
+                var isAndroidRef = (document.referrer || '').indexOf('android-app://') === 0;
+                var isWebView = ua.indexOf('; wv)') > -1;
                 var isCapacitor = (typeof window.Capacitor !== 'undefined') || ua.indexOf('Capacitor') > -1;
+                var isApp = isCapacitor || ua.indexOf('Electron') > -1 || isStandalone || isAndroidRef || isWebView || (document.cookie.indexOf('ordermint_app_mode=1') > -1);
 
-                // ── App Route Guard (Android & Desktop): Block website/marketing pages ──
                 if (isApp) {
+                  try {
+                    document.cookie = 'ordermint_app_mode=1; path=/; max-age=31536000; SameSite=Lax';
+                  } catch (e) {}
+
                   var path = window.location.pathname;
 
-                  // Only these 6 website/marketing pages are blocked in the app
+                  // Block website/marketing pages in the app — always route to /login
                   var blockedRoutes = ['/', '/features', '/pricing', '/about', '/blog', '/contact'];
                   var isBlocked = blockedRoutes.some(function(route) {
                     return path === route || path.indexOf(route + '/') === 0;

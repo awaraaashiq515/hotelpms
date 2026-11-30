@@ -56,8 +56,7 @@ export const HotelAdminSidebar: React.FC = () => {
 
   const handleLogout = async () => {
     try { await fetch('/api/auth/logout', { method: 'POST' }); } catch {}
-    router.push('/login');
-    router.refresh();
+    window.location.replace('/login');
   };
 
   // ── Hotel Admin Navigation Menu ──────────────────────────────────────────────

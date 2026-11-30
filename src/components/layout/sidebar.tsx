@@ -227,8 +227,7 @@ export const Sidebar: React.FC = () => {
     } catch (e) {
       console.error('Logout failed', e);
     }
-    router.push('/login');
-    router.refresh();
+    window.location.replace('/login');
   };
 
 

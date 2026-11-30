@@ -314,7 +314,7 @@ export default function HotelOwnerPortal() {
               <button
                 onClick={() => {
                   fetch('/api/auth/logout', { method: 'POST' })
-                    .finally(() => router.push('/login'));
+                    .finally(() => window.location.replace('/login'));
                 }}
                 className="flex items-center gap-2 px-3 py-2 rounded-xl border border-white/8 bg-white/4 text-[11px] font-bold text-slate-400 hover:text-rose-400 hover:border-rose-500/20 hover:bg-rose-500/5 transition-all"
               >
