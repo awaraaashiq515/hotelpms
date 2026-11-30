@@ -1552,13 +1552,13 @@ export default function HotelDashboard() {
           style={{ backgroundImage: 'repeating-linear-gradient(0deg,#fff 0,#fff 1px,transparent 1px,transparent 40px),repeating-linear-gradient(90deg,#fff 0,#fff 1px,transparent 1px,transparent 40px)' }} />
 
         {/* ── Compact 3-part layout ── */}
-        <div className="relative flex flex-wrap items-center justify-between gap-3 px-5 py-2.5 min-h-[56px]">
+        <div className="relative flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 px-3.5 sm:px-5 py-3 sm:py-2.5 min-h-[56px]">
 
           {/* COL 1 — Left: PMS + date + live */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
             <span className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">
-              GuestFlow PMS
+              OrderMint PMS
             </span>
             <span className="text-slate-600 hidden sm:inline">·</span>
             <span className="text-xs text-slate-400 font-medium hidden sm:inline">
@@ -1571,13 +1571,13 @@ export default function HotelDashboard() {
           </div>
 
           {/* COL 2 — CENTER: greeting + hotel name + badge */}
-          <div className="flex items-center justify-center gap-2.5 text-center">
+          <div className="flex flex-wrap items-center justify-start sm:justify-center gap-2 sm:gap-2.5 text-left sm:text-center w-full sm:w-auto">
             <span className="text-xs text-indigo-300 font-medium hidden md:inline">
               {greetingEmoji} {greeting}, <span className="font-bold text-white">{userName}</span>
             </span>
             <span className="text-slate-600 hidden md:inline">·</span>
             <h1
-              className="font-black tracking-tight text-base sm:text-lg leading-none truncate max-w-xs"
+              className="font-black tracking-tight text-base sm:text-lg leading-none truncate max-w-[220px] sm:max-w-xs"
               style={{
                 background: 'linear-gradient(110deg, #ffffff 0%, #c7d2fe 45%, #a78bfa 100%)',
                 WebkitBackgroundClip: 'text',
@@ -1586,24 +1586,24 @@ export default function HotelDashboard() {
               }}>
               {hotelName}
             </h1>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8.5px] font-black text-amber-300"
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8.5px] font-black text-amber-300 shrink-0"
               style={{ background: 'rgba(251,191,36,0.12)', border: '1px solid rgba(251,191,36,0.25)' }}>
               <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
               All-Inclusive Enterprise
             </span>
           </div>
 
-          {/* COL 3 — Right: search + New Booking */}
-          <div className="flex items-center justify-end gap-2.5 shrink-0">
+          {/* COL 3 — Right: search + all quick action buttons (wraps cleanly on mobile) */}
+          <div className="w-full xl:w-auto flex flex-wrap items-center justify-start xl:justify-end gap-2">
             {/* Search */}
-            <div className="relative">
+            <div className="relative w-full sm:w-44">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500 pointer-events-none" />
               <input
                 type="text"
                 placeholder="Search modules..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-8 w-40 pl-8 pr-6 text-xs font-medium text-white placeholder-slate-600 rounded-xl outline-none transition-all duration-200"
+                className="h-8 w-full pl-8 pr-6 text-xs font-medium text-white placeholder-slate-500 rounded-xl outline-none transition-all duration-200"
                 style={{
                   background: 'rgba(255,255,255,0.06)',
                   border: searchQuery ? '1px solid rgba(99,102,241,0.6)' : '1px solid rgba(255,255,255,0.09)',
@@ -1623,64 +1623,64 @@ export default function HotelDashboard() {
             {(session?.role === 'HOTEL_ADMIN' || session?.role === 'SUPER_ADMIN') && (
               <Link
                 href={session?.propertyCode ? `/${session.propertyCode}/hoteladmin` : property?.code ? `/${property.code}/hoteladmin` : '/hoteladmin'}
-                className="h-8 flex items-center gap-1.5 px-3 rounded-xl text-xs font-black text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 transition-all duration-200 active:scale-95 flex-shrink-0"
+                className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 transition-all duration-200 active:scale-95 shrink-0"
                 title="Go to Hotel Executive Admin Dashboard"
               >
-                <Crown size={13} className="text-amber-400" />
-                <span className="hidden sm:inline">Admin Dashboard</span>
+                <Crown size={13} className="text-amber-400 shrink-0" />
+                <span>Admin Dashboard</span>
               </Link>
             )}
 
             {/* Purchase Orders & Stock Inward Button */}
             <Link
               href="/hotel/purchasing"
-              className="h-8 flex items-center gap-1.5 px-3 rounded-xl text-xs font-black text-cyan-300 bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 transition-all duration-200 active:scale-95 flex-shrink-0 shadow-sm"
+              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-cyan-300 bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
               title="Purchase Orders, Vendor Bills & Stock Inward (GRN)"
             >
-              <ShoppingCart size={13} className="text-cyan-400" />
+              <ShoppingCart size={13} className="text-cyan-400 shrink-0" />
               <span>Purchase Orders 📦</span>
             </Link>
 
             {/* Daily Menus & Customer Meal Plans Button */}
             <Link
               href="/hotel/daily-menus"
-              className="h-8 flex items-center gap-1.5 px-3 rounded-xl text-xs font-black text-orange-300 bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/35 transition-all duration-200 active:scale-95 flex-shrink-0 shadow-sm"
+              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-orange-300 bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
               title="Today's Meal & Buffet Menus, Customer Meal Plans (CP, MAP, AP, EP)"
             >
-              <ChefHat size={13} className="text-orange-400" />
+              <ChefHat size={13} className="text-orange-400 shrink-0" />
               <span>Daily Menus 🍽️</span>
             </Link>
 
             {/* Room Door QR Placards & Studio */}
             <Link
               href="/hotel/rooms/qr-codes"
-              className="h-8 flex items-center gap-1.5 px-3 rounded-xl text-xs font-black text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 transition-all duration-200 active:scale-95 flex-shrink-0 shadow-sm"
+              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
               title="Generate & Print Room Door QR Placards (Outside Door Concierge, Key Assistance & Reception Call)"
             >
-              <DoorOpen size={13} className="text-amber-400" />
+              <DoorOpen size={13} className="text-amber-400 shrink-0" />
               <span>Door QR Placards</span>
             </Link>
 
             {/* New Booking */}
             <Link
               href="/hotel/bookings"
-              className="h-8 flex items-center gap-1.5 px-3.5 rounded-xl text-xs font-black text-white transition-all duration-200 active:scale-95 flex-shrink-0"
+              className="h-8 flex items-center gap-1.5 px-3 sm:px-3.5 rounded-xl text-[11px] sm:text-xs font-black text-white transition-all duration-200 active:scale-95 shrink-0"
               style={{
                 background: 'linear-gradient(135deg, #6366f1 0%, #7c3aed 100%)',
                 boxShadow: '0 0 0 1px rgba(99,102,241,0.4), 0 4px 12px rgba(99,102,241,0.3)',
               }}
             >
-              <PlusCircle size={13} />
+              <PlusCircle size={13} className="shrink-0" />
               <span>New Booking</span>
             </Link>
 
             {/* Room Orders */}
             <Link
               href="/hotel/pos/room-orders"
-              className="h-8 flex items-center gap-1.5 px-3 rounded-xl text-xs font-black text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 transition-all duration-200 active:scale-95 flex-shrink-0 shadow-sm"
+              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
               title="Room Orders & In-Room Dining"
             >
-              <ConciergeBell size={13} className="text-emerald-400" />
+              <ConciergeBell size={13} className="text-emerald-400 shrink-0" />
               <span>Room Orders</span>
             </Link>
           </div>

@@ -100,7 +100,7 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
   const isCalendar = pathname === '/hotel/calendar';
 
   return (
-    <header className="h-14 md:h-16 border-b border-slate-800 bg-[#0f172a]/60 backdrop-blur-md px-3 md:px-4 flex items-center justify-between shrink-0 relative z-30">
+    <header className="min-h-14 md:min-h-16 border-b border-slate-800 bg-[#0f172a]/60 backdrop-blur-md px-3 md:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 relative z-30">
       {/* Left: Sidebar Toggle + Property */}
       <div className="flex items-center gap-2 md:gap-3 shrink-0">
         {/* Sidebar Toggle Button */}
@@ -154,7 +154,7 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
       </div>
 
       {/* Right Action Tray */}
-      <div className="flex items-center gap-1.5 md:gap-3 shrink-0">
+      <div className="flex flex-wrap items-center gap-1.5 md:gap-3">
         {/* Owner Hub shortcut button for Hotel Admins & Owners */}
         {(session?.role === 'HOTEL_ADMIN' || session?.role === 'SUPER_ADMIN' || session?.role === 'RESTAURANTS_ADMIN') && (
           <button
@@ -167,9 +167,9 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
               }
             }}
             title="Switch property or open Hotel Owner Hub"
-            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 hover:text-amber-300 text-xs font-bold transition-all shadow-sm"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 hover:text-amber-300 text-[11px] sm:text-xs font-bold transition-all shadow-sm"
           >
-            <Hotel size={13} className="text-amber-400" />
+            <Hotel size={13} className="text-amber-400 shrink-0" />
             <span>Hotel Admin</span>
           </button>
         )}
@@ -178,9 +178,9 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
         <button
           onClick={() => router.push('/hotel/purchasing')}
           title="Open Purchase Orders, Vendor Inward & Stock"
-          className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-400 hover:text-cyan-300 text-xs font-bold transition-all shadow-sm cursor-pointer"
+          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-400 hover:text-cyan-300 text-[11px] sm:text-xs font-bold transition-all shadow-sm cursor-pointer"
         >
-          <ShoppingCart size={13} className="text-cyan-400" />
+          <ShoppingCart size={13} className="text-cyan-400 shrink-0" />
           <span>Purchasing 📦</span>
         </button>
 
@@ -188,9 +188,9 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
         <button
           onClick={() => router.push('/hotel/daily-menus')}
           title="Open Today's Meal Menus & Customer Meal Plans (CP, MAP, AP, EP)"
-          className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/30 text-orange-400 hover:text-orange-300 text-xs font-bold transition-all shadow-sm cursor-pointer"
+          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/30 text-orange-400 hover:text-orange-300 text-[11px] sm:text-xs font-bold transition-all shadow-sm cursor-pointer"
         >
-          <ChefHat size={13} className="text-orange-400" />
+          <ChefHat size={13} className="text-orange-400 shrink-0" />
           <span>Daily Menus 🍽️</span>
         </button>
 
@@ -199,9 +199,9 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
           <button
             onClick={() => router.push('/hotel/backup')}
             title="Open Data Backup & Restore"
-            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 hover:text-emerald-300 text-xs font-bold transition-all shadow-sm cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 hover:text-emerald-300 text-[11px] sm:text-xs font-bold transition-all shadow-sm cursor-pointer"
           >
-            <ShieldCheck size={13} className="text-emerald-400" />
+            <ShieldCheck size={13} className="text-emerald-400 shrink-0" />
             <span>Backup</span>
           </button>
         )}
