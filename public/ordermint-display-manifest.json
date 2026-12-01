@@ -1,0 +1,26 @@
+{
+  "id": "/ordermint-display",
+  "name": "OrderMint Live Display",
+  "short_name": "OrderMint Live",
+  "description": "Dedicated Kitchen, Bar, Meal & Order Display App for OrderMint PMS",
+  "start_url": "/ordermint-display",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#060913",
+  "theme_color": "#f97316",
+  "icons": [
+    {
+      "src": "/ordermint-display-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/ordermint-display-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1349,6 +1349,8 @@ const DEPARTMENTS = [
       { name: 'Printer Settings',     href: '/hotel/settings/printers', icon: Printer },
       { name: 'Staff & Team',         href: '/hotel/staff',             icon: Users },
       { name: 'Tablet Devices',       href: '/hotel/room-portal-admin', icon: Tablet },
+      { name: 'Display Users',        href: '/hotel/display-users',     icon: UserCheck },
+      { name: 'OrderMint Display',    href: '/ordermint-display',         icon: Tv },
     ],
   },
 ];

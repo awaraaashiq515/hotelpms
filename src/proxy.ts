@@ -232,6 +232,11 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next()
   }
 
+  // OrderMint Display standalone app & auth API bypasses dashboard redirect logic
+  if (pathname.startsWith('/ordermint-display') || pathname.startsWith('/api/ordermint-display')) {
+    return NextResponse.next()
+  }
+
   if (parts.length > 0 && !['admin', 'restaurantadmin', 'hoteladmin', 'hotel', 'login', 'register', 'expired', 'payment-pending', 'api', '_next', 'images', 'downloads', 'driver-portal', 'staff-portal', 'housekeeper-portal', 'singer-portal', 'room-portal', 'guest-portal', 'kyc-scan', 'kitchen-portal', 'master-order-display'].includes(parts[0])) {
     if (dashboardRoots.includes(parts[0])) {
       // Legacy access without propertyCode
@@ -243,6 +248,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const isDashboardRoute = dashboardRoots.some(root => strippedPathname === `/${root}` || strippedPathname.startsWith(`/${root}/`))
+  const isDisplayUsersRoute = pathname === '/display-users' || pathname.startsWith('/display-users/')
   const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/')
   const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/register')
   const isExpiredPage = pathname === '/expired'
@@ -256,13 +262,13 @@ export async function proxy(request: NextRequest) {
       payload = verified.payload
     } catch (err) {
       // If token is invalid for a protected route, redirect to login
-      if (isDashboardRoute || isAdminRoute || pathname === '/payment-pending' || pathname.startsWith('/restaurantadmin') || pathname.startsWith('/hoteladmin') || pathname.startsWith('/hotel')) {
+      if (isDashboardRoute || isDisplayUsersRoute || isAdminRoute || pathname === '/payment-pending' || pathname.startsWith('/restaurantadmin') || pathname.startsWith('/hoteladmin') || pathname.startsWith('/hotel')) {
         return NextResponse.redirect(new URL('/login', request.url))
       }
     }
   } else {
     // No session cookie and trying to access a protected route
-    if (isDashboardRoute || isAdminRoute || pathname === '/payment-pending' || pathname.startsWith('/restaurantadmin') || pathname.startsWith('/hoteladmin') || pathname.startsWith('/hotel')) {
+    if (isDashboardRoute || isDisplayUsersRoute || isAdminRoute || pathname === '/payment-pending' || pathname.startsWith('/restaurantadmin') || pathname.startsWith('/hoteladmin') || pathname.startsWith('/hotel')) {
       return NextResponse.redirect(new URL('/login', request.url))
     }
   }
@@ -336,6 +342,9 @@ export async function proxy(request: NextRequest) {
       const urlKey = payload?.propertySlug || payload?.propertyCode
       return urlKey ? `/${urlKey}/operations` : '/operations'
     }
+    if (role === 'DISPLAY_USER') {
+      return '/ordermint-display'
+    }
     // All other roles (Waiter, Cook, Staff, etc.) → staff-portal
     const propCode = (payload?.propertyCode as string | null)?.toLowerCase()
     return propCode ? `/staff-portal/${propCode}` : '/staff-portal'
@@ -356,6 +365,23 @@ export async function proxy(request: NextRequest) {
 
     const role = payload.role as string
     const status = payload.subscriptionStatus as string | null
+
+    // DISPLAY_USER is strictly scoped to OrderMint Display & display screens only
+    if (role === 'DISPLAY_USER') {
+      const allowedDisplayPath =
+        pathname.startsWith('/ordermint-display') ||
+        pathname.startsWith('/hotel/pos/kitchen-display') ||
+        pathname.startsWith('/hotel/pos/bar-display') ||
+        pathname.startsWith('/hotel/pos/meal-display') ||
+        pathname.startsWith('/kitchen-portal') ||
+        pathname.startsWith('/master-order-display') ||
+        pathname.startsWith('/order-display') ||
+        pathname.endsWith('/delivery-display') ||
+        pathname.startsWith('/api/');
+      if (!allowedDisplayPath) {
+        return NextResponse.redirect(new URL('/ordermint-display', request.url));
+      }
+    }
 
     // Hotel Admin or Hotel Property access to root dashboard/operations
     if (isHotelRole && (pathname === '/dashboard' || pathname === '/operations')) {

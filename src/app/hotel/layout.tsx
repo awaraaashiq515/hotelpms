@@ -55,6 +55,21 @@ function HotelLayoutInner({ children }: { children: React.ReactNode }) {
       .then((data) => {
         if (data.authenticated) {
           const role = data.user.role;
+          const isAllowedDisplayPath =
+            pathname?.startsWith('/hotel/pos/kitchen-display') ||
+            pathname?.startsWith('/hotel/pos/bar-display') ||
+            pathname?.startsWith('/hotel/pos/meal-display');
+
+          if (role === 'DISPLAY_USER') {
+            if (!isAllowedDisplayPath) {
+              router.push('/ordermint-display');
+            } else {
+              setSession(data.user);
+            }
+            setLoading(false);
+            return;
+          }
+
           // Allow RESTAURANTS_ADMIN and SUPER_ADMIN to also access hotel (for management)
           const allowedRoles = ['HOTEL_ADMIN', 'HOTEL_RECEPTIONIST', 'HOTEL_MANAGER', 'SUPER_ADMIN', 'RESTAURANTS_ADMIN'];
           

@@ -39,6 +39,11 @@ export type SessionPayload = {
   discountPercent?: number     // discount from the org's assigned package
   packageEndDate?: string | null   // subscription expiry date
   subscriptionStatus?: string | null // status of the subscription
+  displayUserId?: string
+  displayUserName?: string
+  assignedDisplays?: string[]
+  defaultDisplay?: string | null
+  autoOpen?: boolean
   exp?: number
 }
 

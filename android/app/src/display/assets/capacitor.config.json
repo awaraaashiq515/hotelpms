@@ -1,0 +1,15 @@
+{
+	"appId": "com.ordermint.display",
+	"appName": "OrderMint Live Display",
+	"webDir": "public",
+	"server": {
+		"androidScheme": "https",
+		"cleartext": true,
+		"url": "https://ordermintpms.tech/ordermint-display",
+		"allowNavigation": [
+			"ordermintpms.tech",
+			"*.ordermintpms.tech"
+		]
+	},
+	"appendUserAgent": "Capacitor OrderMintDisplayApp"
+}

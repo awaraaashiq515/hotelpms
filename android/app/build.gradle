@@ -6,6 +6,12 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+def displayKeystorePropertiesFile = rootProject.file("display-keystore.properties")
+def displayKeystoreProperties = new Properties()
+if (displayKeystorePropertiesFile.exists()) {
+    displayKeystoreProperties.load(new FileInputStream(displayKeystorePropertiesFile))
+}
+
 android {
     namespace = "com.ordermint.pos"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -13,8 +19,8 @@ android {
         applicationId "com.ordermint.pos"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -31,6 +37,29 @@ android {
                 keyPassword keystoreProperties['keyPassword']
             }
         }
+        displayRelease {
+            if (displayKeystorePropertiesFile.exists()) {
+                storeFile file(displayKeystoreProperties['storeFile'])
+                storePassword displayKeystoreProperties['storePassword']
+                keyAlias displayKeystoreProperties['keyAlias']
+                keyPassword displayKeystoreProperties['keyPassword']
+            }
+        }
+    }
+    flavorDimensions += "app"
+    productFlavors {
+        pms {
+            dimension "app"
+            applicationId "com.ordermint.pos"
+            versionCode 2
+            versionName "1.1"
+        }
+        display {
+            dimension "app"
+            applicationId "com.ordermint.display"
+            versionCode 1
+            versionName "1.0"
+        }
     }
     buildTypes {
         release {
@@ -39,9 +68,14 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+    productFlavors.all { flavor ->
+        if (flavor.name == "display" && signingConfigs.findByName("displayRelease")) {
+            flavor.signingConfig signingConfigs.displayRelease
+        }
+    }
     applicationVariants.all { variant ->
         variant.outputs.all {
-            outputFileName = "OrderMintPMS.apk"
+            outputFileName = variant.flavorName == "display" ? "OrderMintPMSDisplay.apk" : "OrderMintPMS.apk"
         }
     }
 }
