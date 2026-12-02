@@ -486,6 +486,7 @@ export default function KitchenPortalPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'TOGGLE_ITEM',
+          propertyCode: rawPropertyCode,
           orderId,
           itemId,
           isPurchased: isDone,
@@ -513,6 +514,7 @@ export default function KitchenPortalPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'RECEIVE_ORDER',
+          propertyCode: rawPropertyCode,
           orderId,
           staffName: activeStaffName,
         }),
