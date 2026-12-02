@@ -12,6 +12,7 @@ import { BikeItem } from './types';
 interface FleetTabProps {
   bikes: BikeItem[];
   loading: boolean;
+  vendorId: string;
   onAddBike: () => void;
   onRentOut: (bike: BikeItem) => void;
   onUpdateStatus: (bikeId: string, status: 'AVAILABLE' | 'ON_RENT' | 'MAINTENANCE') => void;
@@ -31,6 +32,7 @@ const CATEGORIES = [
 export const FleetTab: React.FC<FleetTabProps> = ({
   bikes,
   loading,
+  vendorId,
   onAddBike,
   onRentOut,
   onUpdateStatus,
@@ -83,6 +85,7 @@ export const FleetTab: React.FC<FleetTabProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: activeUploadBikeId,
+          vendorId,
           photoUrl: upJson.url,
         }),
       });

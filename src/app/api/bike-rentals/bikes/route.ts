@@ -94,10 +94,22 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
-    const { id, status, dailyRate, hourlyRate, securityDeposit, photoUrl, model, category, helmetsProvided, fuelIncluded } = body;
+    const { id, vendorId, status, dailyRate, hourlyRate, securityDeposit, photoUrl, model, category, helmetsProvided, fuelIncluded } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, message: 'Bike ID is required' }, { status: 400 });
+    }
+    if (!vendorId) {
+      return NextResponse.json({ success: false, message: 'Vendor ID is required' }, { status: 400 });
+    }
+
+    // Previously this updated by bike id alone with no ownership check, so
+    // any vendor (or any unauthenticated caller) could change another
+    // vendor's bike status, rates, or photo. Confirm the bike actually
+    // belongs to the calling vendor first.
+    const existingBike = await prisma.rentalBike.findFirst({ where: { id, vendorId } });
+    if (!existingBike) {
+      return NextResponse.json({ success: false, message: 'Bike not found' }, { status: 404 });
     }
 
     const data: any = {};
@@ -127,9 +139,20 @@ export async function DELETE(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
+    const vendorId = searchParams.get('vendorId');
 
     if (!id) {
       return NextResponse.json({ success: false, message: 'Bike ID is required' }, { status: 400 });
+    }
+    if (!vendorId) {
+      return NextResponse.json({ success: false, message: 'Vendor ID is required' }, { status: 400 });
+    }
+
+    // Same ownership gap as PATCH: deleting by id alone let any vendor
+    // remove another vendor's bike from the fleet.
+    const existingBike = await prisma.rentalBike.findFirst({ where: { id, vendorId } });
+    if (!existingBike) {
+      return NextResponse.json({ success: false, message: 'Bike not found' }, { status: 404 });
     }
 
     await prisma.rentalBike.delete({ where: { id } });
