@@ -111,17 +111,36 @@ export default function RoomPortalLogin() {
     return () => clearInterval(interval);
   }, []);
 
-  // Redirect if already logged in as guest
+  // Redirect if already logged in as guest.
+  // Bug fix: a room/property typed or linked in the URL must always be re-authenticated
+  // for, never silently overridden by a stale cached session from a previous guest or a
+  // previous test. Without this check, opening this page on a device that still has an
+  // old (but not-yet-expired) room_portal_token would bounce straight into that old
+  // guest's dashboard regardless of which room number was actually requested — showing
+  // one guest's stay, bill and services to whoever next opens the link on that device.
   useEffect(() => {
     const token = localStorage.getItem('room_portal_token');
-    if (token) {
-      fetch('/api/room-portal/me', { headers: { Authorization: `Bearer ${token}` } })
-        .then((r) => r.json())
-        .then((d) => {
-          if (d.success) router.replace('/room-portal/dashboard');
-        })
-        .catch(() => {});
-    }
+    if (!token) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const urlRoom = (params.get('room') || params.get('roomNumber') || '').trim();
+
+    fetch('/api/room-portal/me', { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d.success) return;
+        const sessionRoom = String(d.data?.room?.roomNumber ?? '').trim();
+        if (urlRoom && urlRoom !== sessionRoom) {
+          // A different room was explicitly requested — this cached session is for
+          // someone else's stay. Drop it and let the normal login flow (handleOpenPortal)
+          // authenticate fresh for the room actually being asked for.
+          localStorage.removeItem('room_portal_token');
+          localStorage.removeItem('room_portal_guest_mobile');
+          return;
+        }
+        router.replace('/room-portal/dashboard');
+      })
+      .catch(() => {});
   }, [router]);
 
   // 1-Click Open Portal
