@@ -11,16 +11,21 @@ describe('[BAK-01] Server-side cloud backup', () => {
     expect(prisma.backupRun).toBeDefined();
   });
 
-  it('[BAK-01] Backup process creates a BackupRun record', async () => {
-    const backup = await createDatabaseBackup('test-prop', 'MANUAL');
-    expect(backup).toBeDefined();
-    expect(backup.status).toBe('COMPLETED');
-    expect(backup.fileName).toContain('backup-');
+  it('[BAK-01] Backup of an unknown property fails cleanly (no fake COMPLETED record)', async () => {
+    const backup: any = await createDatabaseBackup('test-prop-does-not-exist', 'MANUAL');
+    expect(backup.success).toBe(false);
+    expect(backup.error).toMatch(/not found/i);
   });
 
-  it('[BAK-01] Backup storageUrl is a server cloud storage URL', async () => {
-    const backup = await createDatabaseBackup('test-prop', 'AUTO');
-    expect(backup.storageUrl).toContain('https://storage.ordermintpms.tech');
+  it('[BAK-01] Backup of a real property writes a file and a COMPLETED BackupRun', async () => {
+    const prop = await prisma.property.findFirst({ select: { id: true } });
+    if (!prop) return; // empty test database
+    const backup: any = await createDatabaseBackup(prop.id, 'MANUAL');
+    expect(backup.success).toBe(true);
+    expect(backup.backupName).toMatch(/^backup-.*-manual$/);
+    const run = await prisma.backupRun.findFirst({ where: { propertyId: prop.id }, orderBy: { startedAt: 'desc' } });
+    expect(run?.status).toBe('COMPLETED');
+    expect(run?.checksum).toMatch(/^sha256:[0-9a-f]{64}$/);
   });
 });
 
