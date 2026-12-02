@@ -35,18 +35,27 @@ export async function GET(request: NextRequest) {
       return apiResponse({ approvals: [], settings: null }, 'Approvals list restricted to Hotel Admin');
     }
 
-    // 2. Resolve property
+    // 2. Resolve property — a caller-supplied propertyCode/propertyId is only
+    // honored when it belongs to the caller's own organization, otherwise any
+    // hotel admin/manager could list another hotel's pending discount
+    // approvals just by passing a different propertyCode/propertyId.
     let property: any = null;
     if (propertyCode) {
-      property = await prisma.property.findFirst({
+      const candidate = await prisma.property.findFirst({
         where: { code: propertyCode.toUpperCase() },
         include: { organization: { include: { properties: true } } },
       });
+      if (candidate && session?.organizationId && candidate.organizationId === session.organizationId) {
+        property = candidate;
+      }
     } else if (propertyIdParam) {
-      property = await prisma.property.findUnique({
+      const candidate = await prisma.property.findUnique({
         where: { id: propertyIdParam },
         include: { organization: { include: { properties: true } } },
       });
+      if (candidate && session?.organizationId && candidate.organizationId === session.organizationId) {
+        property = candidate;
+      }
     } else if (session?.propertyId) {
       property = await prisma.property.findUnique({
         where: { id: session.propertyId },
