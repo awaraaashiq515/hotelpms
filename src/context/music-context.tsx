@@ -74,6 +74,8 @@ export const MusicProvider = ({ children }: { children: React.ReactNode }) => {
   const pA = useRef<any>(null);
   const pB = useRef<any>(null);
   const plRef = useRef<Song[]>([]);
+  // A14: a song queued for a deck before its YouTube player exists yet (see initPlayers below).
+  const pendingSongRef = useRef<{ A?: Song; B?: Song }>({});
 
   // Update plRef.current when playlist changes for use in skipDeck
   useEffect(() => {
@@ -135,8 +137,15 @@ export const MusicProvider = ({ children }: { children: React.ReactNode }) => {
     loadPlaylist();
   }, [loadPlaylist]);
 
-  // Initialize YouTube Players once
-  useEffect(() => {
+  // A14: these two YouTube iframe players used to be created unconditionally when
+  // MusicProvider mounted — and since MusicProvider wraps the *entire* dashboard
+  // layout (every hoteladmin/staff page, not just the Music/DJ page), that meant
+  // every single admin page silently loaded the YouTube iframe API and two hidden
+  // live players, with no music ever playing. initPlayers() now only runs the
+  // first time a song is actually sent to a deck (from the Music/DJ page), so
+  // every other page never touches YouTube at all.
+  const initPlayers = useCallback(() => {
+    if (pA.current && pB.current) return;
     const init = () => {
       if (!pA.current) {
         try {
@@ -149,6 +158,11 @@ export const MusicProvider = ({ children }: { children: React.ReactNode }) => {
               onReady: (e: any) => {
                 setReadyA(true);
                 e.target.setVolume(effA);
+                const pending = pendingSongRef.current.A;
+                if (pending) {
+                  e.target.loadVideoById(pending.youtubeId);
+                  pendingSongRef.current.A = undefined;
+                }
               },
               onStateChange: (e: any) => {
                 if (e.data === 1) setPlayA(true);
@@ -171,6 +185,11 @@ export const MusicProvider = ({ children }: { children: React.ReactNode }) => {
               onReady: (e: any) => {
                 setReadyB(true);
                 e.target.setVolume(effB);
+                const pending = pendingSongRef.current.B;
+                if (pending) {
+                  e.target.loadVideoById(pending.youtubeId);
+                  pendingSongRef.current.B = undefined;
+                }
               },
               onStateChange: (e: any) => {
                 if (e.data === 1) setPlayB(true);
@@ -198,29 +217,39 @@ export const MusicProvider = ({ children }: { children: React.ReactNode }) => {
           clearInterval(iv);
         }
       }, 100);
-      return () => clearInterval(iv);
     }
   }, [effA, effB]);
 
   // Load a song to a specific deck
   const loadDeck = useCallback((d: 'A' | 'B', song: Song) => {
+    initPlayers();
     if (d === 'A') {
       setSongA(song);
-      try {
-        pA.current?.loadVideoById(song.youtubeId);
-        pA.current?.setVolume(effA);
-        setPlayA(true);
-      } catch {}
+      if (pA.current?.loadVideoById) {
+        try {
+          pA.current.loadVideoById(song.youtubeId);
+          pA.current.setVolume(effA);
+          setPlayA(true);
+        } catch {}
+      } else {
+        // Player not ready yet (just created this click) — queue it; the
+        // onReady handler above will load it as soon as the player is up.
+        pendingSongRef.current.A = song;
+      }
     } else {
       setSongB(song);
-      try {
-        pB.current?.loadVideoById(song.youtubeId);
-        pB.current?.setVolume(effB);
-        setPlayB(true);
-      } catch {}
+      if (pB.current?.loadVideoById) {
+        try {
+          pB.current.loadVideoById(song.youtubeId);
+          pB.current.setVolume(effB);
+          setPlayB(true);
+        } catch {}
+      } else {
+        pendingSongRef.current.B = song;
+      }
     }
     showToast(`Loaded on Deck ${d}`);
-  }, [effA, effB, showToast]);
+  }, [effA, effB, showToast, initPlayers]);
 
   const toggleA = useCallback(() => {
     try {
