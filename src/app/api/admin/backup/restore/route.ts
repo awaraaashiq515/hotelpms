@@ -1,16 +1,16 @@
 import { NextRequest } from 'next/server';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { prisma } from '@/lib/prisma';
+import { getSession } from '@/lib/session';
 
 export async function POST(req: NextRequest) {
   try {
-    const sessionRes = await fetch(new URL('/api/auth/session', req.url), {
-      headers: req.headers,
-    });
-    const session = await sessionRes.json();
-
-    if (!session.authenticated || (session.user.role !== 'RESTAURANTS_ADMIN' && session.user.role !== 'SUPER_ADMIN')) {
-      return apiError('Unauthorized', 401);
+    // Security: restore writes rows by id, so a changed backup file could overwrite
+    // another hotel's records. Until it checks ownership row by row, only GuestFlow
+    // support (SUPER_ADMIN) may run it.
+    const session: any = await getSession();
+    if (!session || session.role !== 'SUPER_ADMIN') {
+      return apiError('Restore is done by GuestFlow support for safety. Please contact support with your backup file.', 403);
     }
 
     const { backupData, targetPropertyId } = await req.json();

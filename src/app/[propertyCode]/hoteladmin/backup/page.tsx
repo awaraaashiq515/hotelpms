@@ -108,7 +108,7 @@ export default function BackupPage() {
       });
       const data = await res.json();
       if (data.success) {
-        showToast('Backup created successfully for ' + (property?.name || propertyCode) + '!' + (data.gdrivePath ? ' (Desktop + Google Drive)' : ' (Desktop only)'), 'success');
+        showToast('Backup created successfully for ' + (property?.name || propertyCode) + '!' + ' (saved on server)', 'success');
         await fetchData();
       } else {
         showToast('Backup failed: ' + data.error, 'error');
@@ -453,7 +453,7 @@ export default function BackupPage() {
             <div className="bk-title-icon"><Shield size={22} color="white" /></div>
             <div>
               <h1>Data Backup & Restore</h1>
-              <p>Automatically save your hotel data to Desktop and Google Drive</p>
+              <p>Your hotel data is backed up on the GuestFlow server every night. Download a copy any time.</p>
             </div>
           </div>
           <button className="bk-btn bk-btn-ghost" onClick={fetchData}>
@@ -469,9 +469,9 @@ export default function BackupPage() {
               <div className="bk-stat-card">
                 <div className="bk-stat-icon purple"><Database size={22} color="white" /></div>
                 <div>
-                  <div className="bk-stat-label">Database Size</div>
+                  <div className="bk-stat-label">Latest Backup Size</div>
                   <div className="bk-stat-value">{status.dbSizeMB}</div>
-                  <div className="bk-stat-sub">{status.dbExists ? '✅ Database found' : '❌ Database missing'}</div>
+                  <div className="bk-stat-sub">{(status as any).lastRunStatus === 'FAILED' ? '❌ Last backup failed' : '✅ Backups working'}</div>
                 </div>
               </div>
               <div className="bk-stat-card">
@@ -479,17 +479,17 @@ export default function BackupPage() {
                 <div>
                   <div className="bk-stat-label">Total Backups</div>
                   <div className="bk-stat-value">{status.totalBackups}</div>
-                  <div className="bk-stat-sub">Saved on Desktop</div>
+                  <div className="bk-stat-sub">Saved on server (last {(status as any).keepLast || 30} kept)</div>
                 </div>
               </div>
               <div className="bk-stat-card">
-                <div className={`bk-stat-icon ${status.googleDriveDetected ? 'green' : 'orange'}`}>
+                <div className="bk-stat-icon green">
                   <Cloud size={22} color="white" />
                 </div>
                 <div>
-                  <div className="bk-stat-label">Google Drive</div>
-                  <div className="bk-stat-value">{status.googleDriveDetected ? '✅ Connected' : '❌ Not Found'}</div>
-                  <div className="bk-stat-sub">{status.googleDriveEmail || 'Install Google Drive Desktop'}</div>
+                  <div className="bk-stat-label">Automatic Backup</div>
+                  <div className="bk-stat-value">✅ Daily</div>
+                  <div className="bk-stat-sub">Every night (IST)</div>
                 </div>
               </div>
               <div className="bk-stat-card">
@@ -505,33 +505,12 @@ export default function BackupPage() {
             </div>
           )}
 
-          {/* Google Drive notice */}
-          {status && !status.googleDriveDetected && (
+          {status && (status as any).lastRunStatus === 'FAILED' && (
             <div className="bk-gdrive-notice">
               <AlertTriangle size={20} color="#fbbf24" style={{ flexShrink: 0, marginTop: 2 }} />
               <div className="bk-gdrive-notice-text">
-                <h4>⚠️ Google Drive Desktop Not Detected</h4>
-                <p>
-                  Google Drive for Desktop app is not installed. Backups are currently saved locally on Desktop.<br />
-                  To enable cloud sync, install Google Drive for Desktop:{' '}
-                  <a href="https://www.google.com/drive/download/" target="_blank" rel="noreferrer">
-                    google.com/drive/download
-                  </a>
-                  {' '}— after signing in, all backups will automatically sync to Google Drive cloud!
-                </p>
-              </div>
-            </div>
-          )}
-
-          {status && status.googleDriveDetected && (
-            <div className="bk-gdrive-notice bk-gdrive-success">
-              <CheckCircle size={20} color="#10b981" style={{ flexShrink: 0, marginTop: 2 }} />
-              <div className="bk-gdrive-notice-text">
-                <h4>☁️ Google Drive Connected: {status.googleDriveEmail}</h4>
-                <p>
-                  Backup Folder: <strong>{status.googleDrivePath}</strong><br />
-                  Every backup is safely stored on both Desktop and Google Drive cloud!
-                </p>
+                <h4>⚠️ The last backup failed</h4>
+                <p>{(status as any).lastRunError || 'Please click Backup Now, and contact support if it fails again.'}</p>
               </div>
             </div>
           )}
@@ -565,9 +544,9 @@ export default function BackupPage() {
             <div className="bk-laptop-left">
               <Laptop size={28} color="#60a5fa" style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
-                <h4>Save JSON Backup Directly to This Computer / Laptop</h4>
+                <h4>Keep a Copy on This Computer / Laptop</h4>
                 <p>
-                  • <strong>Host System:</strong> Automated service exports structured JSON snapshots every 10 minutes in <code>~/Desktop/Hotel-PMS-Backups/{property?.code || propertyCode}</code>.<br />
+                  • <strong>Server:</strong> GuestFlow saves a JSON backup of this hotel every night and keeps the latest ones.<br />
                   • <strong>Client Workstations / Laptops:</strong> Click below to download the latest master property database as a pure <strong>JSON (.json)</strong> file.
                 </p>
               </div>
@@ -628,7 +607,7 @@ export default function BackupPage() {
                         <FileJson size={10} /> JSON
                       </span>
                       <span className="bk-badge bk-badge-desktop">
-                        <HardDrive size={10} /> Desktop
+                        <HardDrive size={10} /> {(bk as any).backupType === 'AUTO' ? 'Auto' : 'Manual'}
                       </span>
                       {bk.hasGoogleDrive && (
                         <span className="bk-badge bk-badge-drive">
@@ -647,7 +626,7 @@ export default function BackupPage() {
                       </a>
                       <button
                         className="bk-icon-btn"
-                        title="Restore this JSON backup"
+                        title="Restore (done by GuestFlow support for safety)"
                         disabled={!!restoring}
                         onClick={() => handleRestore(bk.name)}
                       >
@@ -686,11 +665,11 @@ export default function BackupPage() {
                   <div className={`bk-log-dot ${log.success ? 'ok' : 'err'}`} />
                   <div className="bk-log-text">
                     {log.success
-                      ? `✅ Backup created — ${log.dbSizeMB}${log.gdrivePath ? ' (Desktop + Google Drive)' : ' (Desktop only)'}`
+                      ? `✅ Backup created — ${(log as any).jsonSize || log.dbSizeMB} (${(log as any).backupType === 'AUTO' ? 'automatic' : 'manual'})`
                       : `❌ Backup failed — ${log.error}`
                     }
                   </div>
-                  <div className="bk-log-time">{log.dateStr} {log.timeStr}</div>
+                  <div className="bk-log-time">{(log as any).timestamp ? new Date((log as any).timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : `${log.dateStr} ${log.timeStr}`}</div>
                 </div>
               ))}
             </div>

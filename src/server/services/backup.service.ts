@@ -5,36 +5,16 @@
  */
 
 import { prisma } from '@/lib/prisma';
-import fs from 'fs';
-import path from 'path';
 
+// Before: this wrote a "COMPLETED" BackupRun pointing at a file that was never made.
+// Now it makes a real property backup (see src/lib/property-backup.ts).
 export async function createDatabaseBackup(propertyId?: string, backupType: 'AUTO' | 'MANUAL' = 'AUTO') {
-  const startedAt = new Date();
-  const timestamp = startedAt.toISOString().replace(/[:.]/g, '-');
-  const fileName = `backup-${timestamp}.db`;
-  const dbPath = path.resolve(process.cwd(), 'dev.db');
-
-  let fileSize = 0;
-  if (fs.existsSync(dbPath)) {
-    fileSize = fs.statSync(dbPath).size;
+  if (!propertyId) {
+    const { runScheduledBackups } = await import('@/lib/property-backup');
+    return runScheduledBackups();
   }
-
-  // Record BackupRun
-  const backupRun = await prisma.backupRun.create({
-    data: {
-      propertyId,
-      backupType,
-      status: 'COMPLETED',
-      fileName,
-      fileSize,
-      storageUrl: `https://storage.ordermintpms.tech/backups/${fileName}`,
-      checksum: 'sha256-verified',
-      startedAt,
-      completedAt: new Date(),
-    },
-  });
-
-  return backupRun;
+  const { createPropertyBackup } = await import('@/lib/property-backup');
+  return createPropertyBackup(propertyId, backupType);
 }
 
 export async function checkBackupStaleness(propertyId?: string): Promise<{ isStale: boolean; lastBackupAt: Date | null; hoursSinceLast: number }> {
