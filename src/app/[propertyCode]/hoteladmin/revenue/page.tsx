@@ -16,6 +16,7 @@ export default function HotelAdminRevenuePage() {
   const [loading, setLoading] = useState(true);
   const [revenueData, setRevenueData] = useState<any>({
     todayRevenue: 0,
+    accruedToday: 0,
     monthRevenue: 0,
     adr: 0,
     revpar: 0,
@@ -35,24 +36,24 @@ export default function HotelAdminRevenuePage() {
     try {
       const res = await fetch(`/api/hotel/revenue`);
       const data = await res.json();
-      if (data.success && data.data) {
-        setRevenueData(data.data);
-      } else {
-        // Fallback / default data
+      // The API nests its numbers under `data.data.metrics` (e.g.
+      // `metrics.revenueToday`, `metrics.roomRevenue`) — this page used to read
+      // flat properties like `data.data.todayRevenue` that never existed on the
+      // response, so every card here silently fell back to ₹0 regardless of
+      // actual activity, even on a day with revenue elsewhere in the app.
+      if (data.success && data.data?.metrics) {
+        const m = data.data.metrics;
         setRevenueData({
-          todayRevenue: 24500,
-          monthRevenue: 485000,
-          adr: 2850,
-          revpar: 1950,
-          occupancyRate: 68,
-          roomRevenue: 340000,
-          fbRevenue: 115000,
-          otherRevenue: 30000,
-          paymentBreakdown: {
-            upi: 290000,
-            cash: 125000,
-            card: 70000,
-          },
+          todayRevenue: m.revenueToday || 0,
+          accruedToday: m.accruedToday || 0,
+          monthRevenue: m.revenueMonth || 0,
+          adr: m.adr || 0,
+          revpar: m.revpar || 0,
+          occupancyRate: m.occupancyPct || 0,
+          roomRevenue: m.roomRevenue || 0,
+          fbRevenue: m.fbRevenue || 0,
+          otherRevenue: (m.spaRevenue || 0) + (m.poolRevenue || 0) + (m.laundryRevenue || 0),
+          paymentBreakdown: m.paymentBreakdown || { upi: 0, cash: 0, card: 0 },
         });
       }
     } catch (e) {
@@ -111,7 +112,16 @@ export default function HotelAdminRevenuePage() {
           <p className="text-3xl font-black text-slate-900 dark:text-white mt-2">
             ₹{Number(revenueData.todayRevenue || 0).toLocaleString('en-IN')}
           </p>
-          <p className="text-[11px] text-slate-400 mt-1">Live recorded revenue</p>
+          <p className="text-[11px] text-slate-400 mt-1">Collected — payments received today</p>
+          {/* This stays ₹0 until a guest checks out, even with several paying
+              in-house guests, because recorded Payments are only created at
+              checkout. The accrued figure below shows the booking value of
+              today's in-house stays, so the two numbers don't look like they
+              disagree with the live Dashboard's "Today's Room Revenue" card. */}
+          <p className="text-xs font-bold text-slate-500 dark:text-slate-400 mt-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+            ₹{Number(revenueData.accruedToday || 0).toLocaleString('en-IN')}{' '}
+            <span className="font-normal text-slate-400">accrued — in-house booking value</span>
+          </p>
         </div>
 
         <div className="p-5 rounded-2xl bg-gradient-to-br from-amber-500/10 to-orange-500/5 border border-amber-500/20 shadow-sm">

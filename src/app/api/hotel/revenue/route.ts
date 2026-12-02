@@ -181,6 +181,33 @@ export async function GET(request: NextRequest) {
 
     const totalAllTimeRevenue = allPayments.reduce((s, p) => s + (p.amount || 0), 0);
 
+    // ── Accrued (booking-value) revenue for currently in-house stays ──
+    // This mirrors /api/hotel/operations-dashboard's "totalActiveRevenue" (the
+    // figure the live Dashboard's "Today's Room Revenue" card shows) so the two
+    // screens describe the same day consistently. `revenueToday` above is cash
+    // actually collected via recorded Payments — it stays ₹0 until a guest
+    // checks out, even on a day with several in-house, paying guests. Exposing
+    // both lets the UI show "Collected" and "Accrued" side by side instead of
+    // the booking value silently vanishing into an unexplained ₹0.
+    const activeReservations = allReservations.filter((r) => r.status === 'CHECKED_IN');
+    const accruedRevenueToday = activeReservations.reduce((s, r) => s + (r.totalAmount || 0), 0);
+
+    // ── Payment Mode Distribution (today's recorded payments) ──────────
+    const todaysPayments = allPayments.filter((p) => {
+      const pd = new Date(p.paymentDate);
+      return pd >= todayStart && pd <= todayEnd;
+    });
+    const paymentBreakdown = todaysPayments.reduce(
+      (acc, p) => {
+        const modeType = (p.paymentMode?.type || '').toUpperCase();
+        if (modeType === 'UPI') acc.upi += p.amount || 0;
+        else if (modeType === 'CARD') acc.card += p.amount || 0;
+        else acc.cash += p.amount || 0; // CASH and any unrecognized mode default to cash
+        return acc;
+      },
+      { upi: 0, cash: 0, card: 0 }
+    );
+
     // Period Revenue
     const periodPayments = allPayments.filter((p) => {
       const pd = new Date(p.paymentDate);
@@ -493,6 +520,8 @@ export async function GET(request: NextRequest) {
 
     const metrics = {
       revenueToday: Math.round(revenueToday),
+      accruedToday: Math.round(accruedRevenueToday),
+      paymentBreakdown,
       revenueYesterday: Math.round(revenueYesterday),
       revenueWeek: Math.round(revenueWeek),
       revenueMonth: Math.round(revenueMonth),
