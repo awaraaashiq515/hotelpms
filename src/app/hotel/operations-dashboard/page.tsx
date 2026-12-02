@@ -157,40 +157,16 @@ export default function HotelOperationsDashboard() {
   };
 
   // Real Check-Out Handler
+  // Checkout always goes through the full checkout screen (bill, payment, GST invoice).
+  // Before: this called the API with the wrong id, it failed, and the fallback marked the
+  // booking CHECKED_OUT with no payment and no invoice (N5).
   const handleCheckOut = async (b: any) => {
-    try {
-      const gName = b.guestName || (b.guest ? `${b.guest.firstName || ''} ${b.guest.lastName || ''}`.trim() : 'Guest');
-      showToast(`Processing checkout for ${gName}...`);
-      const res = await fetch('/api/hotel/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reservationId: b.id }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        showToast(`✓ Check-out successful for ${gName}!`);
-        fetchDashboardData();
-        setSelectedBookingForDrawer(null);
-      } else {
-        // Fallback: update status to CHECKED_OUT directly on reservation
-        const patchRes = await fetch('/api/hotel/bookings', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: b.id, status: 'CHECKED_OUT' }),
-        });
-        const patchData = await patchRes.json();
-        if (patchData.success) {
-          showToast(`✓ Checked out: ${gName}`);
-          fetchDashboardData();
-          setSelectedBookingForDrawer(null);
-        } else {
-          showToast(`Checkout notice: ${data.message || patchData.message}`);
-        }
-      }
-    } catch (err) {
-      console.error(err);
-      showToast('Error processing checkout.');
+    const active = (b.checkIns || []).find((c: any) => c.status === 'ACTIVE') || b.checkIns?.[0];
+    if (active?.id) {
+      window.location.href = `/hotel/checkout/${active.id}`;
+      return;
     }
+    showToast('This guest has no active check-in. Open the booking to review it.');
   };
 
   // Real Print Handler for Individual Guest (GRC / Folio Voucher)

@@ -1,5 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getSession } from '@/lib/session';
+import { canAccessProperty } from '@/lib/property-access';
+
+// Security: links sent to guests use the record's random id. Running numbers
+// (INV/2026-27/0001, order and folio numbers) are easy to guess, so looking a bill up
+// by number now needs a logged-in staff member of that hotel.
+async function numberLookupAllowed(propertyId?: string | null) {
+  if (!propertyId) return false;
+  const session = await getSession();
+  return Boolean(session && (await canAccessProperty(session, propertyId, prisma)));
+}
 
 export async function GET(
   req: NextRequest,
@@ -41,7 +52,7 @@ export async function GET(
       },
     });
 
-    if (invoice) {
+    if (invoice && (invoice.id === rawId || (await numberLookupAllowed(invoice.propertyId)))) {
       const prop = invoice.property as any;
       const invoiceAny = invoice as any;
       const res = invoiceAny.folio?.reservation;
@@ -164,7 +175,7 @@ export async function GET(
       },
     });
 
-    if (posOrder) {
+    if (posOrder && (posOrder.id === rawId || (await numberLookupAllowed(posOrder.propertyId)))) {
       const prop = posOrder.property as any;
       const posAny = posOrder as any;
       const outletName = posAny.outlet?.name || 'Restaurant & Dining';
@@ -242,7 +253,7 @@ export async function GET(
       },
     });
 
-    if (folio) {
+    if (folio && (folio.id === rawId || (await numberLookupAllowed((folio as any).reservation?.propertyId)))) {
       const folioAny = folio as any;
       const prop = folioAny.reservation?.property as any;
       const res = folioAny.reservation;

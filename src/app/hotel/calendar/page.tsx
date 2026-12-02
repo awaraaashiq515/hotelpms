@@ -235,41 +235,14 @@ export default function HotelCalendarPage() {
     }
   };
 
+  // Checkout always goes through the full checkout screen (bill, payment, GST invoice) — N5.
   const handleCheckOut = async (b: any) => {
-    try {
-      const checkInId = b.checkIns?.[0]?.id;
-      if (checkInId) {
-        const res = await fetch('/api/hotel/checkout', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ checkInId, paymentAmount: 0, paymentMode: 'CASH' }),
-        });
-        const data = await res.json();
-        if (data.success) {
-          toast.success('Guest checked out successfully.');
-          loadData();
-          setSelectedBookingForDrawer(null);
-          return;
-        }
-      }
-
-      // Fallback to bookings PATCH
-      const patchRes = await fetch('/api/hotel/bookings', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: b.id, status: 'CHECKED_OUT' }),
-      });
-      const patchData = await patchRes.json();
-      if (patchData.success) {
-        toast.success('Guest checked out successfully.');
-        loadData();
-        setSelectedBookingForDrawer(null);
-      } else {
-        toast.error(patchData.message || 'Checkout failed.');
-      }
-    } catch {
-      toast.error('Error processing checkout.');
+    const active = (b.checkIns || []).find((c: any) => c.status === 'ACTIVE') || b.checkIns?.[0];
+    if (active?.id) {
+      window.location.href = `/hotel/checkout/${active.id}`;
+      return;
     }
+    toast.error('This guest has no active check-in. Open the booking to review it.');
   };
 
   // Quick booking prefill from cell click

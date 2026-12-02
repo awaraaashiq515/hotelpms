@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { isComplimentaryStay } from '@/lib/hotel/folio-ledger';
+import { canAccessProperty } from '@/lib/property-access';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { sendAuthKeyWhatsAppTemplate, sendWhatsAppMessage, sendMetaWhatsAppTemplate } from '@/lib/whatsapp';
@@ -54,6 +56,12 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Security (N1/N3): the hotel id from the address is only a request
+    if (targetPropertyId && ['all', 'null', 'undefined'].includes(targetPropertyId)) targetPropertyId = null;
+    if (targetPropertyId && !(await canAccessProperty(session, targetPropertyId, prisma))) {
+      return apiError(new Error('You do not have access to this hotel.'), 403);
+    }
+
     const reservations = await prisma.reservation.findMany({
       where: targetPropertyId ? { propertyId: targetPropertyId } : getMultiTenantWhere(session, propertyIdParam),
       include: {
@@ -95,7 +103,7 @@ export async function GET(request: NextRequest) {
     }
 
     const sanitized = reservations.map((r) => {
-      const isComplimentary = Boolean(r.waiveBill || r.isOwnerGuest || r.ownerBillingType === 'COMPLIMENTARY');
+      const isComplimentary = isComplimentaryStay(r);
       const openFolio = r.folios?.find((f) => f.status === 'OPEN');
       const realDue = isComplimentary ? 0 : (openFolio?.closingBalance !== undefined ? openFolio.closingBalance : r.dueAmount);
       const linkedAb = agentBookingByResId[r.id];
@@ -734,8 +742,22 @@ export async function PATCH(request: NextRequest) {
         folios: { where: { status: 'OPEN' } },
       }
     });
-    if (!existingRes) {
+    if (!existingRes || !(await canAccessProperty(session, existingRes.propertyId, prisma))) {
       return apiError(new Error('Reservation not found'), 404);
+    }
+
+    // A checked-in guest must leave through Checkout (bill, payment, GST invoice).
+    // Before: screens fell back to this PATCH and closed stays with money due and no invoice (N5).
+    if (status === 'CHECKED_OUT' && existingRes.status !== 'CHECKED_OUT') {
+      const active = await prisma.checkIn.findFirst({ where: { reservationId: id, status: 'ACTIVE' }, select: { id: true } });
+      if (active) {
+        return Response.json({
+          success: false,
+          message: 'This guest is checked in. Please use Check-out so the bill is settled and the GST invoice is made.',
+          checkInId: active.id,
+          useCheckout: true,
+        }, { status: 409 });
+      }
     }
 
     // Build update data — only update fields that are provided

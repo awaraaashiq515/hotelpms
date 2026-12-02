@@ -2,6 +2,19 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { canAccessProperty } from '@/lib/property-access';
+import { previewFolio, refreshStoredTotals } from '@/lib/hotel/folio-service';
+
+async function folioPropertyId(folioId: string): Promise<string | null> {
+  const f = await prisma.folio.findUnique({ where: { id: folioId }, select: { reservation: { select: { propertyId: true } } } });
+  return (f as any)?.reservation?.propertyId || null;
+}
+
+/** 404 instead of 403 so other hotels' folio ids cannot be probed. */
+async function assertFolioAccess(session: any, folioId: string) {
+  const pid = await folioPropertyId(folioId);
+  if (!pid || !(await canAccessProperty(session, pid, prisma))) throw Object.assign(new Error('Folio not found'), { status: 404 });
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -42,7 +55,7 @@ export async function GET(request: NextRequest) {
         }
       });
 
-      if (!reservation) {
+      if (!reservation || !(await canAccessProperty(session, reservation.propertyId, prisma))) {
         return apiError(new Error('Reservation not found'), 404);
       }
 
@@ -132,7 +145,7 @@ export async function GET(request: NextRequest) {
         },
       });
 
-      if (!folio) {
+      if (!folio || !(await canAccessProperty(session, (folio.reservation as any)?.propertyId, prisma))) {
         return apiError(new Error('Folio not found'), 404);
       }
 
@@ -200,96 +213,29 @@ export async function GET(request: NextRequest) {
         orderBy: { createdAt: 'desc' },
       }) : [];
 
+      // One calculation for screen and checkout (src/lib/hotel/folio-ledger.ts):
+      // unposted restaurant orders + automatic GST, exactly as checkout will post them.
+      const preview = await previewFolio(prisma, folio);
       const combinedPosOrders = [...folio.posOrders, ...additionalPosOrders];
-
-      // Reconcile POS Orders with folio transactions
-      const existingPosTxns = folio.transactions.filter(
-        (t) => t.debitAmount > 0 && (t.sourceModule === 'POS' || t.sourceModule === 'ROOM_SERVICE')
-      );
-
-      // Identify any orders not yet recorded as a debit transaction
-      const unpostedOrders = combinedPosOrders.filter((o) => {
-        return !existingPosTxns.some(
-          (t) => t.sourceRefId === o.id || (o.orderNo && t.description?.includes(o.orderNo))
-        );
-      });
-
-      const unpostedPosTotal = unpostedOrders.reduce((sum, o) => sum + (Number(o.grandTotal) || 0), 0);
-
-      const virtualPosTxns = unpostedOrders.map((o) => ({
-        id: `pos-${o.id}`,
-        folioId: folio.id,
-        txnType: 'DEBIT' as const,
-        sourceModule: o.tableNo?.toLowerCase().includes('room') ? 'ROOM_SERVICE' : 'POS',
-        sourceRefId: o.id,
-        description: `${o.outlet?.name || 'Restaurant'} — Order #${o.orderNo}`,
-        debitAmount: Number(o.grandTotal) || 0,
-        creditAmount: 0,
-        taxAmount: Number(o.taxAmount) || 0,
-        netAmount: Number(o.grandTotal) || 0,
-        txnDate: o.createdAt ? new Date(o.createdAt).toISOString() : new Date().toISOString(),
-      }));
-
-      // Check if there is any HMS Room Rent debit transaction
-      const existingHmsDebits = folio.transactions.filter(
-        (t) => t.debitAmount > 0 && !['POS', 'ROOM_SERVICE', 'PAYMENT'].includes(t.sourceModule || '')
-      );
-      const hmsDebitTotal = existingHmsDebits.reduce((sum, t) => sum + (Number(t.debitAmount) || 0), 0);
-
-      // If no HMS debit exists, derive Room Rent from reservation.totalAmount or room rate * nights
-      const resObj = folio.reservation as any;
-      const arrDate = resObj?.arrivalDate;
-      const depDate = resObj?.departureDate;
-      const nights = arrDate && depDate
-        ? Math.max(1, Math.round((new Date(depDate).getTime() - new Date(arrDate).getTime()) / (1000 * 60 * 60 * 24)))
-        : 1;
-      const rawResTotal = Number(resObj?.totalAmount || 0);
-      const fallbackRate = Number(resObj?.rooms?.[0]?.ratePerNight || resObj?.roomType?.baseRate || 0);
-      const reservationTotal = rawResTotal > 0
-        ? rawResTotal
-        : (!resObj?.isOwnerGuest && fallbackRate > 0 ? fallbackRate * nights : 0);
-
-      let virtualRoomRentTxn: any[] = [];
-      let virtualRoomRentTotal = 0;
-
-      if (hmsDebitTotal === 0 && reservationTotal > 0) {
-        const rn =
-          resObj?.rooms?.[0]?.room?.roomNumber ||
-          resObj?.checkIns?.[0]?.room?.roomNumber ||
-          'Room';
-        virtualRoomRentTotal = reservationTotal;
-        virtualRoomRentTxn = [{
-          id: `virtual-room-rent-${folio.id}`,
-          folioId: folio.id,
-          txnType: 'DEBIT' as const,
-          sourceModule: 'HMS',
-          sourceRefId: folio.reservationId,
-          description: `Room Rent — ${rn} (${nights} Night${nights !== 1 ? 's' : ''})`,
-          debitAmount: reservationTotal,
-          creditAmount: 0,
-          taxAmount: 0,
-          netAmount: reservationTotal,
-          txnDate: arrDate ? new Date(arrDate).toISOString() : new Date().toISOString(),
-        }];
-      }
-
-      // If folio.totalCharges in DB is 0 but reservation has totalAmount, use reservation total as base
-      const baseCharges = (folio.totalCharges || 0) > 0
-        ? (folio.totalCharges || 0)
-        : virtualRoomRentTotal;
-
-      const allTransactions = [...virtualRoomRentTxn, ...folio.transactions, ...virtualPosTxns];
-      const recalculatedTotalCharges = baseCharges + unpostedPosTotal;
-      const recalculatedClosingBalance = Math.max(0, recalculatedTotalCharges - (folio.totalPayments || 0));
+      if (folio.status === 'OPEN') await refreshStoredTotals(prisma, folio.id).catch(() => null);
 
       const enrichedFolio = {
         ...folio,
-        totalCharges: recalculatedTotalCharges,
-        closingBalance: recalculatedClosingBalance,
-        transactions: allTransactions,
+        totalCharges: preview.summary.charges,
+        totalPayments: Math.round((preview.summary.payments + preview.summary.discounts) * 100) / 100,
+        closingBalance: preview.summary.balance,
+        transactions: preview.transactions,
         posOrders: combinedPosOrders,
         spaBookings,
         laundryRequests,
+        billing: {
+          ...preview.summary,
+          withoutGstLines: undefined,
+          gstMode: 'AUTO',
+          roomRatePerNight: preview.ctx.roomRatePerNight,
+          specifiedPremises: preview.ctx.specifiedPremises,
+          complimentary: preview.ctx.complimentary,
+        },
       };
 
       return apiResponse(enrichedFolio);
@@ -321,6 +267,9 @@ export async function GET(request: NextRequest) {
       });
 
       const activeFolio = activeCheckIn?.reservation?.folios?.[0] || null;
+      if (activeCheckIn && !(await canAccessProperty(session, (activeCheckIn.reservation as any)?.propertyId, prisma))) {
+        return apiResponse(null);
+      }
       return apiResponse(activeFolio);
     }
 
@@ -367,8 +316,21 @@ export async function POST(request: NextRequest) {
       return apiError(new Error('Folio ID, Transaction Type, Description, and Amount are required.'), 400);
     }
 
+    try { await assertFolioAccess(session, folioId); } catch (e: any) { return apiError(e, e.status || 404); }
+
+    if (String(sourceModule).toUpperCase() === 'GST') {
+      // GST is now calculated automatically from the room tariff slab and F&B rules.
+      return apiError(new Error('GST is now added automatically to room rent and food bills. No need to add it by hand.'), 400);
+    }
+
     const value = Number(amount);
     const tax = Number(taxAmount);
+    if (!Number.isFinite(value) || value < 0 || !Number.isFinite(tax) || tax < 0) {
+      return apiError(new Error('Amount must be zero or more.'), 400);
+    }
+    if (!['DEBIT', 'CREDIT'].includes(String(txnType))) {
+      return apiError(new Error('txnType must be DEBIT or CREDIT.'), 400);
+    }
     const debit = txnType === 'DEBIT' ? value : 0;
     const credit = txnType === 'CREDIT' ? value : 0;
     // For debits, netAmount is positive. For credits, netAmount is negative.
@@ -415,6 +377,7 @@ export async function POST(request: NextRequest) {
       }
     });
 
+    await refreshStoredTotals(prisma, folioId).catch(() => null);
     return apiResponse({ transaction, folio: updatedFolio }, 'Transaction posted successfully');
   } catch (error) {
     return apiError(error);
@@ -436,7 +399,19 @@ export async function PATCH(request: NextRequest) {
     let targetGuestId = guestId;
     let targetReservationId = reservationId;
 
+    if (reservationId) {
+      const r = await prisma.reservation.findUnique({ where: { id: reservationId }, select: { propertyId: true } });
+      if (!r || !(await canAccessProperty(session, r.propertyId, prisma))) return apiError(new Error('Reservation not found'), 404);
+    }
+    if (guestId && !folioId && !reservationId) {
+      const g = await prisma.guest.findUnique({ where: { id: guestId }, select: { organizationId: true } });
+      if (!g || ((session as any).role !== 'SUPER_ADMIN' && g.organizationId !== (session as any).organizationId)) {
+        return apiError(new Error('Guest not found'), 404);
+      }
+    }
+
     if (folioId) {
+      try { await assertFolioAccess(session, folioId); } catch (e: any) { return apiError(e, e.status || 404); }
       const folio = await prisma.folio.findUnique({ where: { id: folioId } });
       if (folio) {
         targetGuestId = targetGuestId || folio.guestId;
@@ -483,6 +458,7 @@ export async function DELETE(request: NextRequest) {
     const sourceModule = searchParams.get('sourceModule');
 
     if (!folioId) return apiError(new Error('folioId is required'), 400);
+    try { await assertFolioAccess(session, folioId); } catch (e: any) { return apiError(e, e.status || 404); }
 
     const folio = await prisma.folio.findUnique({
       where: { id: folioId },
@@ -499,6 +475,15 @@ export async function DELETE(request: NextRequest) {
 
     if (txnsToDelete.length === 0) {
       return apiResponse({ deletedCount: 0, folio }, 'No matching transactions found');
+    }
+
+    if (folio.status !== 'OPEN') {
+      return apiError(new Error('This bill is closed. Entries on a closed bill cannot be removed.'), 400);
+    }
+    const MANAGER_ROLES = ['SUPER_ADMIN', 'HOTEL_ADMIN', 'RESTAURANTS_ADMIN', 'ADMIN', 'OWNER', 'HOTEL_MANAGER', 'MANAGER'];
+    const removesPayment = txnsToDelete.some((t) => t.txnType === 'CREDIT' && t.sourceModule !== 'DISCOUNT');
+    if (removesPayment && !MANAGER_ROLES.includes((session as any).role)) {
+      return apiError(new Error('Only a manager can remove a payment entry.'), 403);
     }
 
     const totalDebitRemoved = txnsToDelete.reduce((s, t) => s + (t.debitAmount || 0), 0);
@@ -524,6 +509,7 @@ export async function DELETE(request: NextRequest) {
       }
     });
 
+    await refreshStoredTotals(prisma, folioId).catch(() => null);
     return apiResponse({ deletedCount: txnsToDelete.length, folio: updatedFolio }, 'Transaction(s) removed successfully');
   } catch (error) {
     return apiError(error);
