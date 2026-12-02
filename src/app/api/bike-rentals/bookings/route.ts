@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { maskAadhaar } from '@/lib/hotel/security-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,8 +11,15 @@ export async function GET(req: NextRequest) {
     const vendorId = (rawVendorId && rawVendorId !== 'undefined' && rawVendorId !== 'null') ? rawVendorId : null;
     const status = searchParams.get('status');
 
-    const where: any = {};
-    if (vendorId) where.vendorId = vendorId;
+    // vendorId is required: without it this returned every vendor's bookings
+    // platform-wide, Aadhaar/PAN/licence numbers included — the real portal
+    // (bike-rental-portal) always sends its own vendorId, so this isn't a
+    // behavior change for legitimate callers.
+    if (!vendorId) {
+      return NextResponse.json({ success: false, message: 'vendorId is required.' }, { status: 400 });
+    }
+
+    const where: any = { vendorId };
     if (status) where.status = status;
 
     const bookings = await prisma.rentalBikeBooking.findMany({
@@ -23,7 +31,18 @@ export async function GET(req: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    return NextResponse.json({ success: true, data: bookings });
+    // Mask Aadhaar/PAN — captured at booking time but never actually shown
+    // anywhere in the vendor portal, so there's no reason to send them in
+    // full. licenseNumber is left as-is: ActiveRentalsTab shows it to the
+    // fleet desk so they can match it against the physical licence at
+    // handover/return, which is the point of collecting it.
+    const safeBookings = bookings.map((b: (typeof bookings)[number]) => ({
+      ...b,
+      aadhaarNumber: maskAadhaar(b.aadhaarNumber),
+      panNumber: maskAadhaar(b.panNumber),
+    }));
+
+    return NextResponse.json({ success: true, data: safeBookings });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }
