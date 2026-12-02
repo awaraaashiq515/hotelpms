@@ -7,8 +7,16 @@ export async function PATCH(
   { params }: { params: Promise<{ spaId: string; serviceId: string }> }
 ) {
   try {
-    const { serviceId } = await params;
+    const { spaId, serviceId } = await params;
     const body = await req.json();
+
+    // spaId was already part of this route's own path but was never used
+    // to scope the update — any caller who knew or guessed a serviceId
+    // could change another spa's pricing/availability by id alone.
+    const existingService = await prisma.spaService.findFirst({ where: { id: serviceId, spaId } });
+    if (!existingService) {
+      return NextResponse.json({ error: 'Service not found' }, { status: 404 });
+    }
 
     const service = await prisma.spaService.update({
       where: { id: serviceId },
@@ -37,7 +45,15 @@ export async function DELETE(
   { params }: { params: Promise<{ spaId: string; serviceId: string }> }
 ) {
   try {
-    const { serviceId } = await params;
+    const { spaId, serviceId } = await params;
+
+    // Same gap as PATCH: delete by serviceId alone, with the spaId in the
+    // route path never checked against the service's own spaId.
+    const existingService = await prisma.spaService.findFirst({ where: { id: serviceId, spaId } });
+    if (!existingService) {
+      return NextResponse.json({ error: 'Service not found' }, { status: 404 });
+    }
+
     await prisma.spaService.delete({ where: { id: serviceId } });
     return NextResponse.json({ success: true });
   } catch (error) {
