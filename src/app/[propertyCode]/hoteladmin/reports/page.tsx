@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -8,12 +8,73 @@ import {
   Download, BedDouble, UtensilsCrossed, Users, IndianRupee
 } from 'lucide-react';
 
+function ymd(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+// Map the page's date-range filter to the query params the existing
+// /api/hotel/revenue endpoint understands.
+function rangeToQuery(range: string): string {
+  if (range === 'TODAY') return 'timeRange=today';
+  if (range === '7DAYS') return 'timeRange=7d';
+  if (range === 'MONTH') return 'timeRange=month';
+  if (range === 'YESTERDAY') {
+    const y = new Date();
+    y.setDate(y.getDate() - 1);
+    const s = ymd(y);
+    return `timeRange=custom&startDate=${s}&endDate=${s}`;
+  }
+  return 'timeRange=today';
+}
+
 export default function HotelAdminReportsPage() {
   const params = useParams();
   const propertyCode = (params?.propertyCode as string) || '';
 
   const [dateRange, setDateRange] = useState('TODAY');
   const [loading, setLoading] = useState(false);
+  const [summary, setSummary] = useState({
+    roomRevenue: 0,
+    roomsBooked: 0,
+    fbRevenue: 0,
+    ordersServed: 0,
+    occupancyPct: 0,
+    occupiedRooms: 0,
+    totalRooms: 0,
+    totalSettled: 0,
+  });
+
+  const fetchSummary = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/hotel/revenue?${rangeToQuery(dateRange)}`);
+      const data = await res.json();
+      if (data.success && data.data?.metrics) {
+        const m = data.data.metrics;
+        setSummary({
+          roomRevenue: m.roomRevenue || 0,
+          roomsBooked: m.totalBookings || 0,
+          fbRevenue: m.fbRevenue || 0,
+          ordersServed:
+            (data.data.ancillaryBreakdown as Array<{ category: string; ordersCount: number }> | undefined)?.find(
+              (b) => b.category === 'Food & Room Service'
+            )?.ordersCount ?? 0,
+          occupancyPct: m.occupancyPct || 0,
+          occupiedRooms: m.occupiedRooms || 0,
+          totalRooms: m.totalRooms || 0,
+          totalSettled: dateRange === 'TODAY' ? (m.revenueToday || 0) : (m.periodRevenue || 0),
+        });
+      }
+    } catch (e) {
+      console.error('Failed to load report summary', e);
+    } finally {
+      setLoading(false);
+    }
+  }, [dateRange]);
+
+  useEffect(() => {
+    fetchSummary();
+  }, [fetchSummary]);
 
   return (
     <div className="space-y-6 pb-12">
@@ -58,6 +119,14 @@ export default function HotelAdminReportsPage() {
                 : 'This Month'}
             </button>
           ))}
+          <button
+            onClick={fetchSummary}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors disabled:opacity-60"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
         </div>
       </div>
 
@@ -71,26 +140,32 @@ export default function HotelAdminReportsPage() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60">
             <p className="text-[10px] font-bold text-slate-500 uppercase">Room Revenue</p>
-            <p className="text-xl font-black text-slate-900 dark:text-white mt-1">₹38,500</p>
-            <p className="text-[10px] text-emerald-500 font-bold mt-1">14 rooms booked</p>
+            <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
+              ₹{summary.roomRevenue.toLocaleString('en-IN')}
+            </p>
+            <p className="text-[10px] text-emerald-500 font-bold mt-1">{summary.roomsBooked} rooms booked</p>
           </div>
 
           <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60">
             <p className="text-[10px] font-bold text-slate-500 uppercase">F&B / Restaurant</p>
-            <p className="text-xl font-black text-slate-900 dark:text-white mt-1">₹14,200</p>
-            <p className="text-[10px] text-emerald-500 font-bold mt-1">28 orders served</p>
+            <p className="text-xl font-black text-slate-900 dark:text-white mt-1">
+              ₹{summary.fbRevenue.toLocaleString('en-IN')}
+            </p>
+            <p className="text-[10px] text-emerald-500 font-bold mt-1">{summary.ordersServed} orders served</p>
           </div>
 
           <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60">
             <p className="text-[10px] font-bold text-slate-500 uppercase">Average Occupancy</p>
-            <p className="text-xl font-black text-purple-600 dark:text-purple-400 mt-1">72%</p>
-            <p className="text-[10px] text-slate-400 mt-1">20 of 28 rooms</p>
+            <p className="text-xl font-black text-purple-600 dark:text-purple-400 mt-1">{summary.occupancyPct}%</p>
+            <p className="text-[10px] text-slate-400 mt-1">{summary.occupiedRooms} of {summary.totalRooms} rooms</p>
           </div>
 
           <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60">
             <p className="text-[10px] font-bold text-slate-500 uppercase">Total Settled</p>
-            <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">₹52,700</p>
-            <p className="text-[10px] text-slate-400 mt-1">100% collected</p>
+            <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+              ₹{summary.totalSettled.toLocaleString('en-IN')}
+            </p>
+            <p className="text-[10px] text-slate-400 mt-1">Payments collected</p>
           </div>
         </div>
       </div>
