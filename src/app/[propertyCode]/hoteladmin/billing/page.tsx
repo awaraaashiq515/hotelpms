@@ -21,6 +21,49 @@ interface Invoice {
   createdAt: string;
 }
 
+// Raw shape returned by GET /api/hotel/invoices (see src/app/api/hotel/invoices/route.ts)
+interface ApiInvoice {
+  id: string;
+  invoiceNo?: string;
+  guestName?: string;
+  roomNumber?: string;
+  totalAmount?: number;
+  totalPaid?: number;
+  paymentStatus?: string; // 'PAID' | 'PARTIAL' | 'UNPAID' | 'COMPLIMENTARY' | 'REFUNDED' | 'PROFORMA'
+  paymentMode?: string;
+  invoiceDate?: string;
+}
+
+// Normalize the API's payment-status vocabulary down to what this page's
+// filter tabs and badges understand: 'PAID' | 'PARTIAL' | 'PENDING'.
+function normalizeStatus(paymentStatus?: string): string {
+  switch (paymentStatus) {
+    case 'PAID':
+    case 'COMPLIMENTARY':
+      return 'PAID';
+    case 'PARTIAL':
+      return 'PARTIAL';
+    default:
+      // UNPAID, PROFORMA, DUE, REFUNDED, or anything unrecognized still has
+      // money outstanding (or needs review), so surface it as Pending.
+      return 'PENDING';
+  }
+}
+
+function mapApiInvoice(inv: ApiInvoice): Invoice {
+  return {
+    id: inv.id,
+    invoiceNumber: inv.invoiceNo || '—',
+    guestName: inv.guestName,
+    roomNumber: inv.roomNumber,
+    totalAmount: Number(inv.totalAmount) || 0,
+    paidAmount: Number(inv.totalPaid) || 0,
+    status: normalizeStatus(inv.paymentStatus),
+    paymentMethod: inv.paymentMode,
+    createdAt: inv.invoiceDate || '',
+  };
+}
+
 function HotelAdminBillingContent() {
   const params = useParams();
   const searchParams = useSearchParams();
@@ -37,11 +80,14 @@ function HotelAdminBillingContent() {
     try {
       const res = await fetch(`/api/hotel/invoices`);
       const data = await res.json();
-      if (data && data.success && Array.isArray(data.data)) {
-        setInvoices(data.data);
-      } else if (Array.isArray(data)) {
-        setInvoices(data);
-      }
+      // The API returns { success, data: { invoices: [...], summary: {...} } } -
+      // not a bare array under `data.data`. Also accept a raw array for safety.
+      const rawInvoices: ApiInvoice[] =
+        (data && data.success && Array.isArray(data.data?.invoices) && data.data.invoices) ||
+        (Array.isArray(data?.data) && data.data) ||
+        (Array.isArray(data) && data) ||
+        [];
+      setInvoices(rawInvoices.map(mapApiInvoice));
     } catch (e) {
       console.error('Failed to load invoices', e);
     } finally {
