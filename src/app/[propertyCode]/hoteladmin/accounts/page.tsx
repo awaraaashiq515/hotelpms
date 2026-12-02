@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -8,22 +8,100 @@ import {
   TrendingDown, Plus, Filter, Calendar, FileText
 } from 'lucide-react';
 
+interface ApiExpense {
+  id: string;
+  expenseNo: string;
+  amount: number;
+  expenseDate: string;
+  status: string;
+  description: string | null;
+  paidTo: string | null;
+  category: { id: string; name: string } | null;
+}
+
+interface DisplayExpense {
+  id: string;
+  title: string;
+  category: string;
+  amount: number;
+  date: string;
+  status: string;
+}
+
+function formatExpenseDate(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (sameDay(d, today)) return 'Today';
+  if (sameDay(d, yesterday)) return 'Yesterday';
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+}
+
+function mapExpense(e: ApiExpense): DisplayExpense {
+  return {
+    id: e.expenseNo || e.id,
+    title: e.description || e.paidTo || 'Expense',
+    category: e.category?.name || 'General',
+    amount: e.amount || 0,
+    date: formatExpenseDate(e.expenseDate),
+    status: e.status || 'ACTIVE',
+  };
+}
+
 export default function HotelAdminAccountsPage() {
   const params = useParams();
   const propertyCode = (params?.propertyCode as string) || '';
 
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'LEDGER' | 'EXPENSES'>('LEDGER');
+  const [expenses, setExpenses] = useState<DisplayExpense[]>([]);
+  const [totalExpenseToday, setTotalExpenseToday] = useState(0);
+  const [totalIncomeToday, setTotalIncomeToday] = useState(0);
 
-  const expenses = [
-    { id: 'EXP-1', title: 'Linen & Laundry Supplies', category: 'Housekeeping', amount: 3500, date: 'Today', status: 'PAID' },
-    { id: 'EXP-2', title: 'Vegetables & Dairy for Kitchen', category: 'Kitchen / F&B', amount: 8200, date: 'Today', status: 'PAID' },
-    { id: 'EXP-3', title: 'Plumbing Repair (Room 205)', category: 'Maintenance', amount: 1200, date: 'Yesterday', status: 'PAID' },
-    { id: 'EXP-4', title: 'Internet & WiFi Subscription', category: 'Utilities', amount: 2499, date: '25 Sep', status: 'PAID' },
-  ];
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const todayStr = new Date().toISOString().slice(0, 10);
 
-  const totalExpenseToday = 11700;
-  const totalIncomeToday = 52700;
+      const [recentRes, todayRes, revenueRes] = await Promise.all([
+        fetch('/api/expenses?limit=10'),
+        fetch(`/api/expenses?startDate=${todayStr}&endDate=${todayStr}&limit=200`),
+        fetch('/api/hotel/revenue?timeRange=today'),
+      ]);
+
+      const recentData = await recentRes.json();
+      if (recentData.success && Array.isArray(recentData.data?.expenses)) {
+        setExpenses(recentData.data.expenses.map(mapExpense));
+      }
+
+      const todayData = await todayRes.json();
+      if (todayData.success && Array.isArray(todayData.data?.expenses)) {
+        const todayTotal = todayData.data.expenses.reduce(
+          (sum: number, e: ApiExpense) => sum + (e.amount || 0),
+          0
+        );
+        setTotalExpenseToday(todayTotal);
+      }
+
+      const revenueData = await revenueRes.json();
+      if (revenueData.success && revenueData.data?.metrics) {
+        setTotalIncomeToday(revenueData.data.metrics.revenueToday || 0);
+      }
+    } catch (e) {
+      console.error('Failed to load accounts data', e);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
   const netCashFlow = totalIncomeToday - totalExpenseToday;
 
   return (
@@ -69,6 +147,14 @@ export default function HotelAdminAccountsPage() {
           >
             Expense Vouchers
           </button>
+          <button
+            onClick={fetchData}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors disabled:opacity-60"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
         </div>
       </div>
 
@@ -97,7 +183,9 @@ export default function HotelAdminAccountsPage() {
           <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">
             ₹{netCashFlow.toLocaleString('en-IN')}
           </p>
-          <p className="text-[10px] text-emerald-500 font-bold mt-1">+ positive cash surplus</p>
+          <p className={`text-[10px] font-bold mt-1 ${netCashFlow >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+            {netCashFlow >= 0 ? '+ positive cash surplus' : '− cash deficit today'}
+          </p>
         </div>
       </div>
 
@@ -108,6 +196,9 @@ export default function HotelAdminAccountsPage() {
         </div>
 
         <div className="divide-y divide-slate-100 dark:divide-slate-800/60">
+          {expenses.length === 0 && !loading && (
+            <div className="p-6 text-center text-xs text-slate-400">No expense vouchers recorded yet.</div>
+          )}
           {expenses.map((exp) => (
             <div key={exp.id} className="p-4 flex items-center justify-between">
               <div>
@@ -121,8 +212,14 @@ export default function HotelAdminAccountsPage() {
                 <span className="font-black text-rose-500 text-sm">
                   -₹{exp.amount.toLocaleString('en-IN')}
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-[9px] font-black uppercase">
-                  {exp.status}
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
+                    exp.status === 'ACTIVE'
+                      ? 'bg-emerald-500/15 text-emerald-500'
+                      : 'bg-slate-500/15 text-slate-500'
+                  }`}
+                >
+                  {exp.status === 'ACTIVE' ? 'PAID' : exp.status}
                 </span>
               </div>
             </div>
