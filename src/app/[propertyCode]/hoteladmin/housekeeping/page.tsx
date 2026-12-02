@@ -12,8 +12,13 @@ interface HousekeepingRoom {
   id: string;
   roomNumber: string;
   floor?: number | string;
-  status: string; // 'VACANT' | 'OCCUPIED'
-  cleanlinessStatus: string; // 'CLEAN' | 'DIRTY' | 'CLEANING' | 'INSPECTED'
+  status: string; // 'AVAILABLE' | 'OCCUPIED' | 'OUT_OF_ORDER'
+  // The /api/hotel/rooms response (and every other room-status consumer in this
+  // codebase) calls this field `housekeepingStatus`, not `cleanlinessStatus` — this
+  // page was reading a key that never existed in the response, so `cleanStatus`
+  // below always fell back to 'CLEAN' and every room looked spotless regardless
+  // of its actual state.
+  housekeepingStatus: string; // 'CLEAN' | 'DIRTY' | 'IN_PROGRESS' | 'INSPECTION_PENDING'
   roomType?: { name: string };
   assignedStaff?: string;
   lastCleanedAt?: string;
@@ -52,7 +57,7 @@ function HotelAdminHousekeepingContent() {
   }, []);
 
   const filteredRooms = rooms.filter((r) => {
-    const cleanStatus = r.cleanlinessStatus?.toUpperCase() || 'CLEAN';
+    const cleanStatus = r.housekeepingStatus?.toUpperCase() || 'CLEAN';
     const q = (searchQuery || '').toLowerCase();
     const roomNum = (r.roomNumber || '').toLowerCase();
     const typeName = (r.roomType?.name || '').toLowerCase();
@@ -69,10 +74,10 @@ function HotelAdminHousekeepingContent() {
   });
 
   const totalRooms = rooms.length;
-  const cleanCount = rooms.filter((r) => (r.cleanlinessStatus || 'CLEAN').toUpperCase() === 'CLEAN').length;
-  const dirtyCount = rooms.filter((r) => r.cleanlinessStatus?.toUpperCase() === 'DIRTY').length;
-  const cleaningCount = rooms.filter((r) => r.cleanlinessStatus?.toUpperCase() === 'CLEANING').length;
-  const inspectedCount = rooms.filter((r) => r.cleanlinessStatus?.toUpperCase() === 'INSPECTED').length;
+  const cleanCount = rooms.filter((r) => (r.housekeepingStatus || 'CLEAN').toUpperCase() === 'CLEAN').length;
+  const dirtyCount = rooms.filter((r) => r.housekeepingStatus?.toUpperCase() === 'DIRTY').length;
+  const cleaningCount = rooms.filter((r) => r.housekeepingStatus?.toUpperCase() === 'IN_PROGRESS').length;
+  const inspectedCount = rooms.filter((r) => r.housekeepingStatus?.toUpperCase() === 'INSPECTION_PENDING').length;
 
   return (
     <div className="space-y-6 pb-12">
@@ -140,9 +145,9 @@ function HotelAdminHousekeepingContent() {
           {[
             { id: 'ALL', label: 'All Rooms' },
             { id: 'DIRTY', label: '🧹 Dirty Queue' },
-            { id: 'CLEANING', label: '🔄 In Progress' },
+            { id: 'IN_PROGRESS', label: '🔄 In Progress' },
             { id: 'CLEAN', label: '✨ Clean' },
-            { id: 'INSPECTED', label: '🛡️ Inspected' },
+            { id: 'INSPECTION_PENDING', label: '🛡️ Inspected' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -184,10 +189,10 @@ function HotelAdminHousekeepingContent() {
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
           {filteredRooms.map((room) => {
-            const cleanStatus = (room.cleanlinessStatus || 'CLEAN').toUpperCase();
+            const cleanStatus = (room.housekeepingStatus || 'CLEAN').toUpperCase();
             const isDirty = cleanStatus === 'DIRTY';
-            const isCleaning = cleanStatus === 'CLEANING';
-            const isInspected = cleanStatus === 'INSPECTED';
+            const isCleaning = cleanStatus === 'IN_PROGRESS';
+            const isInspected = cleanStatus === 'INSPECTION_PENDING';
 
             return (
               <div
