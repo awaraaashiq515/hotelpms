@@ -219,10 +219,10 @@ export default function HousekeepingInspectionPage() {
       const assignedTo = (assignedMap[room.id] && assignedMap[room.id] !== 'Unassigned') ? assignedMap[room.id] : 'Unassigned';
       const doNotDisturb = dndMap[room.id] ?? false;
 
-      // Condition from room housekeepingStatus
-      // Occupied stay-over rooms auto-require daily cleaning ('Dirty') unless already inspected
+      // Condition from room housekeepingStatus (authoritative DB field — same value
+      // every other screen, including the Rooms & Occupancy board, reads and displays).
       let condition = 'Clean';
-      if (room.housekeepingStatus?.toUpperCase() === 'DIRTY' || (isOccupied && room.housekeepingStatus?.toUpperCase() !== 'INSPECTED')) {
+      if (room.housekeepingStatus?.toUpperCase() === 'DIRTY') {
         condition = 'Dirty';
       } else if (room.housekeepingStatus?.toUpperCase() === 'OUT_OF_ORDER') {
         condition = 'Out of Order';
