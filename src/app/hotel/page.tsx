@@ -1713,7 +1713,7 @@ export default function HotelDashboard() {
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-300 mt-0.5 truncate">
-                    Guest: <span className="font-bold text-white">{pendingAgentBookings[0]?.guestName}</span> • Agent: <span className="text-violet-300 font-semibold">{pendingAgentBookings[0]?.agent?.name || 'Partner'}</span> • ₹{Number(pendingAgentBookings[0]?.totalAmount || 0).toLocaleString()}
+                    Guest: <span className="font-bold text-white">{pendingAgentBookings[0]?.guestName}</span> • Agent: <span className="text-violet-300 font-semibold">{pendingAgentBookings[0]?.agent?.name || 'Partner'}</span> • ₹{Number(pendingAgentBookings[0]?.totalAmount || 0).toLocaleString('en-IN')}
                   </p>
                 </div>
               </div>
@@ -1764,7 +1764,7 @@ export default function HotelDashboard() {
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-300 mt-0.5 truncate">
-                    {pendingRoomOrders[0]?.items?.map((i: any) => `${i.name} x${i.qty}`).join(', ') || 'Room Service order'} • ₹{Number(pendingRoomOrders[0]?.totalAmount || 0).toLocaleString()}
+                    {pendingRoomOrders[0]?.items?.map((i: any) => `${i.name} x${i.qty}`).join(', ') || 'Room Service order'} • ₹{Number(pendingRoomOrders[0]?.totalAmount || 0).toLocaleString('en-IN')}
                   </p>
                 </div>
               </div>

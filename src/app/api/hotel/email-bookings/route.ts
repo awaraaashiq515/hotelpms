@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { sendBookingConfirmationEmail } from '@/lib/mail';
+import { checkRoomsAvailability } from '@/server/services/availability.service';
 
 export async function GET(request: NextRequest) {
   try {
@@ -304,6 +305,17 @@ export async function POST(request: NextRequest) {
       const bookingNo = `EB-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
       const parsedCheckIn = checkIn ? new Date(checkIn) : (emailBooking.checkIn || new Date());
       const parsedCheckOut = checkOut ? new Date(checkOut) : (emailBooking.checkOut || new Date(Date.now() + 24 * 60 * 60 * 1000));
+
+      // C14: never put a room on two overlapping bookings; rooms must belong to this hotel
+      if (allottedRoomsList.length !== selectedRoomIds.length) {
+        return apiError(new Error('One of the selected rooms was not found.'), 404);
+      }
+      const roomsOfHotel = await prisma.room.count({ where: { id: { in: selectedRoomIds }, propertyId: property.id } });
+      if (roomsOfHotel !== selectedRoomIds.length) return apiError(new Error('Selected rooms do not belong to this hotel.'), 403);
+      if (selectedRoomIds.length) {
+        const avail = await checkRoomsAvailability({ propertyId: property.id, roomIds: selectedRoomIds, checkIn: parsedCheckIn, checkOut: parsedCheckOut });
+        if (!avail.available) return apiError(new Error(`Double booking blocked: ${avail.reason || 'room already booked for these dates.'}`), 409);
+      }
       const nights = Math.max(1, Math.round((parsedCheckOut.getTime() - parsedCheckIn.getTime()) / (1000 * 60 * 60 * 24)));
       const totalAdults = adults ? Number(adults) : 2;
       const totalChildren = children ? Number(children) : 0;

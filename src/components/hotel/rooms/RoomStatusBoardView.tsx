@@ -1,3 +1,4 @@
+import { toWhatsAppNumber } from '@/lib/phone';
 'use client';
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
@@ -578,6 +579,13 @@ export default function RoomStatusBoardView() {
                       cardBg = 'bg-gradient-to-br from-rose-950/40 via-slate-900/90 to-slate-900/70 border-rose-500/70 hover:border-rose-400 ring-1 ring-rose-500/50 shadow-lg shadow-rose-950/30';
                     }
 
+                    // A4: a guest past their booked departure date gets a loud, impossible-to-miss flag.
+                    if (room.isOverstay) {
+                      cardBg = 'bg-gradient-to-br from-red-950/50 via-slate-900/90 to-slate-900/70 border-red-500/80 hover:border-red-400 ring-2 ring-red-500/60 shadow-lg shadow-red-950/40';
+                      statusLabel = `Overstay ${room.overstayDays}d`;
+                      statusBadgeStyle = 'bg-red-600 text-white border-red-500 animate-pulse';
+                    }
+
                     return (
                       <div
                         key={room.id}
@@ -609,6 +617,11 @@ export default function RoomStatusBoardView() {
                               {room.isDND && (
                                 <span className="text-[8px] font-black uppercase px-2 py-0.5 rounded-full bg-rose-600 text-white shadow-md shadow-rose-900/50 flex items-center gap-1 animate-pulse">
                                   <span>🚫</span> DND
+                                </span>
+                              )}
+                              {room.isOverstay && (
+                                <span className="text-[8px] font-black uppercase px-2 py-0.5 rounded-full bg-red-600 text-white shadow-md shadow-red-900/50 flex items-center gap-1 animate-pulse">
+                                  <span>⏰</span> {room.overstayDays}d Overstay
                                 </span>
                               )}
                             </div>
@@ -657,7 +670,7 @@ export default function RoomStatusBoardView() {
                                 </div>
                                 {room.activeGuest.phone && (
                                   <a
-                                    href={`https://wa.me/${room.activeGuest.phone.replace(/\D/g, '')}`}
+                                    href={`https://wa.me/${toWhatsAppNumber(room.activeGuest.phone)}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     onClick={(e) => e.stopPropagation()}

@@ -1,6 +1,11 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+
+// N17: "1 items" everywhere reads as a typo; count the category's own items and pluralize.
+function itemsLabel(n: number) {
+  return `${n} item${n === 1 ? '' : 's'}`;
+}
 import { useSearchParams, useRouter, useParams, usePathname } from 'next/navigation';
 import { 
   Plus, Search, Trash2, User as UserIcon, CreditCard, Percent, Pause, RotateCcw,
@@ -1883,7 +1888,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                           <ProductIcon productName={product.name} size={18} style={{ color: accent.color }} />
                         </div>
                         <div className="flex-1 min-w-0">
-                          <h3 className="text-xs font-bold text-white uppercase truncate">{product.name}</h3>
+                          <h3 className="text-xs font-bold text-white uppercase line-clamp-2 leading-tight">{product.name}</h3>
                           <p className="text-[9px] text-slate-500 font-medium uppercase mt-0.5">{product.variants?.length || 0} peg sizes</p>
                         </div>
                         <div className="text-right shrink-0">
@@ -2214,7 +2219,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <h3 className="text-xs font-bold text-white uppercase truncate">{product.name}</h3>
+                            <h3 className="text-xs font-bold text-white uppercase line-clamp-2 leading-tight">{product.name}</h3>
                             {popular && <span className="text-[6px] font-black text-yellow-500 bg-yellow-500/10 border border-yellow-500/20 px-1 rounded-full">★ BEST</span>}
                           </div>
                           <p className="text-[9px] text-slate-500 font-medium uppercase mt-0.5">{product.variants?.length || 0} size options</p>
@@ -2387,7 +2392,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                  >
                    <div className="text-center">
                      <h3 className="text-[14px] md:text-[15px] tracking-tight leading-tight uppercase" style={{ fontFamily: 'var(--font-bebas-neue)' }}>All</h3>
-                     <p className="text-[9px] font-black uppercase opacity-60 tracking-widest">{products.length} items</p>
+                     <p className="text-[9px] font-black uppercase opacity-60 tracking-widest">{itemsLabel(products.length)}</p>
                    </div>
                 </button>
 
@@ -2403,7 +2408,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                    <div className="text-center">
                      <h3 className="text-[14px] md:text-[15px] tracking-tight leading-tight uppercase" style={{ fontFamily: 'var(--font-bebas-neue)' }}>Breakfast</h3>
                      <p className="text-[9px] font-black uppercase opacity-60 tracking-widest">
-                       {products.filter(p => p.mealTimes && p.mealTimes.split(',').includes('BREAKFAST')).length} items
+                       {itemsLabel(products.filter(p => p.mealTimes && p.mealTimes.split(',').includes('BREAKFAST')).length)}
                      </p>
                    </div>
                 </button>
@@ -2420,7 +2425,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                    <div className="text-center">
                      <h3 className="text-[14px] md:text-[15px] tracking-tight leading-tight uppercase" style={{ fontFamily: 'var(--font-bebas-neue)' }}>Lunch</h3>
                      <p className="text-[9px] font-black uppercase opacity-60 tracking-widest">
-                       {products.filter(p => p.mealTimes && p.mealTimes.split(',').includes('LUNCH')).length} items
+                       {itemsLabel(products.filter(p => p.mealTimes && p.mealTimes.split(',').includes('LUNCH')).length)}
                      </p>
                    </div>
                 </button>
@@ -2437,7 +2442,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                    <div className="text-center">
                      <h3 className="text-[14px] md:text-[15px] tracking-tight leading-tight uppercase" style={{ fontFamily: 'var(--font-bebas-neue)' }}>Dinner</h3>
                      <p className="text-[9px] font-black uppercase opacity-60 tracking-widest">
-                       {products.filter(p => p.mealTimes && p.mealTimes.split(',').includes('DINNER')).length} items
+                       {itemsLabel(products.filter(p => p.mealTimes && p.mealTimes.split(',').includes('DINNER')).length)}
                      </p>
                    </div>
                 </button>
@@ -2459,7 +2464,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                      >
                        <div className="text-center">
                           <h3 className="text-[14px] md:text-[15px] tracking-tight leading-tight uppercase" style={{ fontFamily: 'var(--font-bebas-neue)' }}>{cat.name}</h3>
-                          <p className="text-[9px] font-black uppercase opacity-60 tracking-widest">{itemCount} items</p>
+                          <p className="text-[9px] font-black uppercase opacity-60 tracking-widest">{itemsLabel(itemCount)}</p>
                        </div>
                     </button>
                   );
@@ -2857,7 +2862,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                       className="text-[11px] font-bold"
                       style={{ color: theme === 'dark' ? '#64748b' : '#94a3b8' }}
                     >
-                      {order.itemCount} items &rarr; Kitchen
+                      {itemsLabel(order.itemCount)} &rarr; Kitchen
                     </span>
                   </div>
                 </button>

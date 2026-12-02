@@ -19,6 +19,8 @@ interface Reservation {
   roomTypeName?: string;
   checkInDate: string;
   checkOutDate: string;
+  arrivalDate?: string;
+  departureDate?: string;
   status: string; // 'CONFIRMED' | 'CHECKED_IN' | 'CHECKED_OUT' | 'CANCELLED'
   totalAmount?: number;
   paidAmount?: number;
@@ -314,8 +316,16 @@ function HotelAdminBookingsContent() {
                       {/* Stay Dates */}
                       <td className="py-3 px-4">
                         <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
-                          {b.checkInDate ? new Date(b.checkInDate).toLocaleDateString() : '—'} →{' '}
-                          {b.checkOutDate ? new Date(b.checkOutDate).toLocaleDateString() : '—'}
+                          {(() => {
+                            const inD = b.checkInDate || b.arrivalDate;
+                            const outD = b.checkOutDate || b.departureDate;
+                            return (
+                              <>
+                                {inD ? new Date(inD).toLocaleDateString('en-IN') : '—'} →{' '}
+                                {outD ? new Date(outD).toLocaleDateString('en-IN') : '—'}
+                              </>
+                            );
+                          })()}
                         </div>
                         {b.checkInDate && b.checkOutDate && (
                           <span className="text-[9px] text-slate-400">

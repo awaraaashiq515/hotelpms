@@ -1,29 +1,23 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { apiResponse, apiError, getMultiTenantWhere } from '@/lib/api-utils';
+import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { getCanonicalHotelStatus, getHotelBusinessDate } from '@/lib/hotel/room-status-service';
-import { computeRoomGst } from '@/lib/hotel/gst-service';
-import { isComplimentaryStay, perNightRate } from '@/lib/hotel/folio-ledger';
-import { refreshStoredTotals } from '@/lib/hotel/folio-service';
+import { resolveAuthorizedPropertyId, PropertyAccessError } from '@/lib/property-access';
+import { executeNightAudit, lastAuditInfo, NIGHT_AUDIT_ROLES } from '@/lib/hotel/night-audit-runner';
 
+// Security: the hotel comes from the login, never from the address (was: any propertyId, or the
+// first hotel in the whole database when none was given).
 async function getPropertyContext(request: NextRequest) {
-  const session = await getSession();
+  const session: any = await getSession();
+  if (!session) throw new PropertyAccessError('Unauthorized', 401);
   const { searchParams } = new URL(request.url);
-  const propertyIdParam = searchParams.get('propertyId');
-
-  let propId = propertyIdParam || session?.propertyId;
-  if (!propId && session?.organizationId) {
-    const p = await prisma.property.findFirst({ where: { organizationId: session.organizationId } });
-    propId = p?.id;
-  }
-  if (!propId) {
-    const p = await prisma.property.findFirst({ orderBy: { createdAt: 'asc' } });
-    propId = p?.id;
-  }
-
-  const propertyWhere = propId ? { propertyId: propId } : {};
-  return { session, propertyWhere, propertyId: propId || '' };
+  const propertyId = await resolveAuthorizedPropertyId(session, {
+    propertyId: searchParams.get('propertyId') || undefined,
+    propertyCode: searchParams.get('propertyCode') || undefined,
+  }, prisma);
+  if (!propertyId) throw new PropertyAccessError('No hotel found for this login', 404);
+  return { session, propertyWhere: { propertyId }, propertyId };
 }
 
 export async function GET(request: NextRequest) {
@@ -69,7 +63,7 @@ export async function GET(request: NextRequest) {
 
     const checkInsWithStatus = activeCheckIns.map((ci) => {
       const folio = ci.reservation?.folios?.[0];
-      const roomRate = ci.room?.customRate || ci.room?.roomType?.baseRate || ci.reservation?.roomType?.baseRate || 3500;
+      const roomRate = ci.room?.customRate || ci.room?.roomType?.baseRate || ci.reservation?.roomType?.baseRate || 0;
 
       const hasPostedToday = folio?.transactions?.some((t) => {
         const tDate = new Date(t.txnDate);
@@ -126,14 +120,16 @@ export async function GET(request: NextRequest) {
     const totalCreditsToday = todayTransactions.reduce((acc, t) => acc + (t.creditAmount || 0), 0);
     const totalTaxToday = todayTransactions.reduce((acc, t) => acc + (t.taxAmount || 0), 0);
 
-    // 6. Audit Steps List
+    // 6. Audit Steps List — "done" only when that step really ran today (N7)
+    const audit = await lastAuditInfo(propertyId);
+    const ran = (k: string) => audit.stepStatus[k] === 'SUCCESS';
     const auditSteps = [
       {
         id: 1,
         key: 'ROOM_STATUS',
         label: 'Verify Room Status & Occupancy',
         desc: `Auditing ${totalRoomsCount} rooms: ${occupiedRoomsCount} occupied, ${vacantRoomsCount} vacant, ${maintenanceRoomsCount} in maintenance.`,
-        done: true,
+        done: ran('ROOM_STATUS'),
         count: occupiedRoomsCount,
         metric: `${occupancyPct}% Occupancy`,
       },
@@ -142,7 +138,7 @@ export async function GET(request: NextRequest) {
         key: 'RECONCILE_PAYMENTS',
         label: 'Reconcile Folio Balances & Payments',
         desc: `Verified ${todayTransactions.length} transactions today (₹${totalCreditsToday.toLocaleString('en-IN')} payments collected).`,
-        done: activeCheckIns.length > 0,
+        done: ran('RATE_POSTING') && pendingDuesTotal === 0,
         count: activeCheckIns.length,
         metric: `₹${pendingDuesTotal.toLocaleString('en-IN')} Dues`,
       },
@@ -154,7 +150,7 @@ export async function GET(request: NextRequest) {
           pendingNoShows.length > 0 || overdueGuests.length > 0
             ? `Found ${pendingNoShows.length} no-shows and ${overdueGuests.length} overdue overstays past expected checkout.`
             : 'No pending no-show or overdue reservations detected.',
-        done: pendingNoShows.length === 0 && overdueGuests.length === 0,
+        done: ran('NO_SHOW') && pendingNoShows.length === 0,
         count: pendingNoShows.length + overdueGuests.length,
         metric: `${pendingNoShows.length + overdueGuests.length} Overdue / No-Shows`,
       },
@@ -166,7 +162,7 @@ export async function GET(request: NextRequest) {
           ratesPendingPostCount > 0
             ? `${ratesPendingPostCount} occupied rooms need room rent posted to folios.`
             : `All ${ratesPostedTodayCount} occupied rooms have daily rates posted.`,
-        done: ratesPendingPostCount === 0 && activeCheckIns.length > 0,
+        done: ran('RATE_POSTING') && ratesPendingPostCount === 0,
         count: ratesPendingPostCount,
         metric: `${ratesPendingPostCount} Pending`,
       },
@@ -175,7 +171,7 @@ export async function GET(request: NextRequest) {
         key: 'TAX_COMPUTATION',
         label: 'Tax & GST Computation (2025/2026 Slabs)',
         desc: `Total GST calculated for today: ₹${totalTaxToday.toLocaleString('en-IN')}`,
-        done: true,
+        done: ran('RATE_POSTING'),
         count: 1,
         metric: `₹${totalTaxToday.toLocaleString('en-IN')} Tax`,
       },
@@ -184,7 +180,7 @@ export async function GET(request: NextRequest) {
         key: 'REVENUE_ROLLUP',
         label: 'Daily Revenue Rollup & Trial Balance',
         desc: `Total debits: ₹${totalDebitsToday.toLocaleString('en-IN')} | Total payments: ₹${totalCreditsToday.toLocaleString('en-IN')}`,
-        done: true,
+        done: audit.todayStatus === 'COMPLETED',
         count: todayTransactions.length,
         metric: `₹${totalDebitsToday.toLocaleString('en-IN')} Debits`,
       },
@@ -193,7 +189,7 @@ export async function GET(request: NextRequest) {
         key: 'CLOSE_BUSINESS_DAY',
         label: 'Rollover Hotel Business Date',
         desc: `Active Hotel Business Date: ${dateString}`,
-        done: false,
+        done: audit.todayStatus === 'COMPLETED',
         count: 1,
         metric: dateString,
       },
@@ -202,7 +198,7 @@ export async function GET(request: NextRequest) {
         key: 'GM_REPORT',
         label: 'Generate Manager Flash Report',
         desc: 'Daily Flash Report ready with occupancy, revenue, ADR and tax totals.',
-        done: true,
+        done: audit.todayStatus === 'COMPLETED',
         count: 1,
         metric: 'Ready',
       },
@@ -263,8 +259,18 @@ export async function GET(request: NextRequest) {
       steps: auditSteps,
       auditSteps,
       businessDate: dateString,
+      auditRun: {
+        status: audit.todayStatus,
+        lastCompletedDate: audit.lastCompletedDate,
+        daysSinceLastAudit: audit.daysSinceLastAudit,
+        warning: audit.daysSinceLastAudit === null
+          ? 'Night audit has never been completed for this hotel.'
+          : audit.daysSinceLastAudit > 1 ? `Night audit was last completed ${audit.daysSinceLastAudit} days ago (${audit.lastCompletedDate}).` : null,
+        runsAutomatically: 'Every night (IST)',
+      },
     });
   } catch (error) {
+    if (error instanceof PropertyAccessError) return apiError(error, error.status);
     console.error('Error in GET /api/hotel/night-audit:', error);
     return apiError(error);
   }
@@ -272,166 +278,18 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const { propertyWhere, propertyId } = await getPropertyContext(request);
-    const body = await request.json();
+    const { session, propertyId } = await getPropertyContext(request);
+    if (!NIGHT_AUDIT_ROLES.includes(session.role)) {
+      return apiError(new Error('Only the owner, manager or night auditor can run the night audit.'), 403);
+    }
+    const body = await request.json().catch(() => ({}));
     const { action, stepKey } = body;
-    const { todayStart, dateString } = getHotelBusinessDate();
-
-    const logs: string[] = [];
-
-    // ACTION: POST_ROOM_RATES / RUN_ALL / RATE_POSTING
-    if (action === 'POST_ROOM_RATES' || action === 'RUN_ALL' || stepKey === 'RATE_POSTING') {
-      const activeCheckIns = await prisma.checkIn.findMany({
-        where: {
-          status: 'ACTIVE',
-          reservation: propertyWhere,
-        },
-        include: {
-          guest: true,
-          room: { include: { roomType: true } },
-          reservation: {
-            include: {
-              roomType: true,
-              rooms: true,
-              folios: { where: { status: 'OPEN' }, include: { transactions: true } },
-            },
-          },
-        },
-      });
-
-      let postedCount = 0;
-      for (const ci of activeCheckIns) {
-        const folio = ci.reservation?.folios?.[0];
-        if (!folio) continue;
-
-        // Skip complimentary stays
-        if (isComplimentaryStay(ci.reservation as any)) {
-          logs.push(`Skipped room charge for Complimentary Stay - Room ${ci.room?.roomNumber || 'N/A'}`);
-          continue;
-        }
-
-        // Agreed per-night rate of this booking (not the room's list price, never a made-up 3500)
-        const roomRate = perNightRate(ci.reservation as any) || ci.room?.customRate || ci.room?.roomType?.baseRate || 0;
-        if (!roomRate) {
-          logs.push(`Skipped Room ${ci.room?.roomNumber || 'N/A'}: no room rate on the booking`);
-          continue;
-        }
-        // Nights up to the planned departure were already charged at check-in ("stay" posting).
-        // Only nights after that (overstay) are charged here. Before: every night was charged twice.
-        const stayPosting = folio.transactions?.some((t: any) =>
-          t.txnType === 'DEBIT' && ((t.sourceRefId || '').startsWith('stay:') || /^room rent \(/i.test(t.description || ''))
-        );
-        const plannedDeparture = ci.reservation?.departureDate ? new Date(ci.reservation.departureDate) : null;
-        const coveredUntil = stayPosting && plannedDeparture
-          ? new Date(plannedDeparture.getFullYear(), plannedDeparture.getMonth(), plannedDeparture.getDate())
-          : null;
-        const taxComp = computeRoomGst(roomRate, 1, false);
-        const tax = taxComp.totalTax;
-        const totalDebit = roomRate + tax;
-
-        // Reconcile all calendar nights between check-in and today (catch missed/overstay nights)
-        const checkInDate = new Date(ci.checkedInAt || ci.reservation?.arrivalDate || todayStart);
-        const curDate = new Date(checkInDate.getFullYear(), checkInDate.getMonth(), checkInDate.getDate());
-        let postedForStay = 0;
-
-        while (curDate <= todayStart) {
-          const curDayStart = new Date(curDate.getFullYear(), curDate.getMonth(), curDate.getDate(), 0, 0, 0);
-          const curDayEnd = new Date(curDate.getFullYear(), curDate.getMonth(), curDate.getDate(), 23, 59, 59);
-          const curDayStr = curDayStart.toISOString().split('T')[0];
-
-          const hasPostedForDay = folio.transactions?.some((t) => {
-            const tDate = new Date(t.txnDate);
-            return (
-              tDate >= curDayStart &&
-              tDate <= curDayEnd &&
-              (t.sourceModule === 'ROOM_RENT' ||
-                t.description?.toLowerCase().includes('room charge') ||
-                t.description?.toLowerCase().includes('night audit'))
-            );
-          });
-
-          const coveredByStay = coveredUntil ? curDayStart < coveredUntil : false;
-          if (!hasPostedForDay && !coveredByStay) {
-            await prisma.folioTransaction.create({
-              data: {
-                folioId: folio.id,
-                txnType: 'DEBIT',
-                sourceModule: 'ROOM_RENT',
-                description: `Night Audit Room Charge (${curDayStr}, ${taxComp.taxRate}% GST) - Room ${ci.room?.roomNumber || 'N/A'}`,
-                debitAmount: roomRate,
-                creditAmount: 0,
-                taxAmount: tax,
-                netAmount: totalDebit,
-                txnDate: curDayStart,
-              },
-            });
-
-            folio.totalCharges += totalDebit;
-            folio.closingBalance += totalDebit;
-            postedCount++;
-            postedForStay++;
-            logs.push(`Posted Room Rent ₹${roomRate} (+₹${tax} GST @ ${taxComp.taxRate}%) for ${curDayStr} to Room ${ci.room?.roomNumber || 'N/A'}`);
-          }
-
-          curDate.setDate(curDate.getDate() + 1);
-        }
-
-        if (postedForStay > 0) {
-          await refreshStoredTotals(prisma, folio.id).catch(() => null);
-        }
-
-        // Auto-mark occupied room as DIRTY for daily stay-over cleaning
-        if (ci.roomId) {
-          await prisma.room.update({
-            where: { id: ci.roomId },
-            data: { housekeepingStatus: 'DIRTY' },
-          }).catch(() => null);
-        }
-      }
-
-      if (postedCount === 0) {
-        logs.push("All in-house folios already had daily room rates posted up to today.");
-      }
-    }
-
-    // ACTION: PROCESS_NO_SHOWS
-    if (action === 'PROCESS_NO_SHOWS' || action === 'RUN_ALL' || stepKey === 'NO_SHOW') {
-      const noShows = await prisma.reservation.findMany({
-        where: {
-          ...propertyWhere,
-          status: 'CONFIRMED',
-          arrivalDate: { lt: todayStart },
-          checkIns: { none: { status: 'ACTIVE' } },
-        },
-      });
-
-      if (noShows.length > 0) {
-        await prisma.reservation.updateMany({
-          where: { id: { in: noShows.map((n) => n.id) } },
-          data: { status: 'NO_SHOW' },
-        });
-        logs.push(`Processed ${noShows.length} no-show reservations.`);
-      } else {
-        logs.push('No pending no-show reservations to process.');
-      }
-    }
-
-    // ACTION: SYNC_ROOM_STATUSES
-    if (action === 'SYNC_ROOM_STATUSES' || action === 'RUN_ALL' || stepKey === 'ROOM_STATUS') {
-      if (propertyId) {
-        await getCanonicalHotelStatus(propertyId);
-        logs.push('Verified room inventory and reconciled single source of truth.');
-      }
-    }
-
-    logs.push(`Night Audit completed successfully at ${new Date().toLocaleTimeString('en-IN')}`);
-
-    return apiResponse({
-      success: true,
-      logs,
-      message: 'Night audit executed successfully',
-    });
+    const staff = session.fullName || session.name || session.email || session.role;
+    const result = await executeNightAudit(propertyId, { action, stepKey, performedBy: staff });
+    const logs = [...result.logs, `Night Audit ${result.completed ? 'completed' : 'step done'} at ${new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`];
+    return apiResponse({ success: true, logs, businessDate: result.businessDate, completed: result.completed, message: 'Night audit executed successfully' });
   } catch (error) {
+    if (error instanceof PropertyAccessError) return apiError(error, error.status);
     console.error('Error in POST /api/hotel/night-audit:', error);
     return apiError(error);
   }

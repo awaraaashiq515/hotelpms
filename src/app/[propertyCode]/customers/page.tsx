@@ -255,7 +255,7 @@ export default function CustomerListingPage() {
             ? 'text-red-600 bg-red-50 dark:bg-red-500/10' 
             : 'text-gray-400 bg-gray-50 dark:bg-slate-800'
           }`}>
-            ₹{(row.pendingBalance || 0).toLocaleString()}
+            ₹{(row.pendingBalance || 0).toLocaleString('en-IN')}
           </span>
           {(row.pendingBalance || 0) > 0 && (
             <button 
@@ -661,7 +661,7 @@ export default function CustomerListingPage() {
         <div className="space-y-6 p-4">
           <div className="bg-gray-50 dark:bg-slate-800/50 p-6 rounded-2xl border border-gray-100 dark:border-slate-700">
             <p className="text-xs font-black text-gray-400 uppercase tracking-widest mb-1">Total Outstanding</p>
-            <p className="text-3xl font-black text-gray-900 dark:text-white">₹{selectedCustomer?.pendingBalance?.toLocaleString()}</p>
+            <p className="text-3xl font-black text-gray-900 dark:text-white">₹{selectedCustomer?.pendingBalance?.toLocaleString('en-IN')}</p>
           </div>
 
           <div className="space-y-3">

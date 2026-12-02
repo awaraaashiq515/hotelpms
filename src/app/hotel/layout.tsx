@@ -19,7 +19,17 @@ function HotelLayoutInner({ children }: { children: React.ReactNode }) {
   const { isOpen, toggle, setIsOpen } = useSidebar();
   const [session, setSession] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedProperty, setSelectedProperty] = useState<any>(null);
+  // N10/A12: seed from the last property we resolved in this browser tab so headers never
+  // flash a generic "Main Property" / "Hotel Property" placeholder on navigation.
+  const [selectedProperty, setSelectedProperty] = useState<any>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const cached = sessionStorage.getItem('hotel_selected_property');
+      return cached ? JSON.parse(cached) : null;
+    } catch {
+      return null;
+    }
+  });
 
   const isPublicInvoice = pathname?.startsWith('/hotel/invoices/') && pathname !== '/hotel/invoices';
 
@@ -86,6 +96,9 @@ function HotelLayoutInner({ children }: { children: React.ReactNode }) {
                 if (propData.success && Array.isArray(propData.data)) {
                   const current = propData.data.find((p: any) => p.id === data.user.propertyId) || propData.data[0];
                   setSelectedProperty(current);
+                  try {
+                    if (current) sessionStorage.setItem('hotel_selected_property', JSON.stringify(current));
+                  } catch {}
 
                   // ── HMS Feature Gate ──────────────────────────────────────
                   // Allow access if the property type is HOTEL, OR if super/admin role

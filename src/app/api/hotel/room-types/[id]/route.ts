@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { validatePositiveAmount } from '@/lib/validators/indian';
+import { canAccessProperty } from '@/lib/property-access';
+import { PricingError, RATE_MANAGER_ROLES, checkAmount, checkGstRate } from '@/lib/hotel/pricing-guard';
 
 export async function PATCH(
   request: NextRequest,
@@ -20,6 +22,15 @@ export async function PATCH(
 
     if (baseRate !== undefined && !validatePositiveAmount(Number(baseRate))) {
       return apiError(new Error('Base rate must be a strictly positive number (> 0).'), 400);
+    }
+    const ownRt = await prisma.roomType.findUnique({ where: { id }, select: { propertyId: true } });
+    if (!ownRt || !(await canAccessProperty(session, ownRt.propertyId, prisma))) return apiError(new Error('Room type not found'), 404);
+    if (!RATE_MANAGER_ROLES.includes((session as any).role)) return apiError(new Error('Only a manager or the owner can change room categories.'), 403);
+    try {
+      checkAmount(extraAdultRate, 'Extra adult rate'); checkAmount(extraChildRate, 'Extra child rate'); checkGstRate(gstRate);
+    } catch (e: any) {
+      if (e instanceof PricingError) return apiError(e, e.status);
+      throw e;
     }
 
     const updated = await prisma.roomType.update({

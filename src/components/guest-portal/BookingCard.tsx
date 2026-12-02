@@ -86,7 +86,7 @@ export default function BookingCard({ reservation, token, guestName = '', guestP
           </div>
         </div>
         <div className="text-right shrink-0">
-          <div className="text-xl font-black text-white">₹{reservation.totalAmount.toLocaleString()}</div>
+          <div className="text-xl font-black text-white">₹{reservation.totalAmount.toLocaleString('en-IN')}</div>
           <div className="text-[10px] text-slate-500 font-semibold">Total Amount</div>
         </div>
       </div>
@@ -103,7 +103,7 @@ export default function BookingCard({ reservation, token, guestName = '', guestP
         <div className="p-3 rounded-xl bg-slate-900/40 border border-slate-800/50"><p className="text-[9px] font-black uppercase text-slate-500 mb-0.5">Room Type</p><p className="font-bold text-slate-200">{reservation.roomType.name}</p></div>
         <div className="p-3 rounded-xl bg-slate-900/40 border border-slate-800/50"><p className="text-[9px] font-black uppercase text-slate-500 mb-0.5">Room</p><p className="font-bold text-emerald-400">{room ? `Room ${room.roomNumber}` : 'TBA'}</p></div>
         <div className="p-3 rounded-xl bg-slate-900/40 border border-slate-800/50"><p className="text-[9px] font-black uppercase text-slate-500 mb-0.5">Guests</p><p className="font-bold text-slate-200">{reservation.adults}A{reservation.children > 0 ? ` + ${reservation.children}C` : ''}</p></div>
-        <div className="p-3 rounded-xl bg-slate-900/40 border border-slate-800/50"><p className="text-[9px] font-black uppercase text-slate-500 mb-0.5">Balance Due</p><p className={`font-extrabold ${reservation.dueAmount > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>₹{reservation.dueAmount.toLocaleString()}</p></div>
+        <div className="p-3 rounded-xl bg-slate-900/40 border border-slate-800/50"><p className="text-[9px] font-black uppercase text-slate-500 mb-0.5">Balance Due</p><p className={`font-extrabold ${reservation.dueAmount > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>₹{reservation.dueAmount.toLocaleString('en-IN')}</p></div>
       </div>
 
       {/* 🛡️ Digital Security Gate Pass (QR Code for Security Guards) */}
@@ -148,7 +148,7 @@ export default function BookingCard({ reservation, token, guestName = '', guestP
             </div>
             <div>
               <p className="text-[9px] text-slate-500 uppercase font-black">Pass Rate</p>
-              <p className="font-bold text-cyan-300 mt-0.5">₹{(reservation.poolPassCost || 0).toLocaleString()}</p>
+              <p className="font-bold text-cyan-300 mt-0.5">₹{(reservation.poolPassCost || 0).toLocaleString('en-IN')}</p>
             </div>
           </div>
 
@@ -182,7 +182,7 @@ export default function BookingCard({ reservation, token, guestName = '', guestP
             </div>
             <div>
               <p className="text-[9px] text-slate-500 uppercase font-black">Therapy Charge</p>
-              <p className="font-bold text-pink-300 mt-0.5">₹{(reservation.spaPackageCost || 0).toLocaleString()}</p>
+              <p className="font-bold text-pink-300 mt-0.5">₹{(reservation.spaPackageCost || 0).toLocaleString('en-IN')}</p>
             </div>
           </div>
 

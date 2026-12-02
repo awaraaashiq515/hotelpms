@@ -119,7 +119,7 @@ export function CheckoutGuestCard({ checkIn: ci }: Props) {
               dueAmount > 0 ? 'text-red-400' : 'text-emerald-400'
             }`}
           >
-            ₹{dueAmount.toLocaleString()}
+            ₹{dueAmount.toLocaleString('en-IN')}
           </p>
           <p className="text-[9px] text-slate-600 font-bold">Due</p>
         </div>

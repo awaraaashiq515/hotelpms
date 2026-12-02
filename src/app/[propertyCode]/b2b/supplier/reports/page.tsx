@@ -162,7 +162,7 @@ export default function SupplierReportsPage() {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card className="p-6 border-slate-100 dark:border-slate-800">
            <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Gross Revenue</p>
-           <p className="text-2xl font-black tracking-tighter mt-2">₹{totalRevenue.toLocaleString()}</p>
+           <p className="text-2xl font-black tracking-tighter mt-2">₹{totalRevenue.toLocaleString('en-IN')}</p>
            <p className="text-[9px] text-emerald-600 font-black uppercase mt-1">Before Tax</p>
         </Card>
         <Card className="p-6 border-amber-500/20 bg-amber-50/5">
@@ -228,7 +228,7 @@ export default function SupplierReportsPage() {
                                 <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[i % COLORS.length] }} />
                                 <span className="text-[10px] font-black uppercase">{d.name}</span>
                              </div>
-                             <span className="text-[10px] font-black">₹{(d.value as number).toLocaleString()}</span>
+                             <span className="text-[10px] font-black">₹{(d.value as number).toLocaleString('en-IN')}</span>
                           </div>
                        ))}
                     </div>
@@ -255,7 +255,7 @@ export default function SupplierReportsPage() {
                </tr>
             </thead>
             <tbody className="divide-y divide-slate-50 dark:divide-slate-800/50">
-               <tr><td className="px-6 py-4 text-[10px] font-bold">Gross Sales (Taxable Value)</td><td className="px-6 py-4 text-right text-[10px] font-black">₹{totalRevenue.toLocaleString()}</td></tr>
+               <tr><td className="px-6 py-4 text-[10px] font-bold">Gross Sales (Taxable Value)</td><td className="px-6 py-4 text-right text-[10px] font-black">₹{totalRevenue.toLocaleString('en-IN')}</td></tr>
                <tr><td className="px-6 py-4 text-[10px] font-bold">CGST @ 9%</td><td className="px-6 py-4 text-right text-[10px] font-black text-amber-600">₹{(gstAmount / 2).toLocaleString(undefined, {maximumFractionDigits: 0})}</td></tr>
                <tr><td className="px-6 py-4 text-[10px] font-bold">SGST @ 9%</td><td className="px-6 py-4 text-right text-[10px] font-black text-amber-600">₹{(gstAmount / 2).toLocaleString(undefined, {maximumFractionDigits: 0})}</td></tr>
                <tr className="bg-slate-50/50"><td className="px-6 py-4 text-[10px] font-black uppercase">Total GST Liability</td><td className="px-6 py-4 text-right text-[10px] font-black text-rose-600">₹{gstAmount.toLocaleString(undefined, {maximumFractionDigits: 0})}</td></tr>

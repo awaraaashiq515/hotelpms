@@ -162,6 +162,7 @@ export async function GET(request: NextRequest) {
     };
 
     const arrivals = canonical.arrivalsToday.map(formatReservationItem);
+    const noShowsToReview = canonical.noShowsPending.map(formatReservationItem);
     const departures = canonical.departuresToday.map(formatReservationItem);
     const inHouse = canonical.activeReservations.map(formatReservationItem);
     const overdue = canonical.overdueDepartures.map(formatReservationItem);
@@ -307,6 +308,7 @@ export async function GET(request: NextRequest) {
       },
       stats: {
         arrivals: canonical.summary.arrivalsTodayCount,
+        noShowsToReview: canonical.summary.noShowsPendingCount,
         departures: canonical.summary.departuresTodayCount,
         overdue: canonical.summary.overdueDeparturesCount,
         stayovers: canonical.summary.stayoversCount,
@@ -322,6 +324,7 @@ export async function GET(request: NextRequest) {
       },
       reservations: {
         arrivals,
+        noShowsToReview,
         departures,
         overdue,
         stayovers,

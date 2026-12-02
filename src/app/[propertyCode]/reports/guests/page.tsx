@@ -96,7 +96,7 @@ export default function GuestHistoryReportPage() {
                      </div>
                      <div className="bg-emerald-50 dark:bg-emerald-900/20 px-4 py-2 rounded-xl border border-emerald-100 dark:border-emerald-800">
                         <p className="text-[9px] font-black text-emerald-600 uppercase tracking-widest text-center">Lifetime Spend</p>
-                        <p className="text-lg font-black text-emerald-700 dark:text-emerald-400">₹{guest.totalSpend.toLocaleString()}</p>
+                        <p className="text-lg font-black text-emerald-700 dark:text-emerald-400">₹{guest.totalSpend.toLocaleString('en-IN')}</p>
                      </div>
                   </div>
 

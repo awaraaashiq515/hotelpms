@@ -119,7 +119,7 @@ export default function WasteManagementPage() {
 
   const exportToExcel = () => {
     const dataToExport = wasteData.map(item => ({
-      'Date': new Date(item.createdAt).toLocaleString(),
+      'Date': new Date(item.createdAt).toLocaleString('en-IN'),
       'Product': item.productName,
       'Qty': item.quantity,
       'Reason': item.reason,

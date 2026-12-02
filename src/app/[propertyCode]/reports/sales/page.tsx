@@ -103,7 +103,7 @@ export default function SalesReportPage() {
       item.name,
       ...(view === 'products' ? [item.category] : []),
       item.qty.toString(),
-      `₹${item.amount.toLocaleString()}`,
+      `₹${item.amount.toLocaleString('en-IN')}`,
     ]);
 
     exportToPDF(
@@ -111,7 +111,7 @@ export default function SalesReportPage() {
       rows,
       `sales-report-${view}-${startDate}-to-${endDate}`,
       'Sales Intelligence Report',
-      `Period: ${startDate} → ${endDate} | Total Revenue: ₹${data.summary.totalSales.toLocaleString()}`
+      `Period: ${startDate} → ${endDate} | Total Revenue: ₹${data.summary.totalSales.toLocaleString('en-IN')}`
     );
   };
 
@@ -259,7 +259,7 @@ export default function SalesReportPage() {
                            <div className="flex justify-between text-[10px] font-bold">
                               <span className="text-slate-500 dark:text-slate-400 uppercase truncate pr-4">{p.name}</span>
                               <span className="text-emerald-500">
-                                 {rankingType === 'amount' ? `₹${p.amount.toLocaleString()}` : `${p.qty}`}
+                                 {rankingType === 'amount' ? `₹${p.amount.toLocaleString('en-IN')}` : `${p.qty}`}
                               </span>
                            </div>
                            <div className="h-1.5 w-full bg-slate-50 dark:bg-slate-950 rounded-full overflow-hidden">
@@ -283,7 +283,7 @@ export default function SalesReportPage() {
                               <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                               <span className="text-slate-500 uppercase">{c.name}</span>
                            </div>
-                           <span className="text-slate-900 dark:text-white">₹{c.amount.toLocaleString()}</span>
+                           <span className="text-slate-900 dark:text-white">₹{c.amount.toLocaleString('en-IN')}</span>
                         </div>
                      ))}
                   </div>
@@ -315,7 +315,7 @@ export default function SalesReportPage() {
                                  <p className="text-[10px] font-bold text-slate-700 dark:text-slate-200 uppercase">{(item as any).name}</p>
                               </td>
                               <td className="px-5 py-2.5 text-center text-[10px] font-bold tabular-nums text-slate-500">{item.qty}</td>
-                              <td className="px-5 py-2.5 text-right text-[10px] font-black tabular-nums text-emerald-600 dark:text-emerald-400">₹{item.amount.toLocaleString()}</td>
+                              <td className="px-5 py-2.5 text-right text-[10px] font-black tabular-nums text-emerald-600 dark:text-emerald-400">₹{item.amount.toLocaleString('en-IN')}</td>
                            </tr>
                         ))}
                      </tbody>

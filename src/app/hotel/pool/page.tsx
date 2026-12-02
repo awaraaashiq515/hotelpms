@@ -412,7 +412,7 @@ export default function SwimmingPoolPage() {
                   <div className="p-4 rounded-2xl bg-slate-950/70 border border-slate-800/60 flex items-center justify-between">
                     <div>
                       <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Pass Rate</p>
-                      <p className="text-xl font-black text-cyan-300 mt-0.5">₹{pass.price.toLocaleString()}</p>
+                      <p className="text-xl font-black text-cyan-300 mt-0.5">₹{pass.price.toLocaleString('en-IN')}</p>
                     </div>
 
                     <div className="text-right space-y-1">

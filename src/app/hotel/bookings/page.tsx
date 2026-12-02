@@ -801,7 +801,7 @@ function BookingsContent() {
       });
       const data = await res.json();
       if (data.success) {
-        toast.success(`Stay extended by ${extraNights} night(s)! Extra charge: ₹${extraCharge.toLocaleString()}`);
+        toast.success(`Stay extended by ${extraNights} night(s)! Extra charge: ₹${extraCharge.toLocaleString('en-IN')}`);
         setExtendingBooking(null);
         loadData();
       } else {
@@ -1324,7 +1324,7 @@ function BookingsContent() {
                   { label: 'Pending Review', val: pending, color: 'text-amber-400', bg: 'bg-amber-500/5 border-amber-500/20', icon: Clock },
                   { label: 'Confirmed', val: confirmed, color: 'text-emerald-400', bg: 'bg-emerald-500/5 border-emerald-500/20', icon: BadgeCheck },
                   { label: 'Checked In', val: checkedIn, color: 'text-sky-400', bg: 'bg-sky-500/5 border-sky-500/20', icon: UserCheck },
-                  { label: 'Total Commission', val: `₹${totalComm.toLocaleString()}`, color: 'text-violet-400', bg: 'bg-violet-500/5 border-violet-500/20', icon: IndianRupee },
+                  { label: 'Total Commission', val: `₹${totalComm.toLocaleString('en-IN')}`, color: 'text-violet-400', bg: 'bg-violet-500/5 border-violet-500/20', icon: IndianRupee },
                 ].map(({ label, val, color, bg, icon: Icon }) => (
                   <div key={label} className={`flex items-center gap-3 px-4 py-3 rounded-2xl border ${bg}`}>
                     <Icon size={18} className={color} />
@@ -1440,10 +1440,10 @@ function BookingsContent() {
                             {/* Amount & Commission */}
                             <td className="px-5 py-3 align-top">
                               <div className="flex items-center gap-1 font-black text-emerald-400 text-sm">
-                                <IndianRupee size={11} />{b.totalAmount?.toLocaleString()}
+                                <IndianRupee size={11} />{b.totalAmount?.toLocaleString('en-IN')}
                               </div>
                               <div className="flex items-center gap-1 text-[9px] text-violet-400 font-bold mt-0.5">
-                                <Star size={9} /> Comm: ₹{(b.commission || 0).toLocaleString()}
+                                <Star size={9} /> Comm: ₹{(b.commission || 0).toLocaleString('en-IN')}
                               </div>
                               {b.commissionPaid && (
                                 <span className="text-[8px] font-black text-emerald-500 bg-emerald-500/10 px-1.5 py-0.5 rounded mt-1 inline-block border border-emerald-500/20">
@@ -1859,7 +1859,19 @@ function BookingsContent() {
                           {b.status}
                         </span>
                       );
-                      if (b.status === 'CHECKED_IN') {
+                      // A4: flag a guest who is still in-house past their booked departure date.
+                      const isOverstay = b.status === 'CHECKED_IN' && depDate.getTime() < new Date().setHours(0, 0, 0, 0);
+                      const overstayDays = isOverstay
+                        ? Math.max(1, Math.floor((new Date().setHours(0, 0, 0, 0) - depDate.getTime()) / 86400000))
+                        : 0;
+
+                      if (isOverstay) {
+                        statusBadge = (
+                          <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase tracking-wider bg-red-600 text-white border border-red-500 max-w-fit animate-pulse">
+                            ⏰ {overstayDays}d OVERSTAY
+                          </span>
+                        );
+                      } else if (b.status === 'CHECKED_IN') {
                         statusBadge = (
                           <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase tracking-wider bg-rose-500/10 text-rose-400 border border-rose-500/20 max-w-fit">
                             CHECKED IN
@@ -2778,11 +2790,11 @@ function BookingsContent() {
                     </div>
                     <div className="flex justify-between text-xs">
                       <span className="text-slate-400 font-semibold">Rate / Night</span>
-                      <span className="text-slate-300 font-bold">₹{Math.round(ratePerNight).toLocaleString()}</span>
+                      <span className="text-slate-300 font-bold">₹{Math.round(ratePerNight).toLocaleString('en-IN')}</span>
                     </div>
                     <div className="flex justify-between text-sm border-t border-amber-500/20 pt-2 mt-1">
                       <span className="text-white font-black">Additional Charge</span>
-                      <span className="text-amber-400 font-black text-base">₹{extraCharge.toLocaleString()}</span>
+                      <span className="text-amber-400 font-black text-base">₹{extraCharge.toLocaleString('en-IN')}</span>
                     </div>
                     {extendingBooking.status === 'CHECKED_IN' && (
                       <p className="text-[9px] text-amber-500/70 font-semibold mt-1">

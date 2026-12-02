@@ -160,7 +160,7 @@ export default function SupplierDashboard() {
       {/* Hero Stats */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Revenue Gross', val: `₹${totalSales.toLocaleString()}`, icon: TrendingUp, color: 'emerald', sub: '+18% vs last week' },
+          { label: 'Revenue Gross', val: `₹${totalSales.toLocaleString('en-IN')}`, icon: TrendingUp, color: 'emerald', sub: '+18% vs last week' },
           { label: 'Fulfillment Rate', val: '98.5%', icon: CheckCircle2, color: 'blue', sub: 'Top 5% in category' },
           { label: 'Active Inventory', val: products.length, icon: Box, color: 'indigo', sub: `${lowStockProducts.length} items low stock` },
           { label: 'Key Accounts', val: topRestaurants.length, icon: Users, color: 'purple', sub: 'Growing partnerships' }
@@ -272,7 +272,7 @@ export default function SupplierDashboard() {
                              <div className="w-10 h-10 rounded-full bg-white dark:bg-slate-900 flex items-center justify-center text-[10px] font-black text-blue-600">{name[0]}</div>
                              <div>
                                 <p className="text-[10px] font-black uppercase tracking-tight">{name}</p>
-                                <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">₹{total.toLocaleString()} Spent</p>
+                                <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">₹{total.toLocaleString('en-IN')} Spent</p>
                              </div>
                           </div>
                           <div className="text-[8px] font-black text-blue-600 uppercase">Premium Client</div>

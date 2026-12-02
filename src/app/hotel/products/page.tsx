@@ -500,11 +500,11 @@ export default function HotelProductsPage() {
                   <div className="p-4 rounded-2xl bg-slate-955 border border-slate-800/80 grid grid-cols-2 gap-2">
                     <div>
                       <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Cost Price</p>
-                      <p className="text-sm font-black text-slate-300 mt-0.5">₹{prod.costPrice.toLocaleString()}</p>
+                      <p className="text-sm font-black text-slate-300 mt-0.5">₹{prod.costPrice.toLocaleString('en-IN')}</p>
                     </div>
                     <div>
                       <p className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">Selling Rate</p>
-                      <p className="text-sm font-black text-emerald-400 mt-0.5">₹{prod.sellingPrice.toLocaleString()}</p>
+                      <p className="text-sm font-black text-emerald-400 mt-0.5">₹{prod.sellingPrice.toLocaleString('en-IN')}</p>
                     </div>
                   </div>
 

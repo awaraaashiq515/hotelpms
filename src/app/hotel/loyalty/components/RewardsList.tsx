@@ -50,7 +50,7 @@ export function RewardsList({ rewards, guestPoints = 0, onRedeem }: RewardsListP
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-1">
                 <Star size={11} className="text-yellow-400" fill="currentColor" />
-                <span className="text-sm font-black text-yellow-300">{reward.pointsCost.toLocaleString()}</span>
+                <span className="text-sm font-black text-yellow-300">{reward.pointsCost.toLocaleString('en-IN')}</span>
                 <span className="text-[9px] text-slate-500">pts</span>
               </div>
               <span className="text-[9px] text-slate-500">{reward.stock} left</span>
@@ -64,7 +64,7 @@ export function RewardsList({ rewards, guestPoints = 0, onRedeem }: RewardsListP
                   ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
                   : 'bg-slate-800 text-slate-600 cursor-not-allowed'
               }`}>
-              {canAfford ? <><Gift size={11} /> Redeem</> : <><Lock size={11} /> Need {(reward.pointsCost - guestPoints).toLocaleString()} more pts</>}
+              {canAfford ? <><Gift size={11} /> Redeem</> : <><Lock size={11} /> Need {(reward.pointsCost - guestPoints).toLocaleString('en-IN')} more pts</>}
             </button>
           </div>
         );

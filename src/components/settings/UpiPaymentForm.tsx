@@ -156,7 +156,7 @@ export const UpiPaymentForm = () => {
                         </div>
                         <div>
                             <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none mb-1">Today's Collection</p>
-                            <p className="text-lg font-black text-slate-900 dark:text-white leading-none">₹{upiReceivedToday.toLocaleString()}</p>
+                            <p className="text-lg font-black text-slate-900 dark:text-white leading-none">₹{upiReceivedToday.toLocaleString('en-IN')}</p>
                         </div>
                     </div>
                     <div className="text-right">
@@ -225,7 +225,7 @@ export const UpiPaymentForm = () => {
                             <div className="md:col-span-2 flex items-center gap-3 pt-2">
                                 <div className="w-2 h-2 bg-emerald-500 rounded-full" />
                                 <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">
-                                    Today's Fallback Collection: <span className="text-slate-900 dark:text-white font-black">₹{upiReceivedToday2.toLocaleString()}</span>
+                                    Today's Fallback Collection: <span className="text-slate-900 dark:text-white font-black">₹{upiReceivedToday2.toLocaleString('en-IN')}</span>
                                 </p>
                             </div>
                         </div>

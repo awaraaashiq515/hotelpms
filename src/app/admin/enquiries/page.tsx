@@ -171,7 +171,7 @@ export default function EnquiriesPage() {
                   <div>
                     <h2 className="text-xl font-bold text-gray-900 dark:text-white tracking-tight capitalize mb-2">{selectedEnquiry.subject}</h2>
                     <div className="flex items-center gap-4 text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-widest transition-colors">
-                      <span>{new Date(selectedEnquiry.createdAt).toLocaleString()}</span>
+                      <span>{new Date(selectedEnquiry.createdAt).toLocaleString('en-IN')}</span>
                       <span className="w-1 h-1 rounded-full bg-gray-300 dark:bg-slate-700"></span>
                       <span>From: {selectedEnquiry.name}</span>
                     </div>

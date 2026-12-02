@@ -108,7 +108,7 @@ export default function TaxReportPage() {
       [...posRows, ...invRows],
       `tax-report-${startDate}-to-${endDate}`,
       'Tax & GST Report',
-      `Period: ${startDate} → ${endDate} | Total Tax: ₹${data.summary.totalTax.toLocaleString()}`
+      `Period: ${startDate} → ${endDate} | Total Tax: ₹${data.summary.totalTax.toLocaleString('en-IN')}`
     );
   };
 
@@ -141,7 +141,7 @@ export default function TaxReportPage() {
                   <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-2xl text-blue-500"><Calculator size={20} /></div>
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Taxable Amount</p>
                </div>
-               <p className="text-3xl font-black text-slate-900 dark:text-white">₹{data.summary.totalTaxable.toLocaleString()}</p>
+               <p className="text-3xl font-black text-slate-900 dark:text-white">₹{data.summary.totalTaxable.toLocaleString('en-IN')}</p>
             </div>
 
             <div className="bg-white dark:bg-slate-800 p-8 rounded-[2.5rem] border border-slate-100 dark:border-slate-700 shadow-sm relative overflow-hidden group">
@@ -150,7 +150,7 @@ export default function TaxReportPage() {
                   <div className="p-3 bg-emerald-50 dark:bg-emerald-900/20 rounded-2xl text-emerald-500"><Percent size={20} /></div>
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total Tax (GST)</p>
                </div>
-               <p className="text-3xl font-black text-emerald-600">₹{data.summary.totalTax.toLocaleString()}</p>
+               <p className="text-3xl font-black text-emerald-600">₹{data.summary.totalTax.toLocaleString('en-IN')}</p>
             </div>
 
             <div className="bg-slate-900 p-8 rounded-[2.5rem] border border-slate-800 shadow-xl relative overflow-hidden group">
@@ -159,7 +159,7 @@ export default function TaxReportPage() {
                   <div className="p-3 bg-white/5 rounded-2xl text-pos-primary"><TrendingDown size={20} /></div>
                   <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Gross Combined</p>
                </div>
-               <p className="text-3xl font-black text-white relative z-10">₹{data.summary.combinedTotal.toLocaleString()}</p>
+               <p className="text-3xl font-black text-white relative z-10">₹{data.summary.combinedTotal.toLocaleString('en-IN')}</p>
             </div>
           </div>
 

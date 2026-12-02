@@ -1219,7 +1219,7 @@ function StaffPortalContent() {
                         {s.salary > 0 && (
                           <div className="flex items-center justify-between">
                             <span className="text-slate-500">Monthly Salary:</span>
-                            <span className="font-bold text-emerald-400">₹{s.salary.toLocaleString()}</span>
+                            <span className="font-bold text-emerald-400">₹{s.salary.toLocaleString('en-IN')}</span>
                           </div>
                         )}
                       </div>

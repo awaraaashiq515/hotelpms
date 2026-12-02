@@ -2,12 +2,19 @@ import { NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
 import { createNotification } from '@/lib/notificationService'
+import { getSession } from '@/lib/session'
+import { canAccessProperty } from '@/lib/property-access'
+import { refreshStoredTotals } from '@/lib/hotel/folio-service'
+
+const KOT_STATUSES = ['NEW', 'ACCEPTED', 'IN_PROGRESS', 'PENDING', 'PLACED', 'PREPARING', 'READY', 'SERVED', 'CANCELLED', 'PRINTED_ONLY']
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await getSession()
+    if (!session) return apiError(new Error('Unauthorized'), 401)
     const { id } = await params
     const kot = await prisma.kotTicket.findUnique({
       where: { id },
@@ -39,7 +46,7 @@ export async function GET(
       }
     })
 
-    if (!kot) {
+    if (!kot || !(await canAccessProperty(session, kot.propertyId, prisma))) {
       return apiError(new Error('KOT not found'), 404)
     }
 
@@ -54,17 +61,24 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await getSession()
+    if (!session) return apiError(new Error('Unauthorized'), 401)
     const { id } = await params
     const body = await request.json()
     const { status, remarks } = body
+    if (!KOT_STATUSES.includes(status)) {
+      return apiError(new Error('Invalid KOT status'), 400)
+    }
 
     const oldKot = await prisma.kotTicket.findUnique({
       where: { id }
     })
 
-    if (!oldKot) {
+    if (!oldKot || !(await canAccessProperty(session, oldKot.propertyId, prisma))) {
       return apiError(new Error('KOT not found'), 404)
     }
+    const changedBy = (session as any).name || (session as any).email || (session as any).username || (session as any).id || 'Staff'
+    let voidedFolioId: string | null = null
 
     let hasBarItems = false;
     let hasKitchenItems = true;
@@ -81,7 +95,7 @@ export async function PATCH(
           oldStatus: oldKot.status,
           newStatus: status,
           remarks,
-          changedBy: 'System', // Replace with Actual User when auth is clear
+          changedBy: String(changedBy),
         }
       })
 
@@ -116,10 +130,28 @@ export async function PATCH(
         }
       }
 
-      await tx.posOrder.update({
-        where: { id: oldKot.orderId },
-        data: { status: finalStatus }
-      });
+      // N13: when every KOT of an order is cancelled, the order is cancelled too,
+      // and any charge it put on a guest's open folio is taken off again.
+      const allCancelled = kotsForStatus.length > 0 && activeKots.length === 0
+      const order = await tx.posOrder.findUnique({ where: { id: oldKot.orderId }, select: { id: true, folioId: true, status: true } })
+      if (allCancelled && order && !['PAID', 'CLOSED', 'COMPLETED'].includes(order.status)) {
+        if (order.folioId) {
+          const folio = await tx.folio.findUnique({ where: { id: order.folioId }, select: { id: true, status: true } })
+          if (folio?.status === 'OPEN') {
+            await tx.folioTransaction.deleteMany({ where: { folioId: folio.id, sourceRefId: order.id, creditAmount: 0 } })
+            voidedFolioId = folio.id
+          }
+        }
+        await tx.posOrder.update({
+          where: { id: oldKot.orderId },
+          data: { status: 'CANCELLED', ...(voidedFolioId ? { folioId: null } : {}) }
+        });
+      } else {
+        await tx.posOrder.update({
+          where: { id: oldKot.orderId },
+          data: { status: finalStatus }
+        });
+      }
 
       if (oldKot.restaurantTableId) {
         let tableStatus = 'OCCUPIED';
@@ -178,6 +210,10 @@ export async function PATCH(
     }, {
       timeout: 10000 // 10s timeout for SQLite
     })
+
+    if (voidedFolioId) {
+      await refreshStoredTotals(prisma, voidedFolioId).catch((e: any) => console.error('[KOT cancel] folio refresh failed', e))
+    }
 
     // ─── CREATE NOTIFICATION FOR KITCHEN STATUS (OUTSIDE TX) ──────────────
     try {

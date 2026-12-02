@@ -189,7 +189,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
             const isGroup = latest.roomType?.includes('[GROUP]') || latest.notes?.includes('[GROUP');
 
             toast.info(isGroup ? '🛎️ New Agent Group Enquiry Received!' : '🛎️ New Agent Booking Received!', {
-              description: `${latest.guestName} (${latest.roomType}) from Agent ${latest.agent?.name || 'Partner'} • ₹${Number(latest.totalAmount).toLocaleString()}`,
+              description: `${latest.guestName} (${latest.roomType}) from Agent ${latest.agent?.name || 'Partner'} • ₹${Number(latest.totalAmount).toLocaleString('en-IN')}`,
               duration: 9000,
               action: {
                 label: 'View Booking',
@@ -235,7 +235,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
             const itemsSummary = latest.items?.map(i => `${i.name} x${i.qty}`).join(', ') || 'Room Service Items';
 
             toast.info(`🛎️ New Room Order — Room ${latest.roomNumber || 'In-House'}!`, {
-              description: `${itemsSummary} • ₹${Number(latest.totalAmount).toLocaleString()}`,
+              description: `${itemsSummary} • ₹${Number(latest.totalAmount).toLocaleString('en-IN')}`,
               duration: 9000,
               action: {
                 label: 'View Orders',
@@ -350,7 +350,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
 
             const latest = newBookings[0];
             toast.info(`📬 New ${latest.source || 'OTA'} Booking Received!`, {
-              description: `${resolveEmailGuestName(latest.guestName, latest.guestEmail)} • ₹${Number(latest.amount || 0).toLocaleString()} • ${latest.subject}`,
+              description: `${resolveEmailGuestName(latest.guestName, latest.guestEmail)} • ₹${Number(latest.amount || 0).toLocaleString('en-IN')} • ${latest.subject}`,
               duration: 10000,
               action: {
                 label: 'View & Allot Room',
@@ -857,7 +857,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                 </div>
                 <div className="text-right shrink-0">
                   <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">Total</span>
-                  <span className="text-sm font-black text-emerald-400">₹{Number(latestOrder.totalAmount || 0).toLocaleString()}</span>
+                  <span className="text-sm font-black text-emerald-400">₹{Number(latestOrder.totalAmount || 0).toLocaleString('en-IN')}</span>
                 </div>
               </div>
 
@@ -941,7 +941,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                 </div>
                 <div className="text-right shrink-0">
                   <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block">Commission</span>
-                  <span className="text-xs font-black text-amber-300">₹{Number(latestBooking.commission || 0).toLocaleString()}</span>
+                  <span className="text-xs font-black text-amber-300">₹{Number(latestBooking.commission || 0).toLocaleString('en-IN')}</span>
                 </div>
               </div>
 
@@ -958,7 +958,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                   </div>
                   <div className="text-right shrink-0">
                     <span className="text-[9px] text-slate-400 block font-semibold uppercase">Total Amount</span>
-                    <span className="text-sm font-black text-emerald-400">₹{Number(latestBooking.totalAmount).toLocaleString()}</span>
+                    <span className="text-sm font-black text-emerald-400">₹{Number(latestBooking.totalAmount).toLocaleString('en-IN')}</span>
                   </div>
                 </div>
 

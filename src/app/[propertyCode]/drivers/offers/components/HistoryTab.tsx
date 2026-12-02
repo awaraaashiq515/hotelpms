@@ -127,7 +127,7 @@ export default function HistoryTab({
               <IndianRupee size={14} className="text-emerald-600 dark:text-emerald-400" />
               <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider">Total Rewards Paid</span>
             </div>
-            <p className="text-2xl font-bold text-emerald-800 dark:text-emerald-200">₹{historySummary.totalRewardsPaid.toLocaleString()}</p>
+            <p className="text-2xl font-bold text-emerald-800 dark:text-emerald-200">₹{historySummary.totalRewardsPaid.toLocaleString('en-IN')}</p>
             <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">{historySummary.totalEntries} reward events</p>
           </div>
 
@@ -148,7 +148,7 @@ export default function HistoryTab({
             {historySummary.topPerformer ? (
               <>
                 <p className="text-lg font-bold text-amber-800 dark:text-amber-200 truncate">{historySummary.topPerformer.name}</p>
-                <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">₹{historySummary.topPerformer.total.toLocaleString()} earned</p>
+                <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">₹{historySummary.topPerformer.total.toLocaleString('en-IN')} earned</p>
               </>
             ) : (
               <p className="text-sm text-amber-600 dark:text-amber-400">No data yet</p>

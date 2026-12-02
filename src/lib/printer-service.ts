@@ -462,7 +462,7 @@ class PrinterService {
       esc.left,
       `Bill: ${billData.orderNo || 'N/A'}\n`,
       `Table: ${billData.tableNo || 'WALK-IN'}\n`,
-      `Date: ${new Date().toLocaleString()}\n`,
+      `Date: ${new Date().toLocaleString('en-IN')}\n`,
       '--------------------------------\n',
       'ITEM             QTY    PRICE\n',
       '--------------------------------\n'

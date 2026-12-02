@@ -5,6 +5,7 @@ import { getSession } from '@/lib/session';
 import { sendMetaWhatsAppTemplate } from '@/lib/whatsapp';
 import { refreshStoredTotals } from '@/lib/hotel/folio-service';
 import { canAccessProperty } from '@/lib/property-access';
+import { checkRoomAvailability } from '@/server/services/availability.service';
 
 function generateWiFiPassword(roomNumber: string): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -74,6 +75,16 @@ export async function POST(request: NextRequest) {
     if (reservationId) {
       const r = await prisma.reservation.findUnique({ where: { id: reservationId }, select: { propertyId: true } });
       if (!r || r.propertyId !== propertyId) return apiError(new Error('Reservation not found.'), 404);
+    }
+    // C14: the room must not be booked by another guest for these nights
+    {
+      const avail = await checkRoomAvailability({
+        propertyId, roomId, checkIn: new Date(), checkOut: new Date(expectedCheckoutAt),
+        ...(reservationId ? { excludeReservationId: reservationId } : {}),
+      });
+      if (!avail.available && avail.reason !== 'Check-out date must be after check-in date') {
+        return apiError(new Error(`This room is booked by another guest for these dates: ${avail.reason || ''}`.trim()), 409);
+      }
     }
 
     const activeOccupant = await prisma.checkIn.findFirst({

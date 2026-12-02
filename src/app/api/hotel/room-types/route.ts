@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { validatePositiveAmount } from '@/lib/validators/indian';
+import { canAccessProperty } from '@/lib/property-access';
+import { PricingError, RATE_MANAGER_ROLES, checkAmount, checkGstRate } from '@/lib/hotel/pricing-guard';
 
 export async function GET(request: NextRequest) {
   try {
@@ -51,6 +53,12 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Security (N1): the hotel id from the address is only a request
+    if (targetPropertyId && ['all', 'null', 'undefined'].includes(targetPropertyId)) targetPropertyId = null;
+    if (targetPropertyId && !(await canAccessProperty(session, targetPropertyId, prisma))) {
+      return apiError(new Error('You do not have access to this hotel.'), 403);
+    }
+
     const roomTypes = await prisma.roomType.findMany({
       where: targetPropertyId ? { propertyId: targetPropertyId } : getMultiTenantWhere(session, propertyIdParam),
       include: {
@@ -76,11 +84,20 @@ export async function POST(request: NextRequest) {
     if (!propertyId) {
       return apiError(new Error('No property context found.'), 400);
     }
+    if (!(await canAccessProperty(session, propertyId, prisma)) || !RATE_MANAGER_ROLES.includes((session as any).role)) {
+      return apiError(new Error('Only a manager or the owner of this hotel can add room types.'), 403);
+    }
 
     const { name, code, baseRate, maxOccupancy, baseOccupancy, extraAdultRate, extraChildRate, gstRate } = body;
 
     if (!validatePositiveAmount(Number(baseRate))) {
       return apiError(new Error('Base rate must be a strictly positive number (> 0).'), 400);
+    }
+    try {
+      checkAmount(extraAdultRate, 'Extra adult rate'); checkAmount(extraChildRate, 'Extra child rate'); checkGstRate(gstRate);
+    } catch (e: any) {
+      if (e instanceof PricingError) return apiError(e, e.status);
+      throw e;
     }
 
     const roomType = await prisma.roomType.create({
@@ -114,6 +131,13 @@ export async function DELETE(request: NextRequest) {
     if (!id) {
       return apiError(new Error('Room Type ID is required'), 400);
     }
+    const ownRt = await prisma.roomType.findUnique({ where: { id }, select: { propertyId: true } });
+    if (!ownRt || !(await canAccessProperty(session, ownRt.propertyId, prisma))) {
+      return apiError(new Error('Room type not found'), 404);
+    }
+    if (!RATE_MANAGER_ROLES.includes((session as any).role)) {
+      return apiError(new Error('Only a manager or the owner can change room types.'), 403);
+    }
 
     const roomsCount = await prisma.room.count({
       where: { roomTypeId: id }
@@ -143,6 +167,21 @@ export async function PUT(request: NextRequest) {
 
     if (!id) {
       return apiError(new Error('Room Type ID is required'), 400);
+    }
+    const ownRt = await prisma.roomType.findUnique({ where: { id }, select: { propertyId: true } });
+    if (!ownRt || !(await canAccessProperty(session, ownRt.propertyId, prisma))) {
+      return apiError(new Error('Room type not found'), 404);
+    }
+    if (!RATE_MANAGER_ROLES.includes((session as any).role)) {
+      return apiError(new Error('Only a manager or the owner can change room types.'), 403);
+    }
+
+    try {
+      if (baseRate !== undefined && !validatePositiveAmount(Number(baseRate))) throw new PricingError('Base rate must be more than ₹0.');
+      checkAmount(extraAdultRate, 'Extra adult rate'); checkAmount(extraChildRate, 'Extra child rate'); checkGstRate(gstRate);
+    } catch (e: any) {
+      if (e instanceof PricingError) return apiError(e, e.status);
+      throw e;
     }
 
     const roomType = await prisma.roomType.update({

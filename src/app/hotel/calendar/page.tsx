@@ -798,7 +798,7 @@ export default function HotelCalendarPage() {
                           const sampleRoom = roomsWithDiscount[0];
                           const effectiveRate =
                             sampleRoom?.customRate ||
-                            Math.round((group.type.baseRate || 3500) * (1 - (sampleRoom?.discount || 0) / 100));
+                            Math.max(0, Math.round((group.type.baseRate || 3500) * (1 - Math.min(100, Math.max(0, sampleRoom?.discount || 0)) / 100)));
                           const discountPercent =
                             sampleRoom?.discount ||
                             Math.round((((group.type.baseRate || 3500) - effectiveRate) / (group.type.baseRate || 3500)) * 100);

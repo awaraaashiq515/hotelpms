@@ -103,7 +103,7 @@ export default function SupplierNotificationsPage() {
   const notifications = [
     ...orders.filter(o => o.status === 'PENDING').map(o => ({
       id: o.id, type: 'order_new', title: `New Order ${o.orderNo}`,
-      desc: `${o.property?.name || o.buyerRestaurant || 'Direct QR Client'} placed ₹${o.totalAmount.toLocaleString()} order`,
+      desc: `${o.property?.name || o.buyerRestaurant || 'Direct QR Client'} placed ₹${o.totalAmount.toLocaleString('en-IN')} order`,
       time: o.createdAt, icon: ShoppingBag, color: 'emerald', urgent: true
     })),
     ...orders.filter(o => o.status === 'ACCEPTED').map(o => ({

@@ -61,7 +61,7 @@ export default function MembershipHistoryPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
           <StatCard 
             label="Total Discount Given" 
-            value={`₹${totalDiscount.toLocaleString()}`} 
+            value={`₹${totalDiscount.toLocaleString('en-IN')}`} 
             icon={<TrendingUp size={24} className="text-emerald-500" />} 
             theme={theme}
           />

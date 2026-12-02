@@ -107,7 +107,7 @@ export const PrintKOT: React.FC<PrintKotProps> = ({ kot, seqNum }) => {
         <p className="text-[10px] font-black uppercase tracking-[0.25em] text-gray-400">
           — End of Kitchen Ticket —
         </p>
-        <p className="text-[9px] text-gray-300 mt-1">{new Date(kot.createdAt).toLocaleString()}</p>
+        <p className="text-[9px] text-gray-300 mt-1">{new Date(kot.createdAt).toLocaleString('en-IN')}</p>
       </div>
 
       <style>{`

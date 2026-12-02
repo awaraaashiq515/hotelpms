@@ -50,9 +50,9 @@ export function PointsHistory({ entries }: PointsHistoryProps) {
               </div>
               <div className="text-right shrink-0">
                 <p className={`text-sm font-black ${cfg.color}`}>
-                  {cfg.sign}{Math.abs(entry.points).toLocaleString()}
+                  {cfg.sign}{Math.abs(entry.points).toLocaleString('en-IN')}
                 </p>
-                <p className="text-[9px] text-slate-600">Bal: {entry.balance.toLocaleString()}</p>
+                <p className="text-[9px] text-slate-600">Bal: {entry.balance.toLocaleString('en-IN')}</p>
               </div>
             </div>
           );

@@ -97,7 +97,7 @@ export default function ChannelManagerPage() {
             Channel Manager
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            {summary?.connectedChannels ?? 0} connected OTAs · {summary?.totalOtaBookings ?? 0} bookings · Real-time rate & inventory parity
+            {summary?.liveChannels ?? 0} live · {summary?.connectedChannels ?? 0} connected OTAs · {summary?.totalOtaBookings ?? 0} bookings
           </p>
         </div>
 
@@ -116,6 +116,7 @@ export default function ChannelManagerPage() {
           </button>
 
           {/* Add Channel Button */}
+          {summary?.canManage !== false && (
           <button
             onClick={() => {
               setSelectedChannel(null);
@@ -126,6 +127,7 @@ export default function ChannelManagerPage() {
             <Plus size={14} />
             <span>Connect Channel</span>
           </button>
+          )}
 
           {/* Refresh Page */}
           <button
@@ -140,8 +142,19 @@ export default function ChannelManagerPage() {
         </div>
       </div>
 
+      {summary?.syncWarning && (
+        <div className="rounded-2xl border border-red-500/40 bg-red-950/40 px-4 py-3 text-xs text-red-200 font-semibold">
+          ⚠ {summary.syncWarning}
+        </div>
+      )}
+      {summary && summary.canManage === false && (
+        <div className="rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2 text-[11px] text-slate-400">
+          View only — the owner or manager can connect and change channels.
+        </div>
+      )}
+
       {/* ── KPI Summary Cards ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {[
           {
             label: 'Connected Channels',
@@ -154,7 +167,7 @@ export default function ChannelManagerPage() {
           },
           {
             label: 'Total OTA Bookings',
-            value: (summary?.totalOtaBookings ?? 0).toLocaleString(),
+            value: (summary?.totalOtaBookings ?? 0).toLocaleString('en-IN'),
             subtext: 'Auto-imported into PMS',
             icon: Globe,
             color: 'from-blue-500/20 via-blue-900/10 to-slate-900/40',
@@ -171,13 +184,22 @@ export default function ChannelManagerPage() {
             accent: 'text-indigo-400',
           },
           {
-            label: 'Avg Rate & Parity Score',
-            value: fmt(summary?.avgOtaRate ?? 6400),
-            subtext: `Avg Commission: ${summary?.avgCommissionPct ?? 15}%`,
-            icon: ShieldCheck,
+            label: 'Avg OTA Rate',
+            value: fmt(summary?.avgOtaRate ?? 0),
+            subtext: `Avg Commission: ${summary?.avgCommissionPct ?? 0}%`,
+            icon: IndianRupee,
             color: 'from-amber-500/20 via-amber-900/10 to-slate-900/40',
             border: 'border-amber-500/20',
             accent: 'text-amber-400',
+          },
+          {
+            label: 'Parity Score',
+            value: summary?.parityScore == null ? '—' : `${summary.parityScore}%`,
+            subtext: `${summary?.mappedRoomTypes ?? 0} of ${roomTypes.length} room types mapped`,
+            icon: ShieldCheck,
+            color: 'from-teal-500/20 via-teal-900/10 to-slate-900/40',
+            border: 'border-teal-500/20',
+            accent: 'text-teal-400',
           },
         ].map((s) => (
           <div
@@ -186,7 +208,9 @@ export default function ChannelManagerPage() {
           >
             <div className="flex items-center justify-between mb-2">
               <s.icon size={15} className={s.accent} />
-              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Live Sync</span>
+              <span className={`text-[9px] font-bold uppercase tracking-widest ${summary?.liveChannels ? 'text-emerald-400' : 'text-red-400'}`}>
+                {summary?.liveChannels ? 'Live' : 'Not syncing'}
+              </span>
             </div>
             <p className="text-xl sm:text-2xl font-black text-white tracking-tight">{s.value}</p>
             <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 mt-1">{s.label}</p>

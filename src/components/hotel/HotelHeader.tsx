@@ -143,7 +143,7 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
         <div className="flex flex-col text-left">
           <span className="text-[10px] font-semibold text-slate-400 leading-none hidden sm:block">Current Property</span>
           <span className="text-xs sm:text-sm font-black text-slate-100 leading-none mt-0.5 truncate max-w-[120px] sm:max-w-[200px] md:max-w-[240px]">
-            {selectedProperty?.name || 'Hotel Property'}
+            {selectedProperty?.name || 'Loading…'}
           </span>
         </div>
       </div>

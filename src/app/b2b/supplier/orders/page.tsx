@@ -176,7 +176,7 @@ export default function SupplierOrdersPage() {
                           </div>
                        </div>
                        <div className="text-right">
-                          <p className="text-lg font-black text-slate-900 dark:text-white">₹{order.totalAmount.toLocaleString()}</p>
+                          <p className="text-lg font-black text-slate-900 dark:text-white">₹{order.totalAmount.toLocaleString('en-IN')}</p>
                           <p className="text-[9px] font-bold text-slate-400 mt-1 uppercase tracking-widest">{format(new Date(order.createdAt), 'MMM dd, HH:mm')}</p>
                        </div>
                     </div>

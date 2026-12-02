@@ -97,18 +97,18 @@ export default function BillingTab({ guest, token }: BillingTabProps) {
             <div className="space-y-2 text-xs">
               <div className="flex justify-between items-center text-slate-300">
                 <span className="flex items-center gap-1.5"><BedDouble size={12} className="text-slate-400" /> Room Rent ({reservation.roomType.name})</span>
-                <span className="font-bold">₹{(reservation.totalAmount - (reservation.poolPassCost || 0) - (reservation.spaPackageCost || 0)).toLocaleString()}</span>
+                <span className="font-bold">₹{(reservation.totalAmount - (reservation.poolPassCost || 0) - (reservation.spaPackageCost || 0)).toLocaleString('en-IN')}</span>
               </div>
               {(reservation.poolPassCost || 0) > 0 && (
                 <div className="flex justify-between items-center text-cyan-300">
                   <span className="flex items-center gap-1.5"><Waves size={12} className="text-cyan-400" /> {reservation.poolPackage || 'Swimming Pool Pass'}</span>
-                  <span className="font-bold">+ ₹{reservation.poolPassCost?.toLocaleString()}</span>
+                  <span className="font-bold">+ ₹{reservation.poolPassCost?.toLocaleString('en-IN')}</span>
                 </div>
               )}
               {(reservation.spaPackageCost || 0) > 0 && (
                 <div className="flex justify-between items-center text-pink-300">
                   <span className="flex items-center gap-1.5"><Sparkles size={12} className="text-pink-400" /> {reservation.spaPackage}</span>
-                  <span className="font-bold">+ ₹{reservation.spaPackageCost?.toLocaleString()}</span>
+                  <span className="font-bold">+ ₹{reservation.spaPackageCost?.toLocaleString('en-IN')}</span>
                 </div>
               )}
             </div>

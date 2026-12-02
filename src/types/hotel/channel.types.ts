@@ -89,4 +89,11 @@ export interface ChannelManagerSummary {
   avgOtaRate: number;
   netOtaYield: number;
   lastGlobalSyncAt: string | null;
+  liveChannels?: number;
+  staleChannels?: number;
+  syncFreshMinutes?: number;
+  syncWarning?: string | null;
+  canManage?: boolean;
+  parityScore?: number | null;
+  mappedRoomTypes?: number;
 }

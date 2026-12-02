@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { getCanonicalHotelStatus } from '@/lib/hotel/room-status-service';
+import { resolveAuthorizedPropertyId, PropertyAccessError } from '@/lib/property-access';
+import { DUE_TOLERANCE } from '@/lib/hotel/folio-ledger';
 
 function maskPhone(phone?: string | null) {
   if (!phone) return '—';
@@ -21,26 +23,14 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const propertyCode = searchParams.get('propertyCode');
 
-    // Resolve property
-    let propertyId: string | null = null;
-    if (propertyCode) {
-      const prop = await prisma.property.findUnique({
-        where: { code: propertyCode.toUpperCase() },
-        select: { id: true },
-      });
-      propertyId = prop?.id || null;
+    // Resolve property — only a hotel this login may see (was: any hotel by code).
+    let propertyId: string;
+    try {
+      propertyId = await resolveAuthorizedPropertyId(session, { propertyCode }, prisma) as string;
+    } catch (e) {
+      if (e instanceof PropertyAccessError) return apiError(new Error(e.message), (e as any).status || 403);
+      throw e;
     }
-    if (!propertyId && session.propertyId) {
-      propertyId = session.propertyId;
-    }
-    if (!propertyId) {
-      const prop = await prisma.property.findFirst({
-        where: { organizationId: session.organizationId },
-        select: { id: true },
-      });
-      propertyId = prop?.id || null;
-    }
-
     if (!propertyId) {
       return apiError(new Error('Property not found'), 404);
     }
@@ -48,7 +38,7 @@ export async function GET(request: NextRequest) {
     // Single source of truth for hotel status and security gate counts
     const canonical = await getCanonicalHotelStatus(propertyId);
 
-    const [rooms, maintenanceTickets, checkIns] = await Promise.all([
+    const [rooms, maintenanceTickets, checkIns, dueFolios] = await Promise.all([
       prisma.room.findMany({
         where: { propertyId },
         select: { id: true, roomNumber: true, status: true, housekeepingStatus: true, floor: true },
@@ -70,6 +60,11 @@ export async function GET(request: NextRequest) {
         },
         orderBy: { checkedInAt: 'desc' },
       }).catch(() => []),
+
+      // N15: count of in-house stays that still owe money (same stored balance the folio screens use).
+      prisma.folio.count({
+        where: { status: 'OPEN', closingBalance: { gt: DUE_TOLERANCE }, reservation: { propertyId, status: 'CHECKED_IN' } },
+      }).catch(() => 0),
     ]);
 
     // Sanitize guest records (mask phone numbers and hide folio financials from gate security)
@@ -118,10 +113,12 @@ export async function GET(request: NextRequest) {
       todayArrivalsCount: canonical.arrivalsToday.length,
       todayDeparturesCount: canonical.departuresToday.length,
       overdueCount: canonical.overdueDepartures.length,
-      pendingPaymentsCount: 0,
+      pendingPaymentsCount: dueFolios,
+      noShowsToReviewCount: canonical.noShowsPending.length,
 
       // Lists
       todayArrivals: sanitizeRes(canonical.arrivalsToday.slice(0, 15)),
+      noShowsToReview: sanitizeRes(canonical.noShowsPending.slice(0, 15)),
       todayDepartures: sanitizeRes(canonical.departuresToday.slice(0, 15)),
       overdueCheckouts: sanitizeRes(canonical.overdueDepartures.slice(0, 15)),
       inHouseGuests: sanitizedCheckIns,

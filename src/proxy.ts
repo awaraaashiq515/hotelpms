@@ -316,6 +316,25 @@ export async function proxy(request: NextRequest) {
       // Receptionists, managers and other staff use the Hotel Dashboard, not the owner panel
       return NextResponse.redirect(new URL(isHotelRole ? '/hotel' : '/login', request.url))
     }
+    // N8 / H1: front-desk and other staff cannot open owner/manager areas, by page OR by API.
+    // (Before, only the menu hid them; typing the address or calling the API still worked.)
+    const MANAGEMENT_ROLES = [...OWNER_ROLES, 'HOTEL_MANAGER', 'MANAGER', 'GM']
+    if (isHotelRole && !MANAGEMENT_ROLES.includes(role)) {
+      const MGMT_PAGES = ['/hotel/payroll', '/hotel/hr', '/hotel/staff', '/hotel/settings', '/hotel/backup', '/hotel/subscription', '/hotel/accounts', '/hotel/vouchers', '/hotel/expenses']
+      const ALL_METHODS_API = ['/api/payroll-runs', '/api/payroll-settings', '/api/hotel/portal-logins', '/api/hotel/subscription', '/api/upgrade-request', '/api/backup', '/api/admin/backup', '/api/accounts', '/api/vouchers']
+      const WRITE_API = ['/api/hotel/settings', '/api/settings', '/api/staff', '/api/staff-members', '/api/users', '/api/hotel/whatsapp-settings', '/api/payment-modes']
+      const path = strippedPathname
+      const isStaffAttendance = path === '/hotel/staff/attendance' || path.startsWith('/hotel/staff/attendance/')
+      if (!isStaffAttendance && MGMT_PAGES.some((p) => path === p || path.startsWith(p + '/'))) {
+        return NextResponse.redirect(new URL('/hotel', request.url))
+      }
+      const isWrite = !['GET', 'HEAD', 'OPTIONS'].includes(request.method)
+      if (ALL_METHODS_API.some((p) => pathname === p || pathname.startsWith(p + '/')) ||
+          (isWrite && WRITE_API.some((p) => pathname === p || pathname.startsWith(p + '/')))) {
+        return NextResponse.json({ success: false, message: 'Only the owner or a manager can do this.' }, { status: 403 })
+      }
+    }
+
     if (hasPropertyCode && isDashboardRoute && !OWNER_ROLES.includes(role)) {
       const urlCode = (parts[0] || '').toLowerCase()
       const own = [payload.propertyCode, payload.propertySlug].filter(Boolean).map((x: string) => String(x).toLowerCase())

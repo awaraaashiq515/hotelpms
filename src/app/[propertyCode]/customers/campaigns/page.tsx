@@ -202,7 +202,7 @@ export default function CampaignsPage() {
       header: 'Sent On',
       cell: (row: Campaign) => (
         <span className="text-xs text-slate-500 font-bold">
-          {row.sentAt ? new Date(row.sentAt).toLocaleString() : 'N/A'}
+          {row.sentAt ? new Date(row.sentAt).toLocaleString('en-IN') : 'N/A'}
         </span>
       ),
       width: '180px'

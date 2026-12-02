@@ -201,7 +201,7 @@ function BookAppointmentModal({
                       <div className="w-8 h-8 rounded-xl bg-pink-500/15 flex items-center justify-center">
                         {CATEGORY_ICON[svc.category] || <Sparkles size={16} className="text-pink-400" />}
                       </div>
-                      <span className="text-xs font-black text-pink-300">₹{svc.price.toLocaleString()}</span>
+                      <span className="text-xs font-black text-pink-300">₹{svc.price.toLocaleString('en-IN')}</span>
                     </div>
                     <p className="text-sm font-black text-white">{svc.name}</p>
                     <p className="text-[10px] text-slate-400 mt-1 line-clamp-2">{svc.description}</p>
@@ -309,7 +309,7 @@ function BookAppointmentModal({
                     <p className="text-sm font-black text-white">{selectedService.name}</p>
                     <p className="text-xs text-slate-400">{selectedService.duration} minutes · {selectedService.category}</p>
                   </div>
-                  <span className="text-base font-black text-pink-400">₹{selectedService.price.toLocaleString()}</span>
+                  <span className="text-base font-black text-pink-400">₹{selectedService.price.toLocaleString('en-IN')}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs border-t border-white/5 pt-3">
                   <div>
@@ -918,7 +918,7 @@ export default function SpaPage() {
             { label: 'Total Appointments', value: appointments.length, color: 'text-pink-300 border-pink-500/20 bg-pink-900/20', icon: Calendar },
             { label: 'In Progress', value: inProgress, color: 'text-amber-300 border-amber-500/20 bg-amber-900/20', icon: Timer },
             { label: 'Completed', value: completed, color: 'text-emerald-300 border-emerald-500/20 bg-emerald-900/20', icon: CheckCircle2 },
-            { label: 'Revenue Earned', value: `₹${revenue.toLocaleString()}`, color: 'text-violet-300 border-violet-500/20 bg-violet-900/20', icon: TrendingUp },
+            { label: 'Revenue Earned', value: `₹${revenue.toLocaleString('en-IN')}`, color: 'text-violet-300 border-violet-500/20 bg-violet-900/20', icon: TrendingUp },
           ].map(s => (
             <div key={s.label} className={`rounded-2xl border p-4 ${s.color} flex items-center justify-between`}>
               <div>
@@ -1008,7 +1008,7 @@ export default function SpaPage() {
 
                   <div className="flex sm:flex-col items-center sm:items-end gap-3 shrink-0">
                     <div className="text-right">
-                      <p className="text-sm font-black text-white">₹{a.amount.toLocaleString()}</p>
+                      <p className="text-sm font-black text-white">₹{a.amount.toLocaleString('en-IN')}</p>
                       <p className="text-[9px] text-slate-500">{a.paymentType === 'ROOM_CHARGE' ? 'Room Folio' : a.paymentType}</p>
                     </div>
                     <span className={`text-[8px] font-black px-2 py-0.5 rounded-full border ${STATUS_STYLE[a.status] || STATUS_STYLE.CONFIRMED}`}>

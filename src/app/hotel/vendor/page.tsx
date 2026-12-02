@@ -467,12 +467,12 @@ function OrderReceiptModal({
                     {item.quantity} {item.unit} × ₹{item.unitPrice}
                   </span>
                 </div>
-                <span className="font-black text-emerald-400">₹{(item.quantity * item.unitPrice).toLocaleString()}</span>
+                <span className="font-black text-emerald-400">₹{(item.quantity * item.unitPrice).toLocaleString('en-IN')}</span>
               </div>
             ))}
             <div className="pt-3 mt-2 border-t border-white/10 flex items-center justify-between font-black text-sm">
               <span className="text-white">Total Amount</span>
-              <span className="text-emerald-400">₹{receipt.totalAmount.toLocaleString()}</span>
+              <span className="text-emerald-400">₹{receipt.totalAmount.toLocaleString('en-IN')}</span>
             </div>
           </div>
         </div>
@@ -687,7 +687,7 @@ function VendorShopView({
                       </div>
 
                       <span className="text-xs font-black text-emerald-400 w-16 text-right">
-                        ₹{(item.orderQty * item.price).toLocaleString()}
+                        ₹{(item.orderQty * item.price).toLocaleString('en-IN')}
                       </span>
 
                       <button onClick={() => updateCartQty(item.id, -item.orderQty)} className="text-slate-500 hover:text-rose-400">
@@ -703,7 +703,7 @@ function VendorShopView({
               <div className="pt-4 mt-4 border-t border-white/10 space-y-4">
                 <div className="flex items-center justify-between text-sm">
                   <span className="font-black text-slate-400 uppercase">Total PO Amount</span>
-                  <span className="font-black text-emerald-400 text-xl">₹{totalAmount.toLocaleString()}</span>
+                  <span className="font-black text-emerald-400 text-xl">₹{totalAmount.toLocaleString('en-IN')}</span>
                 </div>
 
                 <button
@@ -770,7 +770,7 @@ function VendorShopView({
           >
             <ShoppingCart size={16} />
             <span>Cart ({totalCartCount})</span>
-            {totalAmount > 0 && <span className="ml-1 pl-2 border-l border-white/20">₹{totalAmount.toLocaleString()}</span>}
+            {totalAmount > 0 && <span className="ml-1 pl-2 border-l border-white/20">₹{totalAmount.toLocaleString('en-IN')}</span>}
           </button>
         </div>
       </div>

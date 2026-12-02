@@ -39,7 +39,7 @@ export function TierCard({ tier, currentPoints, memberCount, isCurrentTier }: Ti
       </div>
       <p className={`text-base font-black ${cfg.color}`}>{tier}</p>
       <p className="text-[9px] text-slate-500 mt-0.5">
-        {cfg.minPoints.toLocaleString()} — {cfg.maxPoints === 999999 ? '∞' : cfg.maxPoints.toLocaleString()} pts
+        {cfg.minPoints.toLocaleString('en-IN')} — {cfg.maxPoints === 999999 ? '∞' : cfg.maxPoints.toLocaleString('en-IN')} pts
       </p>
 
       {progress !== null && (
@@ -47,7 +47,7 @@ export function TierCard({ tier, currentPoints, memberCount, isCurrentTier }: Ti
           <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden">
             <div className="h-full bg-indigo-500 rounded-full transition-all" style={{ width: `${progress}%` }} />
           </div>
-          <p className="text-[8px] text-slate-600 mt-1">{currentPoints?.toLocaleString()} pts</p>
+          <p className="text-[8px] text-slate-600 mt-1">{currentPoints?.toLocaleString('en-IN')} pts</p>
         </div>
       )}
 

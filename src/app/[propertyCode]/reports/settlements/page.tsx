@@ -136,9 +136,9 @@ export default function SettlementsReportPage() {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
              {[
                 { label: 'Settlements', value: data.summary.count, icon: <ArrowUpRight />, color: 'text-blue-500' },
-                { label: 'Gross Amount', value: `₹${data.summary.totalGross.toLocaleString()}`, icon: <Wallet />, color: 'text-slate-900 dark:text-white font-black' },
-                { label: 'Paid Amount', value: `₹${data.summary.totalPaid.toLocaleString()}`, icon: <Banknote />, color: 'text-emerald-600 font-black' },
-                { label: 'Balance Ref.', value: `₹${data.summary.totalBalance.toLocaleString()}`, icon: <ChevronRight />, color: data.summary.totalBalance > 0 ? 'text-rose-500 font-black' : 'text-slate-400 font-black' },
+                { label: 'Gross Amount', value: `₹${data.summary.totalGross.toLocaleString('en-IN')}`, icon: <Wallet />, color: 'text-slate-900 dark:text-white font-black' },
+                { label: 'Paid Amount', value: `₹${data.summary.totalPaid.toLocaleString('en-IN')}`, icon: <Banknote />, color: 'text-emerald-600 font-black' },
+                { label: 'Balance Ref.', value: `₹${data.summary.totalBalance.toLocaleString('en-IN')}`, icon: <ChevronRight />, color: data.summary.totalBalance > 0 ? 'text-rose-500 font-black' : 'text-slate-400 font-black' },
              ].map((s, i) => (
                 <div key={i} className="bg-white dark:bg-slate-800 p-6 rounded-[2rem] border border-slate-100 dark:border-slate-700 shadow-sm transition-transform hover:-translate-y-1">
                    <div className="flex items-center justify-between mb-4">
@@ -158,7 +158,7 @@ export default function SettlementsReportPage() {
                       <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-tight">{m.name}</h4>
                       <Badge variant="success" className="text-[9px] uppercase px-2 py-0.5">{m.count} TRNS</Badge>
                    </div>
-                   <p className="text-2xl font-black text-emerald-600">₹{m.total.toLocaleString()}</p>
+                   <p className="text-2xl font-black text-emerald-600">₹{m.total.toLocaleString('en-IN')}</p>
                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Successfully Settled</p>
                 </div>
              ))}

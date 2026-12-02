@@ -125,6 +125,8 @@ function GuestPortalLoginContent() {
                   <input
                     type={showPass ? 'text' : 'password'}
                     id="guest-password"
+                    name="guest-password"
+                    autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"

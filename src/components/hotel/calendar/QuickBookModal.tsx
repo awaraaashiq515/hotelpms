@@ -213,7 +213,7 @@ export function QuickBookModal({
       if (room?.customRate) {
         nightlyRate = room.customRate;
       } else if (room?.discount && type?.baseRate) {
-        nightlyRate = Math.round(type.baseRate * (1 - room.discount / 100));
+        nightlyRate = Math.max(0, Math.round(type.baseRate * (1 - Math.min(100, Math.max(0, room.discount)) / 100)));
       } else if (type?.baseRate) {
         nightlyRate = type.baseRate;
       }

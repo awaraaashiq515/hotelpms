@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Bebas_Neue } from "next/font/google";
 import "./globals.css";
+import "@/lib/ist-time";
+import { IstTimeShim } from "@/components/common/IstTimeShim";
 import { ToastProvider } from "@/components/ui/Toast";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { PWAInstallBanner } from "@/components/website/PWAInstallBanner";
@@ -88,6 +90,7 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} ${bebasNeue.variable} antialiased`}
       >
+        <IstTimeShim />
         <script
           dangerouslySetInnerHTML={{
             __html: `

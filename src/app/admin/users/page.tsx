@@ -413,7 +413,7 @@ export default function UsersPage() {
                               )}
                             </td>
                             <td className="px-6 py-4 font-bold text-slate-800 dark:text-slate-200">
-                              ₹{user.totalSales?.toLocaleString() || '0'}
+                              ₹{user.totalSales?.toLocaleString('en-IN') || '0'}
                             </td>
                             <td className="px-6 py-4">
                               <button
@@ -482,7 +482,7 @@ export default function UsersPage() {
                         </div>
                         <div className="flex flex-col">
                           <span className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{isRider ? 'Revenue' : 'Total Sales'}</span>
-                          <span className="text-[10px] font-black text-emerald-600">₹{user.totalSales?.toLocaleString() || '0'}</span>
+                          <span className="text-[10px] font-black text-emerald-600">₹{user.totalSales?.toLocaleString('en-IN') || '0'}</span>
                         </div>
                       </div>
 
