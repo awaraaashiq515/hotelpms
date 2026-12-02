@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { previewFolio } from '@/lib/hotel/folio-service';
 
 export async function POST(request: NextRequest) {
   try {
@@ -226,22 +227,81 @@ export async function POST(request: NextRequest) {
         title = 'Accounts Receivable & Pending Guest Dues';
         category = 'Financial';
         headers = ['Booking No', 'Guest Name', 'Room No', 'Check-out Date', 'Total Bill (INR)', 'Advance Paid (INR)', 'Outstanding Due (INR)', 'Status'];
-        const pending = reservations.filter((r) => r.dueAmount > 0 || r.status === 'CHECKED_IN');
+
+        // Only guests who have actually stayed (in-house or departed) can owe money right
+        // now — a CONFIRMED booking that hasn't arrived yet has a stored dueAmount too
+        // (the advance still owed at departure), but that's a future receivable, not a
+        // debt the hotel can collect today. Including it here double-counted it as
+        // "pending" alongside bookings that genuinely have an outstanding balance.
+        type ReportReservation = (typeof reservations)[number];
+        const candidates: ReportReservation[] = reservations.filter((r: ReportReservation) => r.status === 'CHECKED_IN' || r.status === 'CHECKED_OUT');
+
+        // Real room number: the shared query above doesn't include the `rooms` relation,
+        // so this used to always fall through to a hardcoded "Room 102" placeholder.
+        const roomsByReservation = candidates.length
+          ? await prisma.reservationRoom.findMany({
+              where: { reservationId: { in: candidates.map((r: ReportReservation) => r.id) } },
+              include: { room: true },
+            })
+          : [];
+        const roomNumberByReservation = new Map<string, string>();
+        for (const rr of roomsByReservation) {
+          if (!roomNumberByReservation.has(rr.reservationId) && rr.room?.roomNumber) {
+            roomNumberByReservation.set(rr.reservationId, rr.room.roomNumber);
+          }
+        }
+
+        // For in-house stays, use the same live GST-aware folio balance Night Audit,
+        // the Folio screen and Invoices use (see folio-service.ts), instead of the
+        // stored Reservation.dueAmount, which only gets re-synced at certain actions
+        // and can drift — this is the same "one due, everywhere" fix as the Invoices
+        // report (see PR fixing N6 there). A checked-out guest's dueAmount is already
+        // the final settled balance written at checkout, so it's used as-is.
+        const openFolios = candidates.some((r) => r.status === 'CHECKED_IN')
+          ? await prisma.folio.findMany({
+              where: { reservationId: { in: candidates.filter((r: ReportReservation) => r.status === 'CHECKED_IN').map((r: ReportReservation) => r.id) }, status: 'OPEN' },
+              include: {
+                transactions: { orderBy: { txnDate: 'asc' } },
+                reservation: {
+                  include: {
+                    roomType: true,
+                    rooms: { include: { room: true } },
+                    checkIns: { include: { room: true }, orderBy: { checkedInAt: 'desc' } },
+                  },
+                },
+              },
+            })
+          : [];
+        const openFolioByReservation = new Map(openFolios.map((f: (typeof openFolios)[number]) => [f.reservationId, f]));
+
+        const duesByReservation = new Map<string, number>();
+        for (const r of candidates) {
+          if (r.status === 'CHECKED_IN') {
+            const folio = openFolioByReservation.get(r.id);
+            if (folio) {
+              const { summary } = await previewFolio(prisma, folio);
+              duesByReservation.set(r.id, summary.balance);
+              continue;
+            }
+          }
+          duesByReservation.set(r.id, r.dueAmount || 0);
+        }
+
+        const pending = candidates.filter((r: ReportReservation) => (duesByReservation.get(r.id) || 0) > 0);
         let totalOutstanding = 0;
 
-        pending.forEach((r) => {
-          const due = r.dueAmount || Math.round(r.totalAmount - (r.advanceAmount || 0));
+        pending.forEach((r: ReportReservation) => {
+          const due = Math.round((duesByReservation.get(r.id) || 0) * 100) / 100;
           totalOutstanding += due;
-          const roomObj = (r as unknown as { rooms?: { room?: { roomNumber?: string } }[] })?.rooms?.[0]?.room;
           rows.push([
             r.bookingNo,
             r.guest ? `${r.guest.firstName} ${r.guest.lastName || ''}`.trim() : 'Guest',
-            roomObj?.roomNumber || 'Room 102',
+            roomNumberByReservation.get(r.id) || '—',
             new Date(r.departureDate).toISOString().split('T')[0],
             r.totalAmount,
             r.advanceAmount || 0,
             due,
-            due > 0 ? 'PENDING' : 'SETTLED',
+            'PENDING',
           ]);
         });
 

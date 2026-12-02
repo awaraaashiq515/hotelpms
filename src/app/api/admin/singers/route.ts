@@ -19,7 +19,15 @@ export async function GET(request: NextRequest) {
       }
     });
 
-    return NextResponse.json({ success: true, data: singers });
+    // Previously this spread the full Singer row, including passwordHash
+    // (the singer's own login credential), to any authenticated caller.
+    type SingerRow = (typeof singers)[number];
+    const safeSingers = singers.map(({ passwordHash: _passwordHash, ...rest }: SingerRow) => {
+      void _passwordHash;
+      return rest;
+    });
+
+    return NextResponse.json({ success: true, data: safeSingers });
   } catch (error: any) {
     console.error('[Admin Singers GET Error]:', error);
     return NextResponse.json({ success: false, message: error.message || 'Server error' }, { status: 500 });
@@ -79,7 +87,10 @@ export async function POST(request: NextRequest) {
       }
     });
 
-    return NextResponse.json({ success: true, message: 'Singer created successfully.', data: singer });
+    const { passwordHash: _createdHash, ...safeSinger } = singer;
+    void _createdHash;
+
+    return NextResponse.json({ success: true, message: 'Singer created successfully.', data: safeSinger });
   } catch (error: any) {
     console.error('[Admin Singers POST Error]:', error);
     return NextResponse.json({ success: false, message: error.message || 'Server error' }, { status: 500 });
@@ -135,7 +146,10 @@ export async function PUT(request: NextRequest) {
       data: updateData
     });
 
-    return NextResponse.json({ success: true, message: 'Singer updated successfully.', data: singer });
+    const { passwordHash: _updatedHash, ...safeUpdatedSinger } = singer;
+    void _updatedHash;
+
+    return NextResponse.json({ success: true, message: 'Singer updated successfully.', data: safeUpdatedSinger });
   } catch (error: any) {
     console.error('[Admin Singers PUT Error]:', error);
     return NextResponse.json({ success: false, message: error.message || 'Server error' }, { status: 500 });

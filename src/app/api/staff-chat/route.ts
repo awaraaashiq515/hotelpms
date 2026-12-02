@@ -101,7 +101,11 @@ export async function GET(request: NextRequest) {
         where: { code: propertyCode.toUpperCase() },
         select: { id: true, organizationId: true },
       });
-      if (prop?.id) {
+      // Only honor the caller-supplied propertyCode if it resolves to a property
+      // in the caller's own organization — otherwise this would let any
+      // authenticated staff member read/send another hotel's staff chat by
+      // simply passing a different ?propertyCode=.
+      if (prop?.id && organizationId && prop.organizationId === organizationId) {
         propertyId = prop.id;
         organizationId = prop.organizationId;
       }
@@ -357,13 +361,29 @@ export async function POST(request: NextRequest) {
     const channelType = body.channelType || 'ADMIN'; // 'GROUP' | 'ADMIN' | 'DIRECT'
     const recipientId = body.recipientId || null;
 
-    let propertyId = body.propertyId || session?.propertyId || staffUser?.propertyId;
+    const callerOrganizationId = session?.organizationId || staffUser?.organizationId;
+    let propertyId = session?.propertyId || staffUser?.propertyId;
+
+    // A caller-supplied propertyId/propertyCode is only honored if it resolves to a
+    // property in the caller's own organization — otherwise any authenticated staff
+    // member could inject or read messages in another hotel's staff chat by passing
+    // an arbitrary propertyId/propertyCode in the request body.
     if (body.propertyCode) {
       const prop = await prisma.property.findFirst({
         where: { code: body.propertyCode.toUpperCase() },
-        select: { id: true },
+        select: { id: true, organizationId: true },
       });
-      if (prop?.id) propertyId = prop.id;
+      if (prop?.id && callerOrganizationId && prop.organizationId === callerOrganizationId) {
+        propertyId = prop.id;
+      }
+    } else if (body.propertyId) {
+      const prop = await prisma.property.findUnique({
+        where: { id: body.propertyId },
+        select: { id: true, organizationId: true },
+      });
+      if (prop?.id && callerOrganizationId && prop.organizationId === callerOrganizationId) {
+        propertyId = prop.id;
+      }
     }
 
     if (!propertyId) {

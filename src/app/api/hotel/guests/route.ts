@@ -77,10 +77,13 @@ export async function GET(request: NextRequest) {
       prisma.guest.count({ where }),
     ]);
 
-    const sanitizedGuests = guests.map((g) => ({
-      ...g,
-      idNumber: maskAadhaar(g.idNumber),
-    }));
+    // Strip guestPortalPassword (hashed password for the guest self-service portal) —
+    // the hotel-admin UI never needs it, and like idNumber it shouldn't leave the server.
+    const sanitizedGuests = guests.map((g) => {
+      const { guestPortalPassword: _guestPortalPassword, ...rest } = g;
+      void _guestPortalPassword;
+      return { ...rest, idNumber: maskAadhaar(g.idNumber) };
+    });
 
     return NextResponse.json({ success: true, data: sanitizedGuests, total, page, limit });
   } catch (error) {
@@ -142,7 +145,12 @@ export async function POST(request: NextRequest) {
       }
     });
 
-    return NextResponse.json({ success: true, data: guest, message: 'Guest added successfully!' });
+    // Mask the ID number the same way GET/PATCH do before it leaves the server.
+    const { guestPortalPassword: _guestPortalPassword, ...safeGuest } = guest;
+    void _guestPortalPassword;
+    const responseGuest = { ...safeGuest, idNumber: maskAadhaar(guest.idNumber) };
+
+    return NextResponse.json({ success: true, data: responseGuest, message: 'Guest added successfully!' });
   } catch (error: any) {
     return apiError(error);
   }
@@ -160,11 +168,20 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Guest ID is required.' }, { status: 400 });
     }
 
+    // Scope to this org so one hotel can't read or edit another org's guest by id —
+    // GET already does this (organizationId: orgId); PATCH had no such check at all.
+    const existingGuest = await prisma.guest.findFirst({
+      where: { id, organizationId: session.organizationId },
+      select: { id: true, loyaltyPoints: true },
+    });
+    if (!existingGuest) {
+      return NextResponse.json({ success: false, message: 'Guest not found.' }, { status: 404 });
+    }
+
     const updateData: any = {};
     if (loyaltyPoints !== undefined) updateData.loyaltyPoints = Math.max(0, Number(loyaltyPoints));
     if (deltaPoints !== undefined) {
-      const currentGuest = await prisma.guest.findUnique({ where: { id }, select: { loyaltyPoints: true } });
-      const current = currentGuest?.loyaltyPoints || 0;
+      const current = existingGuest.loyaltyPoints || 0;
       updateData.loyaltyPoints = Math.max(0, current + Number(deltaPoints));
     }
     if (segment !== undefined) updateData.segment = segment;
@@ -178,7 +195,13 @@ export async function PATCH(request: NextRequest) {
       data: updateData,
     });
 
-    return NextResponse.json({ success: true, data: updated, message: 'Guest updated successfully!' });
+    // Strip the same sensitive fields GET strips/masks — this response used to return
+    // the full row, including guestPortalPassword and the unmasked Aadhaar/ID number.
+    const { guestPortalPassword: _guestPortalPassword, ...safeUpdated } = updated;
+    void _guestPortalPassword;
+    const responseGuest = { ...safeUpdated, idNumber: maskAadhaar(updated.idNumber) };
+
+    return NextResponse.json({ success: true, data: responseGuest, message: 'Guest updated successfully!' });
   } catch (error: any) {
     return apiError(error);
   }

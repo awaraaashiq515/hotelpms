@@ -62,10 +62,14 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const where: any = {};
-    if (targetPropertyIds.length > 0) {
-      where.propertyId = { in: targetPropertyIds };
+    // Require a resolvable property — an unresolved propertyId previously
+    // left `where` empty and returned every property's market orders
+    // (supplier names/phones, item names, pricing) to anyone who hit this
+    // endpoint with no or an invalid propertyId/propertyCode.
+    if (targetPropertyIds.length === 0) {
+      return apiError(new Error('Property not found'), 400);
     }
+    const where: any = { propertyId: { in: targetPropertyIds } };
 
     // Orders active today or pending procurement
     const orders = await prisma.b2BOrder.findMany({
@@ -268,15 +272,27 @@ export async function POST(request: NextRequest) {
 // PATCH: Toggle item purchased or mark shop order delivered & inward stock
 export async function PATCH(request: NextRequest) {
   try {
+    const session = await getSession();
     const body = await request.json();
-    const { action, orderId, itemId, isPurchased, staffName } = body;
+    const { action, orderId, itemId, isPurchased, staffName, propertyCode, propertyId: propertyIdInput } = body;
 
     if (!orderId) {
       return apiError(new Error('Order ID is required'), 400);
     }
 
-    const order = await prisma.b2BOrder.findUnique({
-      where: { id: orderId },
+    // Previously this looked up the order by id alone with no ownership
+    // check at all, so any caller who knew (or guessed) an orderId could
+    // mark another hotel's market order DELIVERED and trigger an inventory
+    // sync into that hotel's stock. Require the caller to name the property
+    // (as the kitchen portal UI already knows it from the URL) and verify
+    // the order actually belongs to it before allowing the mutation.
+    const prop = await resolvePropertyIdentifier(propertyCode || propertyIdInput || session?.propertyId, session);
+    if (!prop) {
+      return apiError(new Error('Property not found'), 400);
+    }
+
+    const order = await prisma.b2BOrder.findFirst({
+      where: { id: orderId, propertyId: prop.id },
       include: { items: true },
     });
 

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { canAccessProperty } from '@/lib/property-access';
 
 export async function GET(request: NextRequest) {
   try {
@@ -9,7 +10,15 @@ export async function GET(request: NextRequest) {
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const { searchParams } = new URL(request.url);
-    const propertyId = searchParams.get('propertyId') || session.propertyId;
+    const propertyIdParam = searchParams.get('propertyId');
+    // A caller-supplied propertyId was previously used with no ownership
+    // check at all, letting any authenticated session pass another
+    // property's id and see that property's guest spend data. Validate it
+    // against the caller's own access before using it.
+    if (propertyIdParam && !(await canAccessProperty(session, propertyIdParam, prisma))) {
+      return apiError(new Error('You do not have access to this property.'), 403);
+    }
+    const propertyId = propertyIdParam || session.propertyId;
 
     const where: any = {};
     if (propertyId) {

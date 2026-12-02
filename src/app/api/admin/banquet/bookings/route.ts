@@ -1,15 +1,46 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { apiError } from '@/lib/api-utils';
+import { getSession, SessionPayload } from '@/lib/session';
+import { canAccessProperty } from '@/lib/property-access';
+
+// BanquetBooking only has a plain propertyId scalar, no relation to Property,
+// so getMultiTenantWhere's org-wide `{ property: { organizationId } }` shape
+// doesn't apply here — resolve the caller's own property ids directly instead.
+async function allowedPropertyIds(session: SessionPayload): Promise<string[] | null> {
+  if (session.organizationId) {
+    const props = await prisma.property.findMany({ where: { organizationId: session.organizationId }, select: { id: true } });
+    return props.map((p: { id: string }) => p.id);
+  }
+  if (session.propertyId) return [session.propertyId];
+  return null;
+}
 
 // GET: Fetch event bookings
 export async function GET(request: NextRequest) {
   try {
+    const session = await getSession();
+    if (!session) return apiError(new Error('Unauthorized'), 401);
+
     const { searchParams } = new URL(request.url);
-    const propertyId = searchParams.get('propertyId');
+    const propertyIdParam = searchParams.get('propertyId');
     const status = searchParams.get('status');
 
+    // This had no auth check and no default scoping at all: with no propertyId
+    // in the query string (which is exactly how the banquet page itself calls
+    // it — it never sends one) this returned every hotel's event bookings,
+    // client name/phone/email/GST included, to every other hotel.
     const where: any = {};
-    if (propertyId) where.propertyId = propertyId;
+    if (propertyIdParam) {
+      if (!(await canAccessProperty(session, propertyIdParam, prisma))) {
+        return apiError(new Error('You do not have access to this property.'), 403);
+      }
+      where.propertyId = propertyIdParam;
+    } else {
+      const ids = await allowedPropertyIds(session);
+      if (!ids) return NextResponse.json({ success: true, data: [] });
+      where.propertyId = { in: ids };
+    }
     if (status && status !== 'ALL') where.status = status;
 
     const bookings = await prisma.banquetBooking.findMany({
@@ -30,12 +61,19 @@ export async function GET(request: NextRequest) {
 // POST: Create a new banquet event booking
 export async function POST(request: NextRequest) {
   try {
+    const session = await getSession();
+    if (!session) return apiError(new Error('Unauthorized'), 401);
+
     const body = await request.json();
     const {
       hallId, eventName, eventType, clientName, clientPhone, clientEmail, clientGst,
       eventDate, startTime, endTime, paxCount, slotType, seatingLayout,
-      cateringPackage, ratePerPlate, hallRent, extraCharges, miscCharges, advancePaid, specialInstructions, propertyId
+      cateringPackage, ratePerPlate, hallRent, extraCharges, miscCharges, advancePaid, specialInstructions,
     } = body;
+    // propertyId comes from the caller's own session, not the request body — the
+    // frontend never actually sends one, so this was being created with no
+    // property at all, which is how these ended up visible to every hotel.
+    const propertyId = session.propertyId || null;
 
     if (!hallId || !eventName || !clientName || !clientPhone || !eventDate) {
       return NextResponse.json({ success: false, message: 'Please fill in all required fields (Hall, Event Name, Client Name, Phone, Date).' }, { status: 400 });
@@ -97,6 +135,9 @@ export async function POST(request: NextRequest) {
 // PATCH: Update event status or record payment
 export async function PATCH(request: NextRequest) {
   try {
+    const session = await getSession();
+    if (!session) return apiError(new Error('Unauthorized'), 401);
+
     const body = await request.json();
     const { id, status, advancePaid, addPayment } = body;
 
@@ -104,7 +145,12 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Booking ID is required.' }, { status: 400 });
     }
 
-    const existing = await prisma.banquetBooking.findUnique({ where: { id } });
+    // Scoped to the caller's own properties — findUnique(id) alone let any
+    // logged-in admin edit (and record payments against) any other hotel's
+    // banquet booking just by knowing its id.
+    const ids = await allowedPropertyIds(session);
+    if (!ids) return NextResponse.json({ success: false, message: 'Booking not found.' }, { status: 404 });
+    const existing = await prisma.banquetBooking.findFirst({ where: { id, propertyId: { in: ids } } });
     if (!existing) {
       return NextResponse.json({ success: false, message: 'Booking not found.' }, { status: 404 });
     }
@@ -140,11 +186,22 @@ export async function PATCH(request: NextRequest) {
 // DELETE: Delete booking
 export async function DELETE(request: NextRequest) {
   try {
+    const session = await getSession();
+    if (!session) return apiError(new Error('Unauthorized'), 401);
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 
     if (!id) {
       return NextResponse.json({ success: false, message: 'Booking ID is required.' }, { status: 400 });
+    }
+
+    // Same cross-tenant gap as PATCH: delete(id) alone had no ownership check.
+    const ids = await allowedPropertyIds(session);
+    if (!ids) return NextResponse.json({ success: false, message: 'Booking not found.' }, { status: 404 });
+    const existing = await prisma.banquetBooking.findFirst({ where: { id, propertyId: { in: ids } } });
+    if (!existing) {
+      return NextResponse.json({ success: false, message: 'Booking not found.' }, { status: 404 });
     }
 
     await prisma.banquetBooking.delete({ where: { id } });
