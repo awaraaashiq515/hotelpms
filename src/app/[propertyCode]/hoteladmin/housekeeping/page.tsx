@@ -13,10 +13,22 @@ interface HousekeepingRoom {
   roomNumber: string;
   floor?: number | string;
   status: string; // 'VACANT' | 'OCCUPIED'
-  cleanlinessStatus: string; // 'CLEAN' | 'DIRTY' | 'CLEANING' | 'INSPECTED'
+  // Raw field from GET /api/hotel/rooms (Prisma Room.housekeepingStatus).
+  // Real values in use across the app: 'CLEAN' | 'DIRTY' | 'IN_PROGRESS' | 'INSPECTED'.
+  housekeepingStatus: string;
   roomType?: { name: string };
   assignedStaff?: string;
   lastCleanedAt?: string;
+}
+
+// Normalize the room's raw housekeepingStatus down to the four buckets this
+// page's filter tabs and badges understand: CLEAN | DIRTY | CLEANING | INSPECTED.
+function normalizeHkStatus(raw?: string): string {
+  const v = (raw || 'CLEAN').toUpperCase();
+  if (v === 'IN_PROGRESS' || v === 'INSPECTING' || v === 'CLEANING') return 'CLEANING';
+  if (v === 'INSPECTED') return 'INSPECTED';
+  if (v === 'DIRTY') return 'DIRTY';
+  return 'CLEAN';
 }
 
 function HotelAdminHousekeepingContent() {
@@ -52,7 +64,7 @@ function HotelAdminHousekeepingContent() {
   }, []);
 
   const filteredRooms = rooms.filter((r) => {
-    const cleanStatus = r.cleanlinessStatus?.toUpperCase() || 'CLEAN';
+    const cleanStatus = normalizeHkStatus(r.housekeepingStatus);
     const q = (searchQuery || '').toLowerCase();
     const roomNum = (r.roomNumber || '').toLowerCase();
     const typeName = (r.roomType?.name || '').toLowerCase();
@@ -69,10 +81,10 @@ function HotelAdminHousekeepingContent() {
   });
 
   const totalRooms = rooms.length;
-  const cleanCount = rooms.filter((r) => (r.cleanlinessStatus || 'CLEAN').toUpperCase() === 'CLEAN').length;
-  const dirtyCount = rooms.filter((r) => r.cleanlinessStatus?.toUpperCase() === 'DIRTY').length;
-  const cleaningCount = rooms.filter((r) => r.cleanlinessStatus?.toUpperCase() === 'CLEANING').length;
-  const inspectedCount = rooms.filter((r) => r.cleanlinessStatus?.toUpperCase() === 'INSPECTED').length;
+  const cleanCount = rooms.filter((r) => normalizeHkStatus(r.housekeepingStatus) === 'CLEAN').length;
+  const dirtyCount = rooms.filter((r) => normalizeHkStatus(r.housekeepingStatus) === 'DIRTY').length;
+  const cleaningCount = rooms.filter((r) => normalizeHkStatus(r.housekeepingStatus) === 'CLEANING').length;
+  const inspectedCount = rooms.filter((r) => normalizeHkStatus(r.housekeepingStatus) === 'INSPECTED').length;
 
   return (
     <div className="space-y-6 pb-12">
@@ -184,7 +196,7 @@ function HotelAdminHousekeepingContent() {
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
           {filteredRooms.map((room) => {
-            const cleanStatus = (room.cleanlinessStatus || 'CLEAN').toUpperCase();
+            const cleanStatus = normalizeHkStatus(room.housekeepingStatus);
             const isDirty = cleanStatus === 'DIRTY';
             const isCleaning = cleanStatus === 'CLEANING';
             const isInspected = cleanStatus === 'INSPECTED';
