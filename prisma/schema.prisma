@@ -837,7 +837,9 @@ model KotStatusLog {
 model Invoice {
   id                 String          @id @default(cuid())
   propertyId         String
-  invoiceNo          String          @unique
+  // Numbered per hotel (INV/2026-27/0001 restarts for each property), so unique per property.
+  // Was @unique across ALL hotels: the 2nd hotel's first checkout failed on its invoice (N5).
+  invoiceNo          String
   guestId            String?
   folioId            String?
   subtotal           Float           @default(0)
@@ -860,6 +862,9 @@ model Invoice {
   guest              Guest?          @relation(fields: [guestId], references: [id])
   folio              Folio?          @relation(fields: [folioId], references: [id])
   items              InvoiceItem[]
+
+  @@unique([propertyId, invoiceNo])
+  @@index([invoiceNo])
 }
 
 model InvoiceItem {

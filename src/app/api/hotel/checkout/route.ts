@@ -3,316 +3,155 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { getNextInvoiceNumber } from '@/lib/hotel/invoice-sequence';
-import { computeRoomGst, computeFoodGst } from '@/lib/hotel/gst-service';
 import { sendMetaWhatsAppTemplate } from '@/lib/whatsapp';
+import { canAccessProperty } from '@/lib/property-access';
+import { settleFolioLines } from '@/lib/hotel/folio-service';
+import { buildInvoiceLines, DUE_TOLERANCE, r2 } from '@/lib/hotel/folio-ledger';
+
+/**
+ * Guest checkout.
+ * Fixes N5/N6/N9:
+ *  - everything runs in ONE database transaction: either the guest is checked out AND
+ *    the folio is closed AND the GST invoice exists, or nothing changes;
+ *  - GST on room rent and F&B is added automatically (folio-ledger.ts);
+ *  - checkout is refused while money is due, unless a manager/owner records a reason
+ *    ("bill to company", "pay later");
+ *  - staff can only check out guests of their own hotel.
+ */
+const DUE_OVERRIDE_ROLES = ['SUPER_ADMIN', 'HOTEL_ADMIN', 'RESTAURANTS_ADMIN', 'ADMIN', 'OWNER', 'HOTEL_MANAGER', 'MANAGER'];
+
+class CheckoutError extends Error {
+  constructor(message: string, public status = 400, public extra: Record<string, any> = {}) { super(message); }
+}
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getSession();
+    const session: any = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const body = await request.json();
-    const { checkInId, paymentAmount = 0, paymentMode = 'CASH', splitPayment } = body;
+    const { checkInId, paymentAmount = 0, paymentMode = 'CASH', splitPayment, allowDue = false, dueReason = '' } = body;
+    if (!checkInId) return apiError(new Error('Check-In ID is required.'), 400);
 
-    if (!checkInId) {
-      return apiError(new Error('Check-In ID is required.'), 400);
-    }
-
-    // Get the CheckIn details
     const checkIn = await prisma.checkIn.findUnique({
       where: { id: checkInId },
       include: {
         guest: true,
-        reservation: {
-          include: {
-            roomType: true,
-            folios: {
-              where: { status: 'OPEN' }
-            }
-          }
-        },
-        room: {
-          include: {
-            property: true
-          }
-        },
-      }
+        reservation: { include: { folios: { where: { status: 'OPEN' } } } },
+        room: { include: { property: true } },
+      },
     });
+    if (!checkIn) return apiError(new Error('Active check-in record not found.'), 404);
 
-    if (!checkIn) {
-      return apiError(new Error('Active check-in record not found.'), 404);
+    const propertyId = checkIn.room?.propertyId || (checkIn.reservation as any)?.propertyId;
+    if (!propertyId || !(await canAccessProperty(session, propertyId, prisma))) {
+      return apiError(new Error('You do not have access to this hotel.'), 403);
     }
+    if (checkIn.status !== 'ACTIVE') return apiError(new Error('This guest is already checked out.'), 409);
 
     const folio = checkIn.reservation?.folios?.[0];
-    if (!folio) {
-      return apiError(new Error('No open folio found for this check-in.'), 404);
-    }
+    if (!folio) return apiError(new Error('No open folio found for this check-in.'), 404);
 
-    const finalAmountPaid = Number(paymentAmount);
-
-    // Auto-reconcile: find any completed or pending POS / room service orders for this guest or room not yet linked to folio
-    const unlinkedOrders = await prisma.posOrder.findMany({
-      where: {
-        folioId: null,
-        OR: [
-          { guestId: checkIn.guestId },
-          ...(checkIn.roomId ? [{ roomId: checkIn.roomId }] : []),
-        ],
-      },
-      include: {
-        outlet: { select: { name: true } }
-      }
-    });
-
-    if (unlinkedOrders.length > 0) {
-      for (const order of unlinkedOrders) {
-        if (order.grandTotal <= 0) continue;
-        await prisma.posOrder.update({ where: { id: order.id }, data: { folioId: folio.id } });
-        await prisma.folioTransaction.create({
-          data: {
-            folioId: folio.id,
-            txnType: 'DEBIT',
-            sourceModule: 'POS',
-            sourceRefId: order.id,
-            description: `${order.outlet?.name || 'Restaurant'} – Order #${order.orderNo}`,
-            debitAmount: order.grandTotal,
-            creditAmount: 0,
-            taxAmount: order.taxAmount || 0,
-            netAmount: order.grandTotal,
-          }
-        });
-      }
-    }
-
-    // If a payment was made during checkout, add CREDIT transaction(s) to folio
+    // Payments taken at the checkout desk
+    const payments: { amount: number; label: string }[] = [];
     if (paymentMode === 'SPLIT' && splitPayment) {
-      const cashAmt = Number(splitPayment.cashAmount || 0);
-      const onlineAmt = Number(splitPayment.onlineAmount || 0);
-      const onlineMethod = splitPayment.onlineMethod || 'Online';
+      const cash = r2(Number(splitPayment.cashAmount || 0));
+      const online = r2(Number(splitPayment.onlineAmount || 0));
+      if (cash > 0) payments.push({ amount: cash, label: 'Cash' });
+      if (online > 0) payments.push({ amount: online, label: String(splitPayment.onlineMethod || 'Online') });
+    } else if (Number(paymentAmount) > 0) {
+      payments.push({ amount: r2(Number(paymentAmount)), label: String(paymentMode) });
+    }
+    if (payments.some((p) => !Number.isFinite(p.amount) || p.amount < 0)) return apiError(new Error('Invalid payment amount.'), 400);
 
-      if (cashAmt > 0) {
-        await prisma.folioTransaction.create({
+    const staffName = session.fullName || session.name || session.email || 'Staff';
+
+    const result = await prisma.$transaction(async (tx: any) => {
+      // Re-check inside the transaction (two clicks / two devices)
+      const fresh = await tx.checkIn.findUnique({ where: { id: checkInId }, select: { status: true } });
+      if (fresh?.status !== 'ACTIVE') throw new CheckoutError('This guest is already checked out.', 409);
+
+      for (const p of payments) {
+        await tx.folioTransaction.create({
           data: {
-            folioId: folio.id,
-            txnType: 'CREDIT',
-            sourceModule: 'HMS',
-            description: `Checkout Settlement (Cash): ₹${cashAmt.toLocaleString('en-IN')}`,
-            debitAmount: 0,
-            creditAmount: cashAmt,
-            netAmount: -cashAmt,
-          }
+            folioId: folio.id, txnType: 'CREDIT', sourceModule: 'HMS',
+            description: `Checkout Settlement (${p.label}): ₹${p.amount.toLocaleString('en-IN')}`,
+            debitAmount: 0, creditAmount: p.amount, netAmount: -p.amount,
+          },
         });
       }
 
-      if (onlineAmt > 0) {
-        await prisma.folioTransaction.create({
+      // Post restaurant orders, add automatic GST, store totals
+      const { folio: settled, ctx, summary } = await settleFolioLines(tx, folio.id);
+
+      if (summary.balance > DUE_TOLERANCE && !ctx.complimentary) {
+        const canOverride = DUE_OVERRIDE_ROLES.includes(session.role);
+        const reason = String(dueReason || '').trim();
+        if (!allowDue || !canOverride || reason.length < 3) {
+          throw new CheckoutError(
+            `₹${summary.balance.toLocaleString('en-IN')} is still due. Collect the full amount, or a manager can check out with a reason (e.g. bill to company).`,
+            400,
+            {
+              dueAmount: summary.balance,
+              // Nothing was saved (the payment typed now is rolled back too), so this is what to enter:
+              amountToCollect: r2(summary.balance + payments.reduce((t, p) => t + p.amount, 0)),
+              totalAmount: r2(summary.charges - summary.discounts), requiresDueApproval: true, canApproveDue: canOverride,
+            },
+          );
+        }
+        await tx.folioTransaction.create({
           data: {
-            folioId: folio.id,
-            txnType: 'CREDIT',
-            sourceModule: 'HMS',
-            description: `Checkout Settlement (${onlineMethod}): ₹${onlineAmt.toLocaleString('en-IN')}`,
-            debitAmount: 0,
-            creditAmount: onlineAmt,
-            netAmount: -onlineAmt,
-          }
+            folioId: folio.id, txnType: 'NOTE', sourceModule: 'HMS',
+            description: `Checked out with ₹${summary.balance} due — approved by ${staffName}: ${reason.slice(0, 200)}`,
+            debitAmount: 0, creditAmount: 0, netAmount: 0,
+          },
         });
       }
-    } else if (finalAmountPaid > 0) {
-      await prisma.folioTransaction.create({
+
+      // GST tax invoice (always created; total = folio total)
+      const roomLabel = `Room ${checkIn.room?.roomNumber || ''}`.trim();
+      const inv = buildInvoiceLines(settled.transactions, ctx, roomLabel);
+      const invoiceNo = await getNextInvoiceNumber(propertyId, tx);
+      const paymentStatus = ctx.complimentary ? 'COMPLIMENTARY' : summary.balance > DUE_TOLERANCE ? 'DUE' : 'PAID';
+      const invoice = await tx.invoice.create({
         data: {
-          folioId: folio.id,
-          txnType: 'CREDIT',
-          sourceModule: 'HMS',
-          description: `Checkout Settlement via ${paymentMode}`,
-          debitAmount: 0,
-          creditAmount: finalAmountPaid,
-          netAmount: -finalAmountPaid,
-        }
+          propertyId, invoiceNo, guestId: checkIn.guestId, folioId: folio.id,
+          subtotal: inv.subtotal, discountAmount: summary.discounts, taxAmount: inv.tax, totalAmount: inv.total,
+          paymentStatus, invoiceStatus: 'SETTLED', invoiceDate: new Date(),
+          items: {
+            create: inv.lines.map((l) => ({
+              description: l.description, qty: l.qty, unitPrice: l.unitPrice, taxAmount: l.taxAmount,
+              cgst: l.cgst, sgst: l.sgst, taxable: l.taxable, sacCode: l.sacCode, hsnCode: l.hsnCode,
+              totalAmount: l.totalAmount, status: l.status,
+            })),
+          },
+        },
       });
-    }
 
-    // Recalculate folio balances before closing
-    const freshFolio = await prisma.folio.findUnique({
-      where: { id: folio.id },
-      include: { transactions: true }
-    });
-
-    const totalCharges = freshFolio?.transactions.reduce((sum: number, t: any) => sum + (t.debitAmount || 0), 0) || 0;
-    const totalPayments = freshFolio?.transactions.reduce((sum: number, t: any) => sum + (t.creditAmount || 0), 0) || 0;
-    const closingBalance = Math.max(0, totalCharges - totalPayments);
-
-    // 1. Close the Folio
-    await prisma.folio.update({
-      where: { id: folio.id },
-      data: {
-        totalCharges,
-        totalPayments,
-        closingBalance,
-        status: 'CLOSED',
-      }
-    });
-
-    // 2. Create the Checkout record
-    const checkOut = await prisma.checkOut.create({
-      data: {
-        checkInId,
-        checkedOutAt: new Date(),
-        finalBillAmount: totalCharges,
-        settlementStatus: closingBalance <= 0 ? 'SETTLED' : 'DUE',
-      }
-    });
-
-    // 3. Update Check-In Status to COMPLETED
-    await prisma.checkIn.update({
-      where: { id: checkInId },
-      data: {
-        status: 'COMPLETED'
-      }
-    });
-
-    // 4. Update Reservation Status to CHECKED_OUT and expire WiFi status
-    await prisma.reservation.update({
-      where: { id: checkIn.reservationId },
-      data: {
-        status: 'CHECKED_OUT',
-        dueAmount: closingBalance,
-        wifiStatus: 'EXPIRED'
-      }
-    });
-
-    // 5. Release the Room, mark it as Dirty
-    await prisma.room.update({
-      where: { id: checkIn.roomId },
-      data: {
-        status: 'AVAILABLE',
-        housekeepingStatus: 'DIRTY',
-      }
-    });
-
-    // Deactivate & expire active Room Portal tokens for this guest and room (WP-0.11 / ROOMP-01)
-    await prisma.roomPortalSession.updateMany({
-      where: {
-        roomId: checkIn.roomId,
-        guestId: checkIn.guestId,
-        isActive: true,
-      },
-      data: {
-        isActive: false,
-        logoutAt: new Date(),
-        expiresAt: new Date(),
-      },
-    });
-
-    // 6. Generate official GST Tax Invoice upon checkout settlement
-    const isComplimentary = Boolean(
-      checkIn.reservation.waiveBill ||
-      checkIn.reservation.isOwnerGuest ||
-      checkIn.reservation.ownerBillingType === 'COMPLIMENTARY'
-    );
-
-    const propertyId = checkIn.room.propertyId;
-    const invoiceNo = await getNextInvoiceNumber(propertyId);
-
-    let subtotal = 0;
-    let taxAmount = 0;
-    const invoiceItems: any[] = [];
-
-    if (isComplimentary) {
-      invoiceItems.push({
-        description: `Complimentary / Hosted Stay - Room ${checkIn.room.roomNumber}`,
-        qty: 1,
-        unitPrice: 0,
-        taxAmount: 0,
-        totalAmount: 0,
-        hsnCode: '996311',
-        status: 'COMPLIMENTARY',
+      await tx.folio.update({ where: { id: folio.id }, data: { status: 'CLOSED' } });
+      const checkOut = await tx.checkOut.create({
+        data: {
+          checkInId, checkedOutAt: new Date(), finalBillAmount: r2(summary.charges - summary.discounts),
+          settlementStatus: summary.balance <= DUE_TOLERANCE ? 'SETTLED' : 'DUE',
+        },
       });
-    } else {
-      // Check if property is specified premises (has room tariff > 7500)
-      const maxRoom = await prisma.room.findFirst({
-        where: { propertyId },
-        orderBy: { customRate: 'desc' },
-        include: { roomType: true },
+      await tx.checkIn.update({ where: { id: checkInId }, data: { status: 'COMPLETED' } });
+      await tx.reservation.update({
+        where: { id: checkIn.reservationId },
+        data: { status: 'CHECKED_OUT', dueAmount: summary.balance, wifiStatus: 'EXPIRED' },
       });
-      const highestTariff = Math.max(maxRoom?.customRate || 0, maxRoom?.roomType?.baseRate || 0);
-      const isSpecifiedPremises = highestTariff > 7500;
+      await tx.room.update({ where: { id: checkIn.roomId }, data: { status: 'AVAILABLE', housekeepingStatus: 'DIRTY' } });
+      await tx.roomPortalSession.updateMany({
+        where: { roomId: checkIn.roomId, guestId: checkIn.guestId, isActive: true },
+        data: { isActive: false, logoutAt: new Date(), expiresAt: new Date() },
+      });
 
-      const debits = freshFolio?.transactions.filter((t: any) => t.txnType === 'DEBIT') || [];
-      const hasExplicitGstTxn = debits.some((t: any) => t.sourceModule === 'GST');
-      const categoryGstRate = checkIn.reservation.roomType?.gstRate;
+      return { checkOut, invoice, summary, paymentStatus };
+    }, { timeout: 30_000, maxWait: 10_000 });
 
-      for (const txn of debits) {
-        if (txn.sourceModule === 'GST') {
-          taxAmount += txn.debitAmount;
-          invoiceItems.push({
-            description: txn.description || 'GST Tax',
-            qty: 1,
-            unitPrice: 0,
-            taxAmount: txn.debitAmount,
-            totalAmount: txn.debitAmount,
-            hsnCode: '996311',
-          });
-        } else if (txn.sourceModule === 'POS') {
-          const fTax = computeFoodGst(txn.debitAmount, isSpecifiedPremises);
-          subtotal += txn.debitAmount;
-          if (!hasExplicitGstTxn) {
-            taxAmount += fTax.totalTax;
-          }
-          invoiceItems.push({
-            description: txn.description || 'F&B Restaurant / Room Service',
-            qty: 1,
-            unitPrice: txn.debitAmount,
-            taxAmount: hasExplicitGstTxn ? 0 : fTax.totalTax,
-            totalAmount: txn.debitAmount + (hasExplicitGstTxn ? 0 : fTax.totalTax),
-            hsnCode: fTax.sacCode,
-          });
-        } else {
-          // Room Accommodation / Other
-          let itemTax = 0;
-          if (!hasExplicitGstTxn) {
-            if (categoryGstRate !== null && categoryGstRate !== undefined) {
-              itemTax = Math.round(((txn.debitAmount * Number(categoryGstRate)) / 100) * 100) / 100;
-            } else {
-              const rTax = computeRoomGst(txn.debitAmount, 1, false);
-              itemTax = rTax.totalTax;
-            }
-          }
-          subtotal += txn.debitAmount;
-          taxAmount += itemTax;
-          invoiceItems.push({
-            description: txn.description || `Room Accommodation - Room ${checkIn.room.roomNumber}`,
-            qty: 1,
-            unitPrice: txn.debitAmount,
-            taxAmount: itemTax,
-            totalAmount: txn.debitAmount + itemTax,
-            hsnCode: '996311',
-          });
-        }
-      }
-    }
-
-    const grandTotal = isComplimentary ? 0 : Math.round((subtotal + taxAmount) * 100) / 100;
-    const paymentStatus = isComplimentary
-      ? 'COMPLIMENTARY'
-      : (closingBalance <= 0 ? 'PAID' : 'DUE');
-
-    const invoice = await prisma.invoice.create({
-      data: {
-        propertyId,
-        invoiceNo,
-        guestId: checkIn.guestId,
-        folioId: folio.id,
-        subtotal: isComplimentary ? 0 : subtotal,
-        taxAmount: isComplimentary ? 0 : taxAmount,
-        totalAmount: grandTotal,
-        paymentStatus,
-        invoiceStatus: 'SETTLED',
-        invoiceDate: new Date(),
-        items: {
-          create: invoiceItems
-        }
-      }
-    });
+    const { checkOut, invoice, summary, paymentStatus } = result;
+    const closingBalance = summary.balance;
+    const grandTotal = invoice.totalAmount;
 
     // Send Official WhatsApp Invoice Receipt with Download Button to Guest
     const guestMobile = checkIn.guest?.mobile || '';
@@ -330,9 +169,9 @@ export async function POST(request: NextRequest) {
             hotelName,
             invoice.invoiceNo,
             totalAmountFormatted,
-            'Paid',
+            paymentStatus === 'DUE' ? 'Due' : 'Paid',
           ],
-          buttonUrlParameter: invoice.invoiceNo,
+          buttonUrlParameter: invoice.id, // unguessable id, not the running number
           propertyId,
         }).catch((err) => console.error('[Checkout WhatsApp Invoice BG Error]:', err));
       } catch (waErr) {
@@ -340,8 +179,16 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return apiResponse({ checkOut, closingBalance, invoice }, 'Guest checked out successfully and Tax Invoice generated');
-  } catch (error) {
+    return apiResponse(
+      { checkOut, closingBalance, overpaid: summary.overpaid, invoice, totals: summary },
+      summary.overpaid > 0
+        ? `Guest checked out. Tax Invoice generated. Return ₹${summary.overpaid} to the guest.`
+        : 'Guest checked out successfully and Tax Invoice generated',
+    );
+  } catch (error: any) {
+    if (error instanceof CheckoutError) {
+      return Response.json({ success: false, message: error.message, error: error.message, ...error.extra }, { status: error.status });
+    }
     console.error('Checkout error:', error);
     return apiError(error);
   }

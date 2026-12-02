@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { sendMetaWhatsAppTemplate } from '@/lib/whatsapp';
+import { refreshStoredTotals } from '@/lib/hotel/folio-service';
+import { canAccessProperty } from '@/lib/property-access';
 
 function generateWiFiPassword(roomNumber: string): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -43,6 +45,9 @@ export async function POST(request: NextRequest) {
     if (!propertyId) {
       return apiError(new Error('No property context found.'), 400);
     }
+    if (!(await canAccessProperty(session, propertyId, prisma))) {
+      return apiError(new Error('You do not have access to this hotel.'), 403);
+    }
 
     const {
       reservationId,
@@ -63,8 +68,12 @@ export async function POST(request: NextRequest) {
       where: { id: roomId },
     });
 
-    if (!room) {
+    if (!room || room.propertyId !== propertyId) {
       return apiError(new Error('Selected room not found.'), 404);
+    }
+    if (reservationId) {
+      const r = await prisma.reservation.findUnique({ where: { id: reservationId }, select: { propertyId: true } });
+      if (!r || r.propertyId !== propertyId) return apiError(new Error('Reservation not found.'), 404);
     }
 
     const activeOccupant = await prisma.checkIn.findFirst({
@@ -233,8 +242,11 @@ export async function POST(request: NextRequest) {
         data: {
           folioId: folio.id,
           txnType: 'DEBIT',
-          sourceModule: 'HMS',
-          description: `Room Rent (${room.roomNumber})`,
+          sourceModule: 'ROOM_RENT',
+          // "stay:" marks the planned nights as charged, so the night audit does not charge them again.
+          // GST on this line is added automatically (src/lib/hotel/folio-ledger.ts).
+          sourceRefId: `stay:${finalReservationId}`,
+          description: `Room Rent (${room.roomNumber}) — planned stay`,
           debitAmount: roomRentTotal,
           creditAmount: 0,
           netAmount: roomRentTotal,
@@ -255,6 +267,9 @@ export async function POST(request: NextRequest) {
         });
       }
     }
+
+    // Store totals incl. GST so lists, folio screen and checkout show the same due (N6)
+    await refreshStoredTotals(prisma, folio.id).catch(() => null);
 
     // Update Room status to OCCUPIED
     await prisma.room.update({

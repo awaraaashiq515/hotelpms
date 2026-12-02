@@ -689,7 +689,7 @@ export async function POST(request: NextRequest) {
         console.error('Inventory Deduction Error (Non-blocking):', invErr);
       }
 
-      return { invoice, orderNo: posOrder.orderNo, grandTotal, driverId: posOrder.driverId || driverId, guestCount: posOrder.guestCount || (guestCount ? Number(guestCount) : 1) };
+      return { invoice, orderId: posOrder.id, orderNo: posOrder.orderNo, grandTotal, driverId: posOrder.driverId || driverId, guestCount: posOrder.guestCount || (guestCount ? Number(guestCount) : 1) };
     });
 
     // Check Driver Offer rule
@@ -716,7 +716,7 @@ export async function POST(request: NextRequest) {
               totalAmountFormatted,
               'Paid',
             ],
-            buttonUrlParameter: result.orderNo,
+            buttonUrlParameter: result.orderId || result.orderNo, // random id: order numbers are guessable
             propertyId: session.propertyId!,
           }).then(async (tRes) => {
             if (!tRes?.success) {
