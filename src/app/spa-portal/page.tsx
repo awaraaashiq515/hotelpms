@@ -197,7 +197,7 @@ export default function SpaPortal() {
     await fetch(`/api/spa/bookings/${bookingId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, spaId }),
     });
     loadSpaData();
   };
