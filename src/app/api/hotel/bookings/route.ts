@@ -109,10 +109,24 @@ export async function GET(request: NextRequest) {
       const realDue = isComplimentary ? 0 : (openFolio?.closingBalance !== undefined ? openFolio.closingBalance : r.dueAmount);
       const linkedAb = agentBookingByResId[r.id];
 
+      // The admin bookings table has always shown every reservation as
+      // "PENDING" because this field was never set here, regardless of how
+      // much of the folio was actually paid — a fully-settled folio and an
+      // untouched one looked identical. Derive it from the same balance the
+      // table already displays, so a guest who has paid in full (or partly)
+      // shows that way instead of PENDING.
+      let paymentStatus: 'PAID' | 'PARTIAL' | 'PENDING' = 'PENDING';
+      if (isComplimentary || realDue <= 0) {
+        paymentStatus = 'PAID';
+      } else if (r.totalAmount > 0 && realDue < r.totalAmount) {
+        paymentStatus = 'PARTIAL';
+      }
+
       return {
         ...r,
         ownerVipCode: r.ownerVipCode ? '••••' : null,
         dueAmount: realDue,
+        paymentStatus,
         guest: r.guest
           ? {
               ...r.guest,
