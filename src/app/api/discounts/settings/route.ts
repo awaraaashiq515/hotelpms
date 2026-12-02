@@ -11,33 +11,31 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const session = await getSession();
+    if (!session) {
+      return apiError(new Error('Unauthorized'), 401);
+    }
     const propertyCode = searchParams.get('propertyCode');
     const propertyId = searchParams.get('propertyId') || session?.propertyId;
 
     let property: any = null;
+    const selectFields = {
+      id: true,
+      code: true,
+      organizationId: true,
+      discountApprovalEnabled: true,
+      maxStaffDiscountPercent: true,
+      maxStaffDiscountAmount: true,
+      managerDiscountPin: true,
+    };
     if (propertyCode) {
       property = await prisma.property.findFirst({
         where: { code: propertyCode.toUpperCase() },
-        select: {
-          id: true,
-          code: true,
-          discountApprovalEnabled: true,
-          maxStaffDiscountPercent: true,
-          maxStaffDiscountAmount: true,
-          managerDiscountPin: true,
-        },
+        select: selectFields,
       });
     } else if (propertyId) {
       property = await prisma.property.findUnique({
         where: { id: propertyId },
-        select: {
-          id: true,
-          code: true,
-          discountApprovalEnabled: true,
-          maxStaffDiscountPercent: true,
-          maxStaffDiscountAmount: true,
-          managerDiscountPin: true,
-        },
+        select: selectFields,
       });
     }
 
@@ -45,7 +43,16 @@ export async function GET(request: NextRequest) {
       return apiError(new Error('Property not found'), 404);
     }
 
-    return apiResponse(property, 'Discount settings fetched');
+    // Managers' discount-override PIN lives on this record — only let the
+    // caller see it for a property in their own organization.
+    if (!session.organizationId || property.organizationId !== session.organizationId) {
+      return apiError(new Error('You do not have access to this property.'), 403);
+    }
+
+    const { organizationId: _organizationId, ...safeProperty } = property;
+    void _organizationId;
+
+    return apiResponse(safeProperty, 'Discount settings fetched');
   } catch (error: any) {
     console.error('[Discount Settings GET Error]:', error);
     return apiError(error, 500, 'Failed to fetch discount settings');
@@ -59,6 +66,9 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const session = await getSession();
+    if (!session) {
+      return apiError(new Error('Unauthorized'), 401);
+    }
     const body = await request.json();
     const {
       propertyCode,
@@ -82,6 +92,10 @@ export async function PUT(request: NextRequest) {
 
     if (!property) {
       return apiError(new Error('Property not found'), 404);
+    }
+
+    if (!session.organizationId || property.organizationId !== session.organizationId) {
+      return apiError(new Error('You do not have access to this property.'), 403);
     }
 
     const updated = await prisma.property.update({
