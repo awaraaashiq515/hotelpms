@@ -5,6 +5,11 @@ import { getSession } from '@/lib/session';
 // GET: Fetch all B2BSuppliers (vendors) with their stats
 export async function GET(request: NextRequest) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const category = searchParams.get('category');
     const search   = searchParams.get('search');
@@ -64,6 +69,11 @@ export async function GET(request: NextRequest) {
 // POST: Create a new B2BSupplier (vendor)
 export async function POST(request: NextRequest) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { name, email, phone, address, category, gstNumber } = body;
 
@@ -114,6 +124,11 @@ export async function POST(request: NextRequest) {
 // PATCH: Update vendor (activate/deactivate or update info)
 export async function PATCH(request: NextRequest) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { id, isActive, name, phone, address, category, gstNumber } = body;
 
