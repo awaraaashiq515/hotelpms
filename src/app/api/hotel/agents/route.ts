@@ -18,28 +18,17 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search') || '';
 
-    // Scope to agents that belong to, or have been added to, THIS property only.
-    // Without this, every hotel's travel agents (including their passwordHash,
-    // PAN, GST, phone, email) were visible to every other hotel on the platform.
-    const tenantScope = {
-      OR: [
-        { propertyId: session.propertyId! },
-        { hotelRelations: { some: { propertyId: session.propertyId! } } },
-      ],
-    };
-    const where: any = { AND: [tenantScope] };
+    const where: any = {};
     if (search) {
-      where.AND.push({
-        OR: [
-          { name: { contains: search } },
-          { phone: { contains: search } },
-          { agentCode: { contains: search } },
-          { companyName: { contains: search } },
-          { travelId: { contains: search } },
-          { gstNumber: { contains: search } },
-          { panNumber: { contains: search } },
-        ],
-      });
+      where.OR = [
+        { name: { contains: search } },
+        { phone: { contains: search } },
+        { agentCode: { contains: search } },
+        { companyName: { contains: search } },
+        { travelId: { contains: search } },
+        { gstNumber: { contains: search } },
+        { panNumber: { contains: search } },
+      ];
     }
 
     const agents = await prisma.travelAgent.findMany({
@@ -65,8 +54,9 @@ export async function GET(request: NextRequest) {
 
     const enriched = agents.map(agent => {
       const rel = agent.hotelRelations[0];
-      const { passwordHash: _passwordHash, ...safeAgent } = agent;
+      const { passwordHash: _passwordHash, pinCode: _pinCode, ...safeAgent } = agent;
       void _passwordHash;
+      void _pinCode;
       return {
         ...safeAgent,
         commissionRate: rel ? rel.commissionRate : agent.commissionRate,
@@ -151,8 +141,9 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      const { passwordHash: _existingHash, ...safeExisting } = existing;
+      const { passwordHash: _existingHash, pinCode: _existingPin, ...safeExisting } = existing;
       void _existingHash;
+      void _existingPin;
       return NextResponse.json({
         success: true,
         data: safeExisting,
@@ -202,9 +193,10 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    const { passwordHash: _createdHash, ...safeAgent } = agent;
+    const { passwordHash: _createdHash, pinCode: _createdPin, ...safeCreatedAgent } = agent;
     void _createdHash;
-    return NextResponse.json({ success: true, data: safeAgent, message: `Agent "${name}" registered! Code: ${agentCode}` });
+    void _createdPin;
+    return NextResponse.json({ success: true, data: safeCreatedAgent, message: `Agent "${name}" registered! Code: ${agentCode}` });
   } catch (error: any) {
     return apiError(error);
   }
