@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
+import { getSession } from '@/lib/session';
+import { canAccessProperty } from '@/lib/property-access';
 
 // GET /api/spa/[spaId] — Get spa details
 export async function GET(req: NextRequest, { params }: { params: Promise<{ spaId: string }> }) {
@@ -30,7 +32,25 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ spaI
 // PATCH /api/spa/[spaId] — Update spa details
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ spaId: string }> }) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { spaId } = await params;
+
+    // Previously this had no auth check at all, so anyone could set an
+    // arbitrary password hash here, taking over the spa owner's own
+    // login (api/spa/auth), or change ownerEmail/GST/etc. Require the
+    // caller to have access to the spa's property first.
+    const existingSpa = await prisma.spa.findUnique({ where: { id: spaId }, select: { propertyId: true } });
+    if (!existingSpa) {
+      return NextResponse.json({ error: 'Spa not found' }, { status: 404 });
+    }
+    if (!(await canAccessProperty(session, existingSpa.propertyId, prisma))) {
+      return NextResponse.json({ error: 'You do not have access to this property.' }, { status: 403 });
+    }
+
     const body = await req.json();
 
     const passwordHash = body.password ? await bcrypt.hash(String(body.password).trim(), 10) : undefined;
@@ -67,7 +87,22 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sp
 // DELETE /api/spa/[spaId] — Delete spa
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ spaId: string }> }) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { spaId } = await params;
+
+    // Same gap as PATCH: deleting by id alone had no auth or ownership
+    // check, letting anyone delete any hotel's spa record outright.
+    const existingSpa = await prisma.spa.findUnique({ where: { id: spaId }, select: { propertyId: true } });
+    if (!existingSpa) {
+      return NextResponse.json({ error: 'Spa not found' }, { status: 404 });
+    }
+    if (!(await canAccessProperty(session, existingSpa.propertyId, prisma))) {
+      return NextResponse.json({ error: 'You do not have access to this property.' }, { status: 403 });
+    }
 
     await prisma.spa.delete({ where: { id: spaId } });
 
