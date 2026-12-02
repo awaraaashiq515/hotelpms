@@ -456,7 +456,7 @@ function CheckoutDetailContent() {
   }, []);
 
   // Handle final checkout
-  const handleCheckout = async () => {
+  const handleCheckout = async (dueApproval?: { reason: string }) => {
     if (!folio || !checkInId) return;
 
     const isSplit = paymentMode === 'SPLIT';
@@ -478,9 +478,29 @@ function CheckoutDetailContent() {
             onlineAmount: splitOnlineNum,
             onlineMethod: splitOnlineMethod,
           } : undefined,
+          ...(dueApproval ? { allowDue: true, dueReason: dueApproval.reason } : {}),
         }),
       });
       const data = await res.json();
+
+      if (!data.success && data.requiresDueApproval) {
+        // Server refused: money still due (amount includes automatic GST)
+        if (data.canApproveDue) {
+          const reason = window.prompt(
+            `₹${Number(data.dueAmount || 0).toLocaleString('en-IN')} is still due.\n\nTo check out anyway (e.g. bill to company / pay later), type the reason. Cancel to go back and collect payment.`,
+            ''
+          );
+          if (reason && reason.trim().length >= 3) {
+            setSubmitting(false);
+            return handleCheckout({ reason: reason.trim() });
+          }
+        } else {
+          toast.error(data.message || 'Payment still due');
+        }
+        setPaymentAmount(String(data.amountToCollect ?? data.dueAmount ?? ''));
+        await loadFolio();
+        return;
+      }
 
       if (data.success) {
         toast.success('Guest checked out successfully! Room released.');
@@ -488,7 +508,8 @@ function CheckoutDetailContent() {
 
         // Update folio state with final settlement details
         const updatedTotalPayments = (folio.totalPayments || 0) + finalAmount;
-        const updatedClosingBalance = Math.max(0, (folio.totalCharges || 0) - updatedTotalPayments);
+        const updatedClosingBalance = Number(data.data?.closingBalance ?? Math.max(0, (folio.totalCharges || 0) - updatedTotalPayments));
+        if (data.data?.overpaid > 0) toast.info(`Return ₹${data.data.overpaid} to the guest (paid more than the bill).`);
         const updatedFolio: FolioDetail = {
           ...folio,
           status: 'CLOSED' as const,
@@ -1421,171 +1442,58 @@ function CheckoutDetailContent() {
         {/* RIGHT: Summary + GST + Payment (1 col) */}
         <div className="space-y-5">
 
-          {/* ── GST Card ─────────────────────────────────────────────────────── */}
+          {/* ── GST Card (automatic) ─────────────────────────────────────────
+              GST is calculated by the server from the room tariff slab and F&B rules
+              (src/lib/hotel/folio-ledger.ts), so the bill, folio and invoice always match. */}
           {!checkedOut && (
             <div className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/60">
-              <div className="flex items-center gap-2 mb-4">
+              <div className="flex items-center gap-2 mb-3">
                 <BadgePercent size={14} className="text-amber-400" />
                 <h3 className="font-black text-white text-sm">GST / Tax</h3>
-                {gstPosted ? (
-                  <div className="ml-auto flex items-center gap-2">
-                    <span className="flex items-center gap-1 text-[9px] font-black text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-                      <CheckCircle2 size={8} /> {currentAppliedGstRate}% Added
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleAddOrUpdateGst(0)}
-                      disabled={addingGst}
-                      className="text-[9px] font-bold text-slate-400 hover:text-rose-400 hover:underline transition-all cursor-pointer"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ) : (
-                  <span className="ml-auto text-[9px] font-bold text-slate-500">
-                    Not Added
-                  </span>
-                )}
+                <span className="ml-auto flex items-center gap-1 text-[9px] font-black text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+                  <CheckCircle2 size={8} /> Automatic
+                </span>
               </div>
-
-              {/* GST Rate Selector */}
-              <div className="mb-4">
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                    GST Rate
-                  </label>
-                  {gstPosted && gstRate !== currentAppliedGstRate && (
-                    <span className="text-[10px] font-bold text-amber-400">
-                      Change to {gstRate}% selected
-                    </span>
-                  )}
-                </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {GST_RATES.map((rate) => {
-                    const isSelected = gstRate === rate;
-                    const isCurrentlyActive = gstPosted && currentAppliedGstRate === rate;
-                    return (
-                      <button
-                        key={rate}
-                        type="button"
-                        onClick={() => setGstRate(rate)}
-                        className={`py-2 rounded-xl text-xs font-black transition-all relative cursor-pointer ${
-                          isSelected
-                            ? 'bg-amber-500/25 border-2 border-amber-400 text-amber-200 shadow-md shadow-amber-500/20'
-                            : isCurrentlyActive
-                            ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-300'
-                            : 'bg-slate-800/50 border border-slate-700/40 text-slate-400 hover:text-slate-200 hover:border-slate-600'
-                        }`}
-                      >
-                        {rate}%
-                        {isCurrentlyActive && (
-                          <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-400" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* GST Breakdown Preview */}
-              {gstRate > 0 && (
-                <div className="mb-4 p-3 rounded-xl bg-amber-500/5 border border-amber-500/15 space-y-2">
-                  <div className="flex justify-between text-[11px]">
-                    <span className="text-slate-400">Taxable Amount</span>
-                    <span className="font-bold text-slate-300">{fmt(baseCharges)}</span>
-                  </div>
-                  <div className="flex justify-between text-[11px]">
-                    <span className="text-slate-400">CGST @ {gstRate / 2}%</span>
-                    <span className="font-bold text-amber-400">{fmt(cgst)}</span>
-                  </div>
-                  <div className="flex justify-between text-[11px]">
-                    <span className="text-slate-400">SGST @ {gstRate / 2}%</span>
-                    <span className="font-bold text-amber-400">{fmt(sgst)}</span>
-                  </div>
-                  <div className="flex justify-between text-[12px] font-black border-t border-amber-500/15 pt-2">
-                    <span className="text-amber-300">Total GST ({gstRate}%)</span>
-                    <span className="text-amber-300">{fmt(gstAmount)}</span>
-                  </div>
-                </div>
-              )}
-
-              {gstRate === 0 && gstPosted && (
-                <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[11px] text-rose-300">
-                  Selecting 0% will remove the currently applied {currentAppliedGstRate}% GST from this bill.
-                </div>
-              )}
-
-              {/* Action Button */}
               {(() => {
-                const isDifferentRate = gstPosted && gstRate !== currentAppliedGstRate;
-                const isSameRate = gstPosted && gstRate === currentAppliedGstRate;
-
-                if (isSameRate) {
-                  return (
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-black text-emerald-400 bg-emerald-500/15 border border-emerald-500/30">
-                        <CheckCircle2 size={13} />
-                        <span>GST @ {currentAppliedGstRate}% Active on Bill</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleAddOrUpdateGst(0)}
-                        disabled={addingGst}
-                        className="px-3.5 py-2.5 rounded-xl text-xs font-bold text-rose-400 bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500/20 transition-all cursor-pointer"
-                        title="Remove GST from bill"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  );
+                const billing: any = (folio as any)?.billing;
+                const lines: any[] = billing?.autoGst || [];
+                const insideTax = Math.max(0, Math.round(((billing?.tax || 0) - lines.reduce((s: number, l: any) => s + (l.tax || 0), 0)) * 100) / 100);
+                if (billing?.complimentary) {
+                  return <p className="text-[11px] text-slate-400">Complimentary stay — no GST.</p>;
                 }
-
-                if (isDifferentRate && gstRate > 0) {
-                  return (
-                    <button
-                      type="button"
-                      onClick={() => handleAddOrUpdateGst()}
-                      disabled={addingGst}
-                      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-black text-black transition-all bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 shadow-lg shadow-amber-500/25 active:scale-95 cursor-pointer"
-                    >
-                      {addingGst ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
-                      <span>{addingGst ? 'Updating GST…' : `Change GST to ${gstRate}% (from ${currentAppliedGstRate}%)`}</span>
-                    </button>
-                  );
-                }
-
-                if (isDifferentRate && gstRate === 0) {
-                  return (
-                    <button
-                      type="button"
-                      onClick={() => handleAddOrUpdateGst(0)}
-                      disabled={addingGst}
-                      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-black text-white transition-all bg-rose-600 hover:bg-rose-500 shadow-lg shadow-rose-900/20 active:scale-95 cursor-pointer"
-                    >
-                      {addingGst ? <Loader2 size={13} className="animate-spin" /> : <XCircle size={13} />}
-                      <span>{addingGst ? 'Removing GST…' : `Remove GST from Bill (Set 0%)`}</span>
-                    </button>
-                  );
-                }
-
                 return (
-                  <button
-                    type="button"
-                    onClick={() => handleAddOrUpdateGst()}
-                    disabled={gstRate === 0 || addingGst}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-black text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 shadow-lg shadow-amber-900/20 active:scale-95 cursor-pointer"
-                  >
-                    {addingGst ? <Loader2 size={13} className="animate-spin" /> : <PlusCircle size={13} />}
-                    <span>{addingGst ? 'Adding GST…' : gstRate > 0 ? `Add GST @${gstRate}% to Bill` : 'Select a GST Rate Above'}</span>
-                  </button>
+                  <div className="p-3 rounded-xl bg-amber-500/5 border border-amber-500/15 space-y-2">
+                    {lines.map((l: any) => (
+                      <div key={l.sourceRefId} className="space-y-1">
+                        <div className="flex justify-between text-[11px]">
+                          <span className="text-slate-400">{l.kind === 'ROOM' ? 'Room rent' : 'Food & beverage'} {fmt(l.base)}</span>
+                          <span className="font-bold text-amber-400">GST {l.rate}% = {fmt(l.tax)}</span>
+                        </div>
+                        <div className="flex justify-between text-[10px] text-slate-500">
+                          <span>CGST {l.rate / 2}% + SGST {l.rate / 2}%</span>
+                          <span>{fmt(l.tax / 2)} + {fmt(l.tax / 2)}</span>
+                        </div>
+                      </div>
+                    ))}
+                    {insideTax > 0 && (
+                      <div className="flex justify-between text-[11px]">
+                        <span className="text-slate-400">GST already in restaurant / night-audit bills</span>
+                        <span className="font-bold text-amber-400">{fmt(insideTax)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-[12px] font-black border-t border-amber-500/15 pt-2">
+                      <span className="text-amber-300">Total GST</span>
+                      <span className="text-amber-300">{fmt(billing?.tax || 0)}</span>
+                    </div>
+                    {lines.length === 0 && insideTax === 0 && (
+                      <p className="text-[10px] text-slate-500">No GST applies (room tariff up to ₹1,000 per night is exempt).</p>
+                    )}
+                    <p className="text-[9px] text-slate-600 pt-1">
+                      Room: ₹1,001–7,500/night 5%, above ₹7,500 18%. F&amp;B: 5% (18% if any room is above ₹7,500).
+                    </p>
+                  </div>
                 );
               })()}
-
-              {gstRate === 0 && !gstPosted && (
-                <p className="text-center text-[10px] text-slate-600 mt-2 font-bold">
-                  Select a GST rate above to add tax
-                </p>
-              )}
             </div>
           )}
 
@@ -2138,7 +2046,7 @@ function CheckoutDetailContent() {
 
               {/* Checkout Button */}
               <button
-                onClick={handleCheckout}
+                onClick={() => handleCheckout()}
                 disabled={submitting || !activeCheckIn}
                 className={`w-full flex items-center justify-center gap-2 py-3.5 rounded-xl text-sm font-black text-white transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed ${
                   dueBalance > 0

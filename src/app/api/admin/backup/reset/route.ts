@@ -1,22 +1,35 @@
 import { NextRequest } from 'next/server';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { prisma } from '@/lib/prisma';
+import { getSession } from '@/lib/session';
+import { resolveAuthorizedPropertyId, PropertyAccessError } from '@/lib/property-access';
+import { createPropertyBackup } from '@/lib/property-backup';
 
 export async function POST(req: NextRequest) {
   try {
-    const sessionRes = await fetch(new URL('/api/auth/session', req.url), {
-      headers: req.headers,
-    });
-    const session = await sessionRes.json();
-
-    if (!session.authenticated || (session.user.role !== 'RESTAURANTS_ADMIN' && session.user.role !== 'SUPER_ADMIN')) {
-      return apiError('Unauthorized', 401);
+    const session: any = await getSession();
+    if (!session || !['RESTAURANTS_ADMIN', 'HOTEL_ADMIN', 'OWNER', 'ADMIN', 'SUPER_ADMIN'].includes(session.role)) {
+      return apiError(new Error('Unauthorized'), 401);
     }
 
-    const { propertyId } = await req.json();
+    const { propertyId: requestedId } = await req.json();
+    if (!requestedId) {
+      return apiError(new Error('Property ID is required'), 400);
+    }
 
-    if (!propertyId) {
-      return apiError('Property ID is required', 400);
+    // Security: the property must belong to this user's organization
+    let propertyId: string;
+    try {
+      propertyId = (await resolveAuthorizedPropertyId(session, { propertyId: requestedId }, prisma)) as string;
+    } catch (e: any) {
+      if (e instanceof PropertyAccessError) return apiError(e, e.status);
+      throw e;
+    }
+
+    // Safety: take a full backup first; stop if it fails
+    const safety = await createPropertyBackup(propertyId, 'MANUAL');
+    if (!safety.success) {
+      return apiError(new Error('Could not take a safety backup before reset, so nothing was deleted: ' + safety.error), 500);
     }
 
     // Begin Reset Transaction

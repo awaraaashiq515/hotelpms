@@ -1,6 +1,27 @@
 export async function register() {
   // Only run on server side in production
   if (process.env.NEXT_RUNTIME === 'nodejs') {
+    // ── Nightly property backups (PostgreSQL → JSON on the server) ──
+    // Runs once a day at BACKUP_HOUR_IST (default 3 = 3 AM India time).
+    // Set BACKUP_SCHEDULE=off to disable (e.g. on a second server instance).
+    if (process.env.BACKUP_SCHEDULE !== 'off' && process.env.NODE_ENV === 'production') {
+      const hour = parseInt(process.env.BACKUP_HOUR_IST || '3', 10)
+      let lastRunDay = ''
+      const tick = async () => {
+        const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000)
+        const day = nowIst.toISOString().slice(0, 10)
+        if (nowIst.getUTCHours() !== hour || lastRunDay === day) return
+        lastRunDay = day
+        try {
+          const { runScheduledBackups } = await import('./lib/property-backup')
+          await runScheduledBackups()
+        } catch (e) {
+          console.error('[backup] nightly run failed', e)
+        }
+      }
+      setInterval(() => { tick().catch(() => {}) }, 10 * 60 * 1000).unref?.()
+    }
+
     const { Server: SocketServer } = await import('socket.io')
     const { createServer } = await import('http')
 

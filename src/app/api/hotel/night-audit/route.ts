@@ -4,6 +4,8 @@ import { apiResponse, apiError, getMultiTenantWhere } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { getCanonicalHotelStatus, getHotelBusinessDate } from '@/lib/hotel/room-status-service';
 import { computeRoomGst } from '@/lib/hotel/gst-service';
+import { isComplimentaryStay, perNightRate } from '@/lib/hotel/folio-ledger';
+import { refreshStoredTotals } from '@/lib/hotel/folio-service';
 
 async function getPropertyContext(request: NextRequest) {
   const session = await getSession();
@@ -290,6 +292,7 @@ export async function POST(request: NextRequest) {
           reservation: {
             include: {
               roomType: true,
+              rooms: true,
               folios: { where: { status: 'OPEN' }, include: { transactions: true } },
             },
           },
@@ -302,12 +305,26 @@ export async function POST(request: NextRequest) {
         if (!folio) continue;
 
         // Skip complimentary stays
-        if (ci.reservation?.waiveBill || ci.reservation?.isOwnerGuest || ci.reservation?.ownerBillingType === 'COMPLIMENTARY') {
+        if (isComplimentaryStay(ci.reservation as any)) {
           logs.push(`Skipped room charge for Complimentary Stay - Room ${ci.room?.roomNumber || 'N/A'}`);
           continue;
         }
 
-        const roomRate = ci.room?.customRate || ci.room?.roomType?.baseRate || ci.reservation?.roomType?.baseRate || 3500;
+        // Agreed per-night rate of this booking (not the room's list price, never a made-up 3500)
+        const roomRate = perNightRate(ci.reservation as any) || ci.room?.customRate || ci.room?.roomType?.baseRate || 0;
+        if (!roomRate) {
+          logs.push(`Skipped Room ${ci.room?.roomNumber || 'N/A'}: no room rate on the booking`);
+          continue;
+        }
+        // Nights up to the planned departure were already charged at check-in ("stay" posting).
+        // Only nights after that (overstay) are charged here. Before: every night was charged twice.
+        const stayPosting = folio.transactions?.some((t: any) =>
+          t.txnType === 'DEBIT' && ((t.sourceRefId || '').startsWith('stay:') || /^room rent \(/i.test(t.description || ''))
+        );
+        const plannedDeparture = ci.reservation?.departureDate ? new Date(ci.reservation.departureDate) : null;
+        const coveredUntil = stayPosting && plannedDeparture
+          ? new Date(plannedDeparture.getFullYear(), plannedDeparture.getMonth(), plannedDeparture.getDate())
+          : null;
         const taxComp = computeRoomGst(roomRate, 1, false);
         const tax = taxComp.totalTax;
         const totalDebit = roomRate + tax;
@@ -333,7 +350,8 @@ export async function POST(request: NextRequest) {
             );
           });
 
-          if (!hasPostedForDay) {
+          const coveredByStay = coveredUntil ? curDayStart < coveredUntil : false;
+          if (!hasPostedForDay && !coveredByStay) {
             await prisma.folioTransaction.create({
               data: {
                 folioId: folio.id,
@@ -359,13 +377,7 @@ export async function POST(request: NextRequest) {
         }
 
         if (postedForStay > 0) {
-          await prisma.folio.update({
-            where: { id: folio.id },
-            data: {
-              totalCharges: folio.totalCharges,
-              closingBalance: folio.closingBalance,
-            },
-          });
+          await refreshStoredTotals(prisma, folio.id).catch(() => null);
         }
 
         // Auto-mark occupied room as DIRTY for daily stay-over cleaning
