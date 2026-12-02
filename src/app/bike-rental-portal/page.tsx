@@ -187,7 +187,7 @@ export default function BikeRentalPortalPage() {
       const res = await fetch('/api/bike-rentals/bikes', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: bikeId, status }),
+        body: JSON.stringify({ id: bikeId, vendorId: vendor.id, status }),
       });
       const j = await res.json();
       if (j.success) {
@@ -205,7 +205,7 @@ export default function BikeRentalPortalPage() {
     if (!vendor) return;
     if (!confirm('Are you sure you want to remove this bike from your fleet?')) return;
     try {
-      const res = await fetch(`/api/bike-rentals/bikes?id=${bikeId}`, { method: 'DELETE' });
+      const res = await fetch(`/api/bike-rentals/bikes?id=${bikeId}&vendorId=${encodeURIComponent(vendor.id)}`, { method: 'DELETE' });
       const j = await res.json();
       if (j.success) {
         toast.success('Bike removed from fleet');
@@ -401,6 +401,7 @@ export default function BikeRentalPortalPage() {
           <FleetTab
             bikes={bikes}
             loading={loading}
+            vendorId={vendor.id}
             onAddBike={() => setShowAddBikeModal(true)}
             onRentOut={handleRentOutClick}
             onUpdateStatus={handleUpdateBikeStatus}
