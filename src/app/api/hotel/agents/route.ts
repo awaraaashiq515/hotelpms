@@ -54,8 +54,11 @@ export async function GET(request: NextRequest) {
 
     const enriched = agents.map(agent => {
       const rel = agent.hotelRelations[0];
+      const { passwordHash: _passwordHash, pinCode: _pinCode, ...safeAgent } = agent;
+      void _passwordHash;
+      void _pinCode;
       return {
-        ...agent,
+        ...safeAgent,
         commissionRate: rel ? rel.commissionRate : agent.commissionRate,
         isBlocked: rel ? rel.isBlocked : false,
         blockedReason: rel ? rel.blockedReason : null,
@@ -138,9 +141,12 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      const { passwordHash: _existingHash, pinCode: _existingPin, ...safeExisting } = existing;
+      void _existingHash;
+      void _existingPin;
       return NextResponse.json({
         success: true,
-        data: existing,
+        data: safeExisting,
         message: `Agent "${existing.name}" is already registered. Added to your property list with ${commissionRate}% commission!`,
       });
     }
@@ -187,7 +193,10 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    return NextResponse.json({ success: true, data: agent, message: `Agent "${name}" registered! Code: ${agentCode}` });
+    const { passwordHash: _createdHash, pinCode: _createdPin, ...safeCreatedAgent } = agent;
+    void _createdHash;
+    void _createdPin;
+    return NextResponse.json({ success: true, data: safeCreatedAgent, message: `Agent "${name}" registered! Code: ${agentCode}` });
   } catch (error: any) {
     return apiError(error);
   }

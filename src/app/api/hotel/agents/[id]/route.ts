@@ -75,7 +75,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       });
     }
 
-    return NextResponse.json({ success: true, data: updated, message: 'Agent updated successfully.' });
+    const { passwordHash: _updatedHash, pinCode: _updatedPin, ...safeUpdated } = updated;
+    void _updatedHash;
+    void _updatedPin;
+    return NextResponse.json({ success: true, data: safeUpdated, message: 'Agent updated successfully.' });
   } catch (error: any) {
     return apiError(error);
   }
