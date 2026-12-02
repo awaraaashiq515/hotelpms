@@ -1,8 +1,30 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { apiResponse, apiError } from '@/lib/api-utils';
-import { getSession } from '@/lib/session';
+import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
+import { getSession, SessionPayload } from '@/lib/session';
 import { getWTUserFromRequest } from '@/lib/walkie-talkie-auth';
+
+// Resolve the caller's identity (staff session or walkie-talkie token) and their
+// effective property scope, same pattern as the sibling /api/hotel/laundry route.
+async function resolveCaller(req: NextRequest, bodyPropertyId?: string) {
+  const session = (await getSession()) as SessionPayload | null;
+  const staff = !session ? await getWTUserFromRequest(req) : null;
+  if (!session && !staff) return null;
+
+  const { searchParams } = new URL(req.url);
+  const paramPropId = searchParams.get('propertyId') || bodyPropertyId;
+  if (paramPropId && paramPropId !== 'all' && paramPropId !== 'null' && paramPropId !== 'undefined') {
+    return { session, staff, propertyId: paramPropId };
+  }
+  if (session) {
+    const adminProp = await resolveAdminProperty(session, prisma);
+    if (adminProp) return { session, staff, propertyId: adminProp };
+  }
+  if (staff?.propertyId) {
+    return { session, staff, propertyId: staff.propertyId };
+  }
+  return { session, staff, propertyId: 'default-property' };
+}
 
 // Ensure SQLite table exists
 let tableReady = false;
@@ -93,12 +115,17 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { propertyId, name, category, serviceType, price, turnaround, description } = body;
 
+    const caller = await resolveCaller(req, propertyId);
+    if (!caller) {
+      return apiError(new Error('Unauthorized'), 401);
+    }
+
     if (!name || price === undefined) {
       return apiError(new Error('Item name and price are required'), 400);
     }
 
     const id = 'lmi_' + Math.random().toString(36).substring(2, 10);
-    const targetPropId = propertyId || 'default-property';
+    const targetPropId = caller.propertyId;
 
     await prisma.$executeRawUnsafe(
       `INSERT INTO "LaundryMenuItem" ("id", "propertyId", "name", "category", "serviceType", "price", "turnaround", "description", "isActive") 
@@ -125,7 +152,21 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
     const { id, name, category, serviceType, price, turnaround, isActive } = body;
 
+    const caller = await resolveCaller(req, body.propertyId);
+    if (!caller) {
+      return apiError(new Error('Unauthorized'), 401);
+    }
+
     if (!id) return apiError(new Error('Item ID is required'), 400);
+
+    const existingRows: Array<{ id: string }> = await prisma.$queryRawUnsafe(
+      `SELECT "id" FROM "LaundryMenuItem" WHERE "id" = ? AND "propertyId" = ?`,
+      id,
+      caller.propertyId
+    );
+    if (!existingRows || existingRows.length === 0) {
+      return apiError(new Error('Item not found'), 404);
+    }
 
     await prisma.$executeRawUnsafe(
       `UPDATE "LaundryMenuItem" 
@@ -152,6 +193,20 @@ export async function DELETE(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
     if (!id) return apiError(new Error('Item ID is required'), 400);
+
+    const caller = await resolveCaller(req);
+    if (!caller) {
+      return apiError(new Error('Unauthorized'), 401);
+    }
+
+    const existingRows: Array<{ id: string }> = await prisma.$queryRawUnsafe(
+      `SELECT "id" FROM "LaundryMenuItem" WHERE "id" = ? AND "propertyId" = ?`,
+      id,
+      caller.propertyId
+    );
+    if (!existingRows || existingRows.length === 0) {
+      return apiError(new Error('Item not found'), 404);
+    }
 
     await prisma.$executeRawUnsafe(`DELETE FROM "LaundryMenuItem" WHERE "id" = ?`, id);
     return apiResponse({ success: true, message: 'Item removed from laundry menu!' });
