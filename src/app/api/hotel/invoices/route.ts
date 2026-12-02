@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { previewFolio } from '@/lib/hotel/folio-service';
 
 export async function GET(request: NextRequest) {
   try {
@@ -156,26 +157,31 @@ export async function GET(request: NextRequest) {
     });
 
     // Format Open Folios as PROFORMA / INTERIM BILLS (H7)
-    const formattedOpenFolios = openFolios.map((folio) => {
+    // Totals come from previewFolio — the same GST-aware ledger calculation the Folio
+    // screen, Night Audit and Checkout use (see folio-service.ts "N6": one due, everywhere).
+    // Summing only the folio's already-posted DEBIT/CREDIT transactions, as this used to do,
+    // misses the auto-GST that refreshStoredTotals has already folded into the stay's stored
+    // total at check-in — so this screen showed a lower "due" than Night Audit / the Folio
+    // screen for the same in-house guest.
+    const openFolioPreviews = await Promise.all(openFolios.map((folio) => previewFolio(prisma, folio)));
+    const formattedOpenFolios = openFolios.map((folio, idx) => {
       const reservation = folio.reservation;
       const guest = folio.guest;
-      const isComplimentary = Boolean(reservation?.waiveBill || reservation?.isOwnerGuest);
+      const { ctx, summary } = openFolioPreviews[idx];
+      const isComplimentary = ctx.complimentary;
 
       const gstNumber = (reservation?.gstNumber || guest?.gstNumber || '').trim().toUpperCase();
       const companyName = (reservation?.companyName || guest?.companyName || '').trim();
       const isB2B = Boolean(gstNumber || companyName);
 
-      const debitTransactions = folio.transactions.filter((t) => t.txnType === 'DEBIT') || [];
-      const creditTransactions = folio.transactions.filter((t) => t.txnType === 'CREDIT') || [];
+      const totalCharges = summary.charges;
+      const totalPaid = summary.payments;
+      const dueBalance = summary.balance;
 
-      const totalCharges = isComplimentary ? 0 : debitTransactions.reduce((s, t) => s + (t.debitAmount || 0), 0);
-      const totalPaid = isComplimentary ? 0 : creditTransactions.reduce((s, t) => s + (t.creditAmount || 0), 0);
-      const dueBalance = isComplimentary ? 0 : Math.max(0, totalCharges - totalPaid);
-
-      const totalTax = isComplimentary ? 0 : debitTransactions.reduce((s, t) => s + (t.taxAmount || 0), 0);
+      const totalTax = summary.tax;
       const cgst = Math.round((totalTax / 2) * 100) / 100;
       const sgst = Math.round((totalTax / 2) * 100) / 100;
-      const taxableAmount = Math.max(0, totalCharges - totalTax);
+      const taxableAmount = summary.taxable;
 
       const room = reservation?.rooms?.[0]?.room;
 
