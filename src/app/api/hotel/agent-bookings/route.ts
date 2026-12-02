@@ -7,6 +7,7 @@ import { sendBookingConfirmationEmail } from '@/lib/mail';
 export async function GET(request: NextRequest) {
   try {
     const session = await getSession();
+    if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status') || '';
@@ -43,7 +44,7 @@ export async function GET(request: NextRequest) {
     if (status && status !== 'ALL') where.status = status;
     if (agentId) where.agentId = agentId;
 
-    let bookings = await prisma.agentBooking.findMany({
+    const bookings = await prisma.agentBooking.findMany({
       where,
       include: {
         agent: { select: { id: true, name: true, agentCode: true, phone: true, commissionRate: true, companyName: true, city: true } },
@@ -51,23 +52,12 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    // If filtered by propertyId returned 0, fallback to finding all bookings matching status/agent
-    // so dashboard never shows blank if bookings were assigned to another property or portal default
-    if (bookings.length === 0 && where.propertyId) {
-      const fallbackWhere: any = {};
-      if (status && status !== 'ALL') fallbackWhere.status = status;
-      if (agentId) fallbackWhere.agentId = agentId;
-      const allBookings = await prisma.agentBooking.findMany({
-        where: fallbackWhere,
-        include: {
-          agent: { select: { id: true, name: true, agentCode: true, phone: true, commissionRate: true, companyName: true, city: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-      if (allBookings.length > 0) {
-        bookings = allBookings;
-      }
-    }
+    // Previously, a 0-result scoped query fell back to an org-wide lookup with
+    // no propertyId filter at all, so any property whose own agent bookings
+    // list was empty would see every other hotel's bookings (guest name,
+    // phone, email). That cross-tenant fallback has been removed: an empty
+    // scoped result now stays empty rather than leaking other properties'
+    // data.
 
     // Attach assigned room info from linked Reservation (if allotted) and notes
     const reservationIds = bookings.map((b) => b.reservationId).filter(Boolean) as string[];
