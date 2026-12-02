@@ -504,13 +504,19 @@ export default function HotelAdminRoomsPage() {
               room.status === 'OUT_OF_ORDER' || room.maintenanceStatus === 'UNDER_MAINTENANCE';
             const isAvailable = !isOccupied && !isMaintenance;
             const guest = room.activeGuest;
+            // A4: the guest stayed past the booked departure date. The API (getCanonicalHotelStatus)
+            // already computes this on every room — it just wasn't being read here, so front desk had
+            // no way to see an overstay on this board short of opening each occupied room individually.
+            const isOverstay = isOccupied && Boolean(room.isOverstay);
 
             return (
               <div
                 key={room.id}
                 onClick={() => handleRoomCardClick(room)}
                 className={`relative group rounded-2xl border transition-all duration-200 p-3.5 flex flex-col justify-between cursor-pointer select-none ${
-                  isOccupied
+                  isOverstay
+                    ? 'bg-gradient-to-br from-[#2e1212]/90 via-[#260f0f]/90 to-[#1a0e0e]/95 border-red-500/50 hover:border-red-400 shadow-lg shadow-red-950/30 hover:scale-[1.01]'
+                    : isOccupied
                     ? 'bg-gradient-to-br from-[#1b122e]/90 via-[#150f26]/90 to-[#0e0c1a]/95 border-purple-500/40 hover:border-purple-400 shadow-lg shadow-purple-950/20 hover:scale-[1.01]'
                     : isMaintenance
                     ? 'bg-amber-950/20 border-amber-500/40 hover:border-amber-400'
@@ -549,7 +555,9 @@ export default function HotelAdminRoomsPage() {
                       {/* Status Badge */}
                       <span
                         className={`text-[9.5px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider ${
-                          isOccupied
+                          isOverstay
+                            ? 'bg-red-600 text-white shadow-sm'
+                            : isOccupied
                             ? 'bg-purple-600 text-white shadow-sm'
                             : isMaintenance
                             ? 'bg-amber-500 text-slate-950 font-black'
@@ -558,7 +566,9 @@ export default function HotelAdminRoomsPage() {
                             : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                         }`}
                       >
-                        {isOccupied
+                        {isOverstay
+                          ? `⏰ ${room.overstayDays}d Overstay`
+                          : isOccupied
                           ? 'Occupied'
                           : isMaintenance
                           ? 'Maint'
@@ -581,7 +591,13 @@ export default function HotelAdminRoomsPage() {
 
                   {/* ── CASE 1: OCCUPIED ROOM (SHOW GUEST DETAILS) ── */}
                   {isOccupied && guest ? (
-                    <div className="p-2.5 rounded-xl bg-purple-950/40 border border-purple-500/30 space-y-1.5 my-1.5 animate-in fade-in duration-150">
+                    <div
+                      className={`p-2.5 rounded-xl border space-y-1.5 my-1.5 animate-in fade-in duration-150 ${
+                        isOverstay
+                          ? 'bg-red-950/40 border-red-500/40'
+                          : 'bg-purple-950/40 border-purple-500/30'
+                      }`}
+                    >
                       <div className="flex items-center justify-between gap-1">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <div className="w-5 h-5 rounded-full bg-purple-500/30 flex items-center justify-center text-purple-300 shrink-0">
@@ -606,10 +622,17 @@ export default function HotelAdminRoomsPage() {
                       </div>
 
                       {/* Dates */}
-                      <div className="flex items-center justify-between text-[10px] text-purple-200/90 font-medium pt-0.5 border-t border-purple-500/20">
+                      <div
+                        className={`flex items-center justify-between text-[10px] font-medium pt-0.5 border-t ${
+                          isOverstay
+                            ? 'text-red-200 border-red-500/30 font-black'
+                            : 'text-purple-200/90 border-purple-500/20'
+                        }`}
+                      >
                         <span className="flex items-center gap-1">
-                          <Calendar size={10} className="text-purple-400" />
+                          <Calendar size={10} className={isOverstay ? 'text-red-400' : 'text-purple-400'} />
                           {guest.arrivalDate} → {guest.departureDate}
+                          {isOverstay && ' (expected)'}
                         </span>
                       </div>
 
