@@ -9,12 +9,12 @@ export async function POST(req: NextRequest) {
   try {
     const session: any = await getSession();
     if (!session || !['RESTAURANTS_ADMIN', 'HOTEL_ADMIN', 'OWNER', 'ADMIN', 'SUPER_ADMIN'].includes(session.role)) {
-      return apiError('Unauthorized', 401);
+      return apiError(new Error('Unauthorized'), 401);
     }
 
     const { propertyId: requestedId } = await req.json();
     if (!requestedId) {
-      return apiError('Property ID is required', 400);
+      return apiError(new Error('Property ID is required'), 400);
     }
 
     // Security: the property must belong to this user's organization
@@ -22,14 +22,14 @@ export async function POST(req: NextRequest) {
     try {
       propertyId = (await resolveAuthorizedPropertyId(session, { propertyId: requestedId }, prisma)) as string;
     } catch (e: any) {
-      if (e instanceof PropertyAccessError) return apiError(e.message, e.status);
+      if (e instanceof PropertyAccessError) return apiError(e, e.status);
       throw e;
     }
 
     // Safety: take a full backup first; stop if it fails
     const safety = await createPropertyBackup(propertyId, 'MANUAL');
     if (!safety.success) {
-      return apiError('Could not take a safety backup before reset, so nothing was deleted: ' + safety.error, 500);
+      return apiError(new Error('Could not take a safety backup before reset, so nothing was deleted: ' + safety.error), 500);
     }
 
     // Begin Reset Transaction

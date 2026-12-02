@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
     // support (SUPER_ADMIN) may run it.
     const session: any = await getSession();
     if (!session || session.role !== 'SUPER_ADMIN') {
-      return apiError('Restore is done by GuestFlow support for safety. Please contact support with your backup file.', 403);
+      return apiError(new Error('Restore is done by GuestFlow support for safety. Please contact support with your backup file.'), 403);
     }
 
     const { backupData, targetPropertyId } = await req.json();
