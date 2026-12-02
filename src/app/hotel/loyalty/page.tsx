@@ -20,12 +20,13 @@ const INITIAL_REWARDS: Reward[] = [
   { id: '6', name: 'Free Night Suite Upgrade', description: 'One complimentary night in Premium Executive Suite', pointsCost: 8000, category: 'UPGRADE', minTier: 'PLATINUM', stock: 5, imageEmoji: '🏨' },
 ];
 
-const INITIAL_HISTORY: PointsEntry[] = [
-  { id: '1', date: new Date().toISOString().split('T')[0], description: 'Stay Reward - Executive Room 204', points: 350, type: 'EARN', balance: 3250, reservationNo: 'RES-2026-089' },
-  { id: '2', date: '2026-07-20', description: 'Spa Wellness Treatment', points: 150, type: 'EARN', balance: 2900 },
-  { id: '3', date: '2026-07-15', description: 'Redeemed: Free Breakfast Voucher', points: -800, type: 'REDEEM', balance: 2750 },
-  { id: '4', date: '2026-07-10', description: 'Welcome Loyalty Bonus', points: 500, type: 'ADJUST', balance: 3550 },
-];
+// No points-history log is persisted on the server yet (Issue/Adjust Points only
+// updates Guest.loyaltyPoints), so this starts empty rather than with sample rows —
+// those used to show up as real guest activity (name, date, reservation number) that
+// never happened, and disagreed with "Total Points Pool", which IS real (it's summed
+// from actual guest.loyaltyPoints). Entries added via the modal this session still show
+// here, but don't survive a refresh — there's nowhere server-side to reload them from.
+const INITIAL_HISTORY: PointsEntry[] = [];
 
 export default function LoyaltyPage() {
   const [tab, setTab] = useState<'rewards' | 'history' | 'tiers'>('rewards');
