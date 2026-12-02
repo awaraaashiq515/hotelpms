@@ -75,7 +75,11 @@ export const HotelAdminSidebar: React.FC = () => {
       icon: BedDouble,
       subItems: [
         { name: 'All Rooms', path: `${p}/hoteladmin/rooms` },
-        { name: 'Occupancy Board', path: `${p}/hoteladmin/rooms?view=board` },
+        // This used to link to `${p}/hoteladmin/rooms?view=board`, but that page
+        // ignores the `view` param entirely and just renders the same grid as
+        // "All Rooms" — a dead link with no board behind it. /hotel/rooms/board
+        // is the page that actually renders the board view (RoomStatusBoardView).
+        { name: 'Occupancy Board', path: '/hotel/rooms/board' },
       ],
     },
     // ── Guest Self-Service & QR ──
