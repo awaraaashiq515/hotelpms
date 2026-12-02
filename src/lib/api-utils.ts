@@ -102,12 +102,8 @@ export function getMultiTenantWhere(session: any, propertyIdParam?: string | nul
   if (isOrgAdmin) {
     if (!organizationId) {
       console.warn('[Security] Admin session missing organizationId. Restricted to home property.');
-      // If we don't have organizationId, we can't search "all properties", 
-      // but we can at least return their home property.
-      const fallbackId = (propertyIdParam && propertyIdParam !== 'all' && propertyIdParam !== 'null' && propertyIdParam !== 'undefined') 
-                        ? propertyIdParam 
-                        : sessionPropId;
-      return { propertyId: fallbackId || 'none' };
+      // Security: without an organization we cannot verify a requested property — use the home property only.
+      return { propertyId: sessionPropId || 'none' };
     }
     
     // Explicit property selection takes priority
@@ -119,9 +115,9 @@ export function getMultiTenantWhere(session: any, propertyIdParam?: string | nul
     return { property: { organizationId } };
   }
 
-  // 3. POSSYSTEM / STAFF: Strictly restricted to their home property
-  const finalPropId = (propertyIdParam && propertyIdParam !== 'null' && propertyIdParam !== 'undefined') ? propertyIdParam : sessionPropId;
-  return { propertyId: finalPropId || 'none' };
+  // 3. POSSYSTEM / STAFF: Strictly restricted to their home property.
+  // Security: a propertyId from the request is ignored for staff (it used to override the session).
+  return { propertyId: sessionPropId || 'none' };
 }
 
 /**

@@ -2,9 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
 import { getSession } from '@/lib/session';
+import { getJwtKey } from '@/lib/jwt-secret';
 
-const secretKey = process.env.JWT_SECRET || 'super-secret-default-key-change-it-in-prod';
-const key = new TextEncoder().encode(secretKey);
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;

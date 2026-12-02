@@ -3,16 +3,15 @@ import { writeFile } from 'fs/promises';
 import { join } from 'path';
 import { jwtVerify } from 'jose';
 import fs from 'fs';
+import { getJwtKey } from '@/lib/jwt-secret';
 
-const secretKey = process.env.JWT_SECRET || 'super-secret-default-key-change-it-in-prod';
-const key = new TextEncoder().encode(secretKey);
 
 async function verifySinger(request: NextRequest) {
   const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
   if (!authHeader || !authHeader.startsWith('Bearer ')) return false;
   const token = authHeader.substring(7);
   try {
-    const { payload } = await jwtVerify(token, key, { algorithms: ['HS256'] });
+    const { payload } = await jwtVerify(token, getJwtKey(), { algorithms: ['HS256'] });
     return payload && payload.type === 'SINGER_PORTAL';
   } catch (err) {
     return false;

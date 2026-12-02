@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
+import { getJwtKey } from '@/lib/jwt-secret';
 
-const secretKey = process.env.JWT_SECRET || 'super-secret-default-key-change-it-in-prod';
-const key = new TextEncoder().encode(secretKey);
 
 async function verifyGuestToken(request: NextRequest) {
   const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
@@ -12,7 +11,7 @@ async function verifyGuestToken(request: NextRequest) {
   }
   const token = authHeader.substring(7);
   try {
-    const result = await jwtVerify(token, key, { algorithms: ['HS256'] });
+    const result = await jwtVerify(token, getJwtKey(), { algorithms: ['HS256'] });
     const payload = result.payload;
     if (!payload || payload.type !== 'GUEST_PORTAL' || !payload.guestId) {
       return null;

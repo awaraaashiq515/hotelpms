@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
+import { getSession } from '@/lib/session';
+import { prisma } from '@/lib/prisma';
+import { resolveAuthorizedPropertyId, PropertyAccessError } from '@/lib/property-access';
 
 const PROJECT_DIR = process.cwd();
 const DEFAULT_BASE_DIR = path.join(os.homedir(), 'Desktop', 'Hotel-PMS-Backups');
@@ -128,8 +131,23 @@ function locateBackupFolder(safeName: string, propCode: string): string | null {
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const name = searchParams.get('name');
-  const propertyCode = searchParams.get('propertyCode') || '';
+  const propertyCode = (searchParams.get('propertyCode') || '').replace(/[^a-zA-Z0-9_-]/g, '');
   const requestedFormat = searchParams.get('format') || 'json'; // default to json
+
+  // Security: backups hold every guest's data. Owners/admins only, own property only.
+  const session: any = await getSession();
+  if (!session) return new NextResponse('Unauthorized', { status: 401 });
+  const BACKUP_ROLES = ['SUPER_ADMIN', 'HOTEL_ADMIN', 'RESTAURANTS_ADMIN', 'ADMIN', 'OWNER'];
+  if (!BACKUP_ROLES.includes(session.role)) return new NextResponse('Forbidden', { status: 403 });
+  if (session.role !== 'SUPER_ADMIN') {
+    if (!propertyCode) return new NextResponse('propertyCode is required', { status: 400 });
+    try {
+      await resolveAuthorizedPropertyId(session, { propertyCode }, prisma);
+    } catch (e: any) {
+      if (e instanceof PropertyAccessError) return new NextResponse(e.message, { status: e.status });
+      throw e;
+    }
+  }
 
   if (!name) {
     return new NextResponse('Missing backup name parameter', { status: 400 });

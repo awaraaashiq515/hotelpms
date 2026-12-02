@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
+import { getJwtKey } from '@/lib/jwt-secret';
 
-const secretKey = process.env.JWT_SECRET || 'super-secret-default-key-change-it-in-prod';
-const key = new TextEncoder().encode(secretKey);
 
 async function verifyRoomPortalToken(request: NextRequest) {
   const authHeader = request.headers.get('Authorization') || '';
@@ -13,7 +12,7 @@ async function verifyRoomPortalToken(request: NextRequest) {
     return null;
   }
   try {
-    const { payload } = await jwtVerify(token, key, { algorithms: ['HS256'] });
+    const { payload } = await jwtVerify(token, getJwtKey(), { algorithms: ['HS256'] });
     if ((payload as any).type !== 'ROOM_PORTAL') {
       return null;
     }

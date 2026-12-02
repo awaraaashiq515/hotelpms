@@ -46,12 +46,29 @@ export function KycUploadModal({
   const [fullViewOpen, setFullViewOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [origin, setOrigin] = useState('');
+  const [scanToken, setScanToken] = useState('');
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setOrigin(window.location.origin);
     }
   }, []);
+
+  // Security: the phone scan link carries a 30-minute token for this one guest
+  useEffect(() => {
+    if (!isOpen || !booking?.guest?.id) return;
+    setScanToken('');
+    fetch('/api/hotel/kyc/scan-token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guestId: booking.guest.id, reservationId: booking.id }),
+    })
+      .then((r) => r.json())
+      .then((d) => { if (d?.token) setScanToken(d.token); })
+      .catch(() => {});
+  }, [isOpen, booking?.guest?.id, booking?.id]);
+
+  const scanUrl = `${origin}/kyc-scan?guestId=${booking?.guest?.id}&bookingNo=${booking?.bookingNo}&token=${encodeURIComponent(scanToken)}`;
 
   // Live WebCam states
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -391,11 +408,11 @@ export function KycUploadModal({
                 </p>
               </div>
 
-              {booking.guest?.id && origin && (
+              {booking.guest?.id && origin && scanToken && (
                 <div className="flex flex-col items-center justify-center gap-3">
                   <div className="p-3 bg-white rounded-2xl shadow-xl border-4 border-indigo-500/30">
                     <QRCodeSVG
-                      value={`${origin}/kyc-scan?guestId=${booking.guest.id}&bookingNo=${booking.bookingNo}`}
+                      value={scanUrl}
                       size={160}
                       level="M"
                       includeMargin={false}
@@ -406,7 +423,7 @@ export function KycUploadModal({
                     <button
                       type="button"
                       onClick={() => {
-                        const url = `${origin}/kyc-scan?guestId=${booking.guest.id}&bookingNo=${booking.bookingNo}`;
+                        const url = scanUrl;
                         navigator.clipboard.writeText(url);
                         toast.success('Mobile KYC Link copied to clipboard!');
                       }}
@@ -415,7 +432,7 @@ export function KycUploadModal({
                       <Copy size={12} /> Copy Link
                     </button>
                     <a
-                      href={`${origin}/kyc-scan?guestId=${booking.guest.id}&bookingNo=${booking.bookingNo}`}
+                      href={scanUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="px-3 py-1.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 text-[11px] font-bold flex items-center gap-1.5 transition-colors border border-indigo-500/30"

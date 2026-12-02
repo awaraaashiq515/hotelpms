@@ -1,11 +1,12 @@
 import { jwtVerify, SignJWT } from 'jose'
 import { prisma } from './prisma'
+import { getJwtKey } from './jwt-secret'
 
 const FIREBASE_MOCK_MODE = process.env.FIREBASE_MOCK_MODE === 'true'
 
 function getKey() {
-  const secretKey = process.env.JWT_SECRET || 'walkie-talkie-super-secret-key-change-in-production'
-  return new TextEncoder().encode(secretKey)
+  // Security: no public fallback secret in production (see lib/jwt-secret.ts)
+  return getJwtKey()
 }
 
 export type WTTokenPayload = {
