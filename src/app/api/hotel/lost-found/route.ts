@@ -69,11 +69,13 @@ export async function GET(request: NextRequest) {
       // Raw SQL fallback for hot-reload dev server
       try {
         let sql = `SELECT * FROM "LostItem"`;
+        const sqlParams: string[] = [];
         if (whereClause.propertyId) {
-          sql += ` WHERE "propertyId" = '${whereClause.propertyId}'`;
+          sql += ` WHERE "propertyId" = ?`;
+          sqlParams.push(String(whereClause.propertyId));
         }
         sql += ` ORDER BY "createdAt" DESC`;
-        items = await prisma.$queryRawUnsafe(sql);
+        items = await prisma.$queryRawUnsafe(sql, ...sqlParams);
       } catch (e) {
         console.warn('[LostFound API GET raw fallback]', e);
         items = [];
