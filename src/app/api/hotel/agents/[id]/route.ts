@@ -17,8 +17,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       travelId, gstNumber, panNumber, idType, idNumber, allowedDaysAhead
     } = body;
 
-    const agent = await prisma.travelAgent.findUnique({
-      where: { id },
+    // Scoped to this property (own or via AgentHotelRelation) so one hotel can't
+    // edit — or even read — another hotel's agent by guessing its id.
+    const agent = await prisma.travelAgent.findFirst({
+      where: {
+        id,
+        OR: [
+          { propertyId: session.propertyId! },
+          { hotelRelations: { some: { propertyId: session.propertyId! } } },
+        ],
+      },
     });
     if (!agent) {
       return NextResponse.json({ success: false, message: 'Agent not found.' }, { status: 404 });
@@ -75,7 +83,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       });
     }
 
-    return NextResponse.json({ success: true, data: updated, message: 'Agent updated successfully.' });
+    const { passwordHash: _updatedHash, ...safeUpdated } = updated;
+    void _updatedHash;
+    return NextResponse.json({ success: true, data: safeUpdated, message: 'Agent updated successfully.' });
   } catch (error: any) {
     return apiError(error);
   }
