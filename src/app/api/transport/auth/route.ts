@@ -2,9 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { SignJWT } from 'jose';
 import bcrypt from 'bcryptjs';
+import { getJwtKey } from '@/lib/jwt-secret';
 
-const secretKey = process.env.JWT_SECRET || 'super-secret-default-key-change-it-in-prod';
-const key = new TextEncoder().encode(secretKey);
 
 // POST /api/transport/auth — Driver Login & Register (Refreshed)
 export async function POST(request: NextRequest) {
@@ -74,7 +73,7 @@ export async function POST(request: NextRequest) {
         .setProtectedHeader({ alg: 'HS256' })
         .setIssuedAt()
         .setExpirationTime('30d')
-        .sign(key);
+        .sign(getJwtKey());
 
       return NextResponse.json({
         success: true,
@@ -113,7 +112,7 @@ export async function POST(request: NextRequest) {
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt()
       .setExpirationTime('30d')
-      .sign(key);
+      .sign(getJwtKey());
 
     return NextResponse.json({
       success: true,

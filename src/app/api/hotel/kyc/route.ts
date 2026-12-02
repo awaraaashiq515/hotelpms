@@ -3,6 +3,48 @@ import { prisma } from '@/lib/prisma';
 import { writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
 import { existsSync } from 'fs';
+import { getSession } from '@/lib/session';
+import { resolveAuthorizedPropertyId, canAccessProperty, PropertyAccessError } from '@/lib/property-access';
+import { verifyKycScanToken, KycScanClaims } from '@/lib/kyc-scan-token';
+
+/*
+ * Security (KYC):
+ *  - Listing guests needs a signed-in staff user and only shows that user's property.
+ *  - One guest can be read/updated by staff of that guest's property, or by the phone
+ *    scan page holding a short-lived token made for exactly that guest (see /api/hotel/kyc/scan-token).
+ *  - Token holders get the ID number masked.
+ */
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+const ALLOWED_EXT = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+
+function maskId(v?: string | null): string {
+  if (!v) return '';
+  const t = String(v).replace(/\s+/g, '');
+  return t.length <= 4 ? '****' : 'XXXX-XXXX-' + t.slice(-4);
+}
+
+function readToken(request: NextRequest): string | null {
+  return request.headers.get('x-kyc-token') || new URL(request.url).searchParams.get('token');
+}
+
+type KycAccess = { staff: any | null; claims: KycScanClaims | null };
+
+async function accessForGuest(request: NextRequest, guestId: string): Promise<KycAccess | null> {
+  const [session, claims] = await Promise.all([getSession(), verifyKycScanToken(readToken(request))]);
+  if (claims && claims.guestId === guestId) return { staff: null, claims };
+  if (session) {
+    const guest = await prisma.guest.findUnique({ where: { id: guestId }, select: { organizationId: true } });
+    if (!guest) return null;
+    if (session.role === 'SUPER_ADMIN' || (session.organizationId && session.organizationId === guest.organizationId)) {
+      return { staff: session, claims: null };
+    }
+  }
+  return null;
+}
+
+function denied() {
+  return NextResponse.json({ success: false, message: 'Not allowed. Please open the KYC link from the booking screen again.' }, { status: 403 });
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -13,18 +55,25 @@ export async function GET(request: NextRequest) {
     const propertyCode = searchParams.get('propertyCode');
 
     if (listActive) {
-      let propertyIdFilter: string | undefined = undefined;
-      if (propertyCode) {
-        const prop = await prisma.property.findUnique({
-          where: { code: propertyCode },
-          select: { id: true },
-        });
-        if (prop) propertyIdFilter = prop.id;
+      // Security: staff only, own property only (was: open to anyone, all hotels)
+      const session = await getSession();
+      if (!session) {
+        return NextResponse.json({ success: false, message: 'Please sign in to see the KYC list.' }, { status: 401 });
+      }
+      let propertyIdFilter: string | null = null;
+      try {
+        propertyIdFilter = await resolveAuthorizedPropertyId(session, { propertyCode }, prisma);
+      } catch (e: any) {
+        if (e instanceof PropertyAccessError) return NextResponse.json({ success: false, message: e.message }, { status: e.status });
+        throw e;
+      }
+      if (!propertyIdFilter) {
+        return NextResponse.json({ success: false, message: 'No property selected' }, { status: 400 });
       }
 
       const activeReservations = await prisma.reservation.findMany({
         where: {
-          ...(propertyIdFilter ? { propertyId: propertyIdFilter } : {}),
+          propertyId: propertyIdFilter,
           status: { in: ['CONFIRMED', 'CHECKED_IN'] },
         },
         orderBy: { arrivalDate: 'desc' },
@@ -59,7 +108,7 @@ export async function GET(request: NextRequest) {
           roomNumber: roomNum,
           roomType: r.roomType?.name || 'Standard',
           idType: r.guest?.idType || 'Aadhaar Card',
-          idNumber: r.guest?.idNumber || '',
+          idNumber: maskId(r.guest?.idNumber),
           isVerified,
           documentUrl: doc?.documentUrl || null,
         };
@@ -91,6 +140,15 @@ export async function GET(request: NextRequest) {
 
       if (!reservation) {
         return NextResponse.json({ success: false, message: 'Reservation not found' }, { status: 404 });
+      }
+
+      // Security: staff of this property, or a scan token for this guest/reservation
+      {
+        const [session, claims] = await Promise.all([getSession(), verifyKycScanToken(readToken(request))]);
+        const tokenOk = !!claims && (claims.reservationId === reservation.id || claims.guestId === reservation.guestId);
+        const staffOk = !!session && (await canAccessProperty(session, reservation.propertyId, prisma));
+        if (!tokenOk && !staffOk) return denied();
+        if (!staffOk && reservation.guest) (reservation.guest as any).idNumber = maskId(reservation.guest.idNumber);
       }
 
       return NextResponse.json({
@@ -131,6 +189,13 @@ export async function GET(request: NextRequest) {
 
       if (!guest) {
         return NextResponse.json({ success: false, message: 'Guest not found' }, { status: 404 });
+      }
+
+      // Security: staff of the guest's organization, or a scan token for this guest
+      {
+        const access = await accessForGuest(request, guestId);
+        if (!access) return denied();
+        if (!access.staff) (guest as any).idNumber = maskId(guest.idNumber);
       }
 
       const reservation = guest.reservations?.[0] || null;
@@ -177,6 +242,7 @@ export async function POST(request: NextRequest) {
     let extraEmail = '';
     let extraMobile = '';
     let extraAddress = '';
+    const pendingWrites: { path: string; buffer: Buffer }[] = [];
 
     if (contentType.includes('multipart/form-data')) {
       const formData = await request.formData();
@@ -194,8 +260,11 @@ export async function POST(request: NextRequest) {
         const buffer = Buffer.from(bytes);
         const cleanName = (file.name || 'kyc_proof.jpg').replace(/[^a-zA-Z0-9.-]/g, '_');
         const filename = `${Date.now()}-${cleanName}`;
-        const filePath = join(uploadsDir, filename);
-        await writeFile(filePath, buffer);
+        const extOk = ALLOWED_EXT.includes((cleanName.split('.').pop() || '').toLowerCase());
+        if (!extOk || buffer.length > MAX_UPLOAD_BYTES) {
+          return NextResponse.json({ success: false, message: 'Upload a JPG, PNG, WEBP or PDF up to 8 MB.' }, { status: 400 });
+        }
+        pendingWrites.push({ path: join(uploadsDir, filename), buffer });
         uploadedUrl = `/api/images/kyc/${filename}`;
       } else {
         const rawUrl = formData.get('documentUrl') as string | null;
@@ -226,9 +295,11 @@ export async function POST(request: NextRequest) {
           buffer = Buffer.from(body.base64Image, 'base64');
         }
 
+        if (buffer.length > MAX_UPLOAD_BYTES) {
+          return NextResponse.json({ success: false, message: 'Image is larger than 8 MB.' }, { status: 400 });
+        }
         const filename = `camera_${Date.now()}.${ext}`;
-        const filePath = join(uploadsDir, filename);
-        await writeFile(filePath, buffer);
+        pendingWrites.push({ path: join(uploadsDir, filename), buffer });
         uploadedUrl = `/api/images/kyc/${filename}`;
       } else if (body.documentUrl) {
         uploadedUrl = body.documentUrl;
@@ -246,6 +317,16 @@ export async function POST(request: NextRequest) {
     if (!guestId) {
       return NextResponse.json({ success: false, message: 'guestId or valid reservationId is required' }, { status: 400 });
     }
+
+    // Security: only staff of this guest's hotel or the scan token for this guest may save KYC
+    const access = await accessForGuest(request, guestId);
+    if (!access) return denied();
+
+    // A document URL from the client must point to our own KYC store
+    if (uploadedUrl) uploadedUrl = uploadedUrl.split('?')[0];
+    if (uploadedUrl && !uploadedUrl.startsWith('/api/images/kyc/')) uploadedUrl = '';
+
+    for (const w of pendingWrites) await writeFile(w.path, w.buffer);
 
     // Update guest record
     const updateData: any = {};
@@ -280,7 +361,7 @@ export async function POST(request: NextRequest) {
       data: {
         guestId,
         idType,
-        idNumber,
+        idNumber: access.staff ? idNumber : maskId(idNumber),
         documentUrl: uploadedUrl,
         document: createdDoc,
       }

@@ -1,16 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
+import { getJwtKey } from '@/lib/jwt-secret';
 
-const secretKey = process.env.JWT_SECRET || 'super-secret-default-key-change-it-in-prod';
-const key = new TextEncoder().encode(secretKey);
 
 async function getSingerFromRequest(request: NextRequest) {
   const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.substring(7);
   try {
-    const { payload } = await jwtVerify(token, key, { algorithms: ['HS256'] });
+    const { payload } = await jwtVerify(token, getJwtKey(), { algorithms: ['HS256'] });
     if (payload && payload.type === 'SINGER_PORTAL' && payload.singerId) {
       return await prisma.singer.findUnique({
         where: { id: payload.singerId as string }

@@ -3,7 +3,18 @@ import { setProjectStatus } from '@/lib/project-status';
 import fs from 'fs';
 import path from 'path';
 
-const SYSTEM_SECRET = "M4ster@305"; 
+import { timingSafeEqual } from 'crypto';
+
+// The control key now lives ONLY in the hosting settings (env SYSTEM_CONTROL_SECRET).
+// If it is not set, this endpoint is switched off. The old key was in the source code
+// and must be treated as leaked.
+function keyMatches(key: string | null): boolean {
+  const secret = process.env.SYSTEM_CONTROL_SECRET || '';
+  if (!secret || secret.length < 24 || !key) return false;
+  const a = Buffer.from(key);
+  const b = Buffer.from(secret);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 // Helper function to delete folder
 const wipeProject = () => {
@@ -17,7 +28,7 @@ const wipeProject = () => {
 };
 
 async function handleAction(key: string | null, action: string | null, message?: string) {
-  if (key !== SYSTEM_SECRET) {
+  if (!keyMatches(key)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -53,12 +64,7 @@ export async function POST(req: Request) {
   }
 }
 
-// Support for GET (Browser Link Hit)
-export async function GET(req: Request) {
-  const { searchParams } = new URL(req.url);
-  const key = searchParams.get('key');
-  const action = searchParams.get('action');
-  const message = searchParams.get('message') || undefined;
-
-  return await handleAction(key, action, message);
+// GET removed: a key in a URL ends up in browser history and server logs.
+export async function GET() {
+  return NextResponse.json({ error: "Method Not Allowed" }, { status: 405 });
 }

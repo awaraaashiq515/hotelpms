@@ -2,8 +2,7 @@ import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { jwtVerify } from 'jose'
 
-const secretKey = process.env.JWT_SECRET || 'super-secret-default-key-change-it-in-prod'
-const key = new TextEncoder().encode(secretKey)
+import { getJwtKey } from '@/lib/jwt-secret'
 
 // ─── Security Attack Detection Patterns ─────────────────────────
 const SQL_PATTERNS = [
@@ -36,6 +35,41 @@ function getClientIP(req: NextRequest): string {
     req.headers.get('x-real-ip') ||
     '0.0.0.0'
   );
+}
+
+// ── CORS (security) ───────────────────────────────────────────────
+// Before: every website's Origin was echoed back WITH credentials, so any site could
+// call the API as the logged-in hotel user. Now only our own sites/apps may.
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://ordermintpms.tech', 'https://www.ordermintpms.tech',
+  'https://ordermint.in', 'https://www.ordermint.in',
+  'capacitor://localhost', 'ionic://localhost', 'https://localhost', 'http://localhost',
+]
+const EXTRA_ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)
+
+function isPublicApi(pathname: string): boolean {
+  return pathname.startsWith('/api/public/') || pathname.startsWith('/api/website/')
+}
+
+function setCorsHeaders(response: NextResponse, request: NextRequest, pathname: string) {
+  const origin = request.headers.get('origin')
+  if (!origin) return
+  if (isPublicApi(pathname)) {
+    // Public, read-only website APIs: any site, but never with cookies
+    response.headers.set('Access-Control-Allow-Origin', '*')
+  } else {
+    const allowed =
+      origin === request.nextUrl.origin ||
+      DEFAULT_ALLOWED_ORIGINS.includes(origin) ||
+      EXTRA_ALLOWED_ORIGINS.includes(origin) ||
+      /^https?:\/\/localhost(:\d+)?$/.test(origin)
+    if (!allowed) return
+    response.headers.set('Access-Control-Allow-Origin', origin)
+    response.headers.set('Access-Control-Allow-Credentials', 'true')
+    response.headers.set('Vary', 'Origin')
+  }
+  response.headers.set('Access-Control-Allow-Methods', 'GET,DELETE,PATCH,POST,PUT,OPTIONS')
+  response.headers.set('Access-Control-Allow-Headers', 'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, Cookie, X-Kyc-Token')
 }
 
 /**
@@ -105,10 +139,7 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith('/api/')) {
     if (request.method === 'OPTIONS') {
       const response = new NextResponse(null, { status: 204 })
-      response.headers.set('Access-Control-Allow-Credentials', 'true')
-      response.headers.set('Access-Control-Allow-Origin', origin)
-      response.headers.set('Access-Control-Allow-Methods', 'GET,DELETE,PATCH,POST,PUT,OPTIONS')
-      response.headers.set('Access-Control-Allow-Headers', 'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, Cookie')
+      setCorsHeaders(response, request, pathname)
       return response
     }
   }
@@ -140,7 +171,7 @@ export async function proxy(request: NextRequest) {
     if (isBlockedRoute) {
       if (sessionCookie) {
         try {
-          const verified = await jwtVerify(sessionCookie, key)
+          const verified = await jwtVerify(sessionCookie, getJwtKey())
           if (verified?.payload) {
             const role = verified.payload.role as string
             const pCode = verified.payload.propertyCode as string | undefined
@@ -258,7 +289,7 @@ export async function proxy(request: NextRequest) {
   let payload: any = null
   if (sessionCookie) {
     try {
-      const verified = await jwtVerify(sessionCookie, key)
+      const verified = await jwtVerify(sessionCookie, getJwtKey())
       payload = verified.payload
     } catch (err) {
       // If token is invalid for a protected route, redirect to login
@@ -276,6 +307,25 @@ export async function proxy(request: NextRequest) {
   const userRole = payload?.role as string | undefined
   const isHotelRole = userRole === 'HOTEL_ADMIN' || userRole === 'HOTEL_MANAGER' || (userRole ? userRole.startsWith('HOTEL_') : false) || payload?.propertyType === 'HOTEL'
   
+  // ── Security: owner-only Admin panel, and staff stay on their own property ──
+  if (payload) {
+    const role = userRole || ''
+    const OWNER_ROLES = ['SUPER_ADMIN', 'HOTEL_ADMIN', 'RESTAURANTS_ADMIN', 'ADMIN', 'OWNER']
+    const isHotelAdminPanel = strippedPathname === '/hoteladmin' || strippedPathname.startsWith('/hoteladmin/')
+    if (isHotelAdminPanel && !OWNER_ROLES.includes(role)) {
+      // Receptionists, managers and other staff use the Hotel Dashboard, not the owner panel
+      return NextResponse.redirect(new URL(isHotelRole ? '/hotel' : '/login', request.url))
+    }
+    if (hasPropertyCode && isDashboardRoute && !OWNER_ROLES.includes(role)) {
+      const urlCode = (parts[0] || '').toLowerCase()
+      const own = [payload.propertyCode, payload.propertySlug].filter(Boolean).map((x: string) => String(x).toLowerCase())
+      if (own.length && !own.includes(urlCode)) {
+        // A staff user typed another hotel's code → back to their own hotel
+        return NextResponse.redirect(new URL(`/${own[0]}${strippedPathname}`, request.url))
+      }
+    }
+  }
+
   const getOperationsUrl = () => {
     // Hotel Owner → Hotel Admin Live Dashboard
     if (userRole === 'HOTEL_ADMIN') {
@@ -657,10 +707,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (pathname.startsWith('/api/')) {
-    response.headers.set('Access-Control-Allow-Credentials', 'true')
-    response.headers.set('Access-Control-Allow-Origin', origin)
-    response.headers.set('Access-Control-Allow-Methods', 'GET,DELETE,PATCH,POST,PUT,OPTIONS')
-    response.headers.set('Access-Control-Allow-Headers', 'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization, Cookie')
+    setCorsHeaders(response, request, pathname)
   }
 
   return response

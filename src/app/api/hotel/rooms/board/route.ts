@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
+import { apiResponse, apiError } from '@/lib/api-utils';
+import { resolveAuthorizedPropertyId, PropertyAccessError, propertyScopeWhere } from '@/lib/property-access';
 import { getSession } from '@/lib/session';
 import { getCanonicalHotelStatus } from '@/lib/hotel/room-status-service';
 
@@ -10,33 +11,17 @@ export async function GET(request: NextRequest) {
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const { searchParams } = new URL(request.url);
-    const propertyIdParam = searchParams.get('propertyId');
-    const propertyCodeParam = searchParams.get('propertyCode');
-
-    let propertyId = propertyIdParam || session.propertyId;
-
-    if (propertyCodeParam) {
-      const codeProp = await prisma.property.findFirst({
-        where: {
-          OR: [
-            { code: propertyCodeParam },
-            { code: propertyCodeParam.toUpperCase() },
-            { code: propertyCodeParam.toLowerCase() },
-          ],
-        },
-        select: { id: true },
-      });
-      if (codeProp) propertyId = codeProp.id;
-    }
-    if (!propertyId && session.role === 'RESTAURANTS_ADMIN') {
-      propertyId = await resolveAdminProperty(session, prisma);
-    }
-    if (!propertyId && session.organizationId) {
-      const firstProp = await prisma.property.findFirst({
-        where: { organizationId: session.organizationId },
-        select: { id: true },
-      });
-      propertyId = firstProp?.id || null;
+    let propertyId: string | null;
+    try {
+      // Security (N1): a propertyId/propertyCode in the URL is only a request.
+      // The session must be allowed to see that property.
+      propertyId = await resolveAuthorizedPropertyId(session, {
+        propertyId: searchParams.get('propertyId'),
+        propertyCode: searchParams.get('propertyCode'),
+      }, prisma);
+    } catch (e: any) {
+      if (e instanceof PropertyAccessError) return apiError(new Error(e.message), e.status);
+      throw e;
     }
 
     if (!propertyId) {
@@ -101,17 +86,17 @@ export async function PUT(request: NextRequest) {
     if (bulkAction && Array.isArray(roomIds) && roomIds.length > 0) {
       if (bulkAction === 'MARK_ALL_CLEAN') {
         await prisma.room.updateMany({
-          where: { id: { in: roomIds } },
+          where: { id: { in: roomIds }, ...propertyScopeWhere(session) },
           data: { housekeepingStatus: 'CLEAN', status: 'AVAILABLE' },
         });
       } else if (bulkAction === 'MARK_ALL_DIRTY') {
         await prisma.room.updateMany({
-          where: { id: { in: roomIds } },
+          where: { id: { in: roomIds }, ...propertyScopeWhere(session) },
           data: { housekeepingStatus: 'DIRTY' },
         });
       } else if (bulkAction === 'MARK_ALL_IN_PROGRESS') {
         await prisma.room.updateMany({
-          where: { id: { in: roomIds } },
+          where: { id: { in: roomIds }, ...propertyScopeWhere(session) },
           data: { housekeepingStatus: 'IN_PROGRESS' },
         });
       }
@@ -121,6 +106,10 @@ export async function PUT(request: NextRequest) {
     if (!roomId) {
       return apiError(new Error('Room ID is required'), 400);
     }
+
+    // Security: only rooms of a property this user may manage
+    const owned = await prisma.room.findFirst({ where: { id: roomId, ...propertyScopeWhere(session) }, select: { id: true } });
+    if (!owned) return apiError(new Error('Room not found'), 404);
 
     const updated = await prisma.room.update({
       where: { id: roomId },

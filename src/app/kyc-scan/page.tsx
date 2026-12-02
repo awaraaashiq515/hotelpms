@@ -23,6 +23,12 @@ function KycScannerContent() {
   const paramGuestId = searchParams.get('guestId') || '';
   const paramReservationId = searchParams.get('reservationId') || '';
   const paramBookingNo = searchParams.get('bookingNo') || '';
+  // Security: short-lived token created by the staff screen for this one guest
+  const scanToken = searchParams.get('token') || '';
+  const authHeaders: Record<string, string> = scanToken ? { 'x-kyc-token': scanToken } : {};
+  const withToken = (url?: string | null) =>
+    url && scanToken && url.startsWith('/api/images/kyc/') ? `${url}?token=${encodeURIComponent(scanToken)}` : url || null;
+  const [accessError, setAccessError] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [guestData, setGuestData] = useState<any>(null);
@@ -56,16 +62,20 @@ function KycScannerContent() {
     try {
       setLoading(true);
       const query = paramReservationId ? `reservationId=${paramReservationId}` : `guestId=${paramGuestId}`;
-      const res = await fetch(`/api/hotel/kyc?${query}`);
+      const res = await fetch(`/api/hotel/kyc?${query}`, { headers: authHeaders });
+      if (res.status === 401 || res.status === 403) {
+        setAccessError('This link has expired or is not valid. Please scan the QR code again from the booking screen.');
+        return;
+      }
       const json = await res.json();
 
       if (json.success && json.data) {
         setGuestData(json.data.guest);
         setReservationData(json.data.reservation);
         if (json.data.guest?.idType) setIdType(json.data.guest.idType);
-        if (json.data.guest?.idNumber) setIdNumber(json.data.guest.idNumber);
+        if (json.data.guest?.idNumber && !String(json.data.guest.idNumber).includes('XXXX')) setIdNumber(json.data.guest.idNumber);
         if (json.data.latestDocument?.documentUrl) {
-          setPreviewUrl(json.data.latestDocument.documentUrl);
+          setPreviewUrl(withToken(json.data.latestDocument.documentUrl));
         }
       }
     } catch (err) {
@@ -79,6 +89,10 @@ function KycScannerContent() {
     try {
       setLoading(true);
       const res = await fetch('/api/hotel/kyc?list=true');
+      if (res.status === 401 || res.status === 403) {
+        setAccessError('Please sign in on this phone, or scan the QR code from the booking screen.');
+        return;
+      }
       const json = await res.json();
       if (json.success && Array.isArray(json.data)) {
         setActiveList(json.data);
@@ -95,15 +109,15 @@ function KycScannerContent() {
     if (item.reservationId) {
       try {
         setLoading(true);
-        const res = await fetch(`/api/hotel/kyc?reservationId=${item.reservationId}`);
+        const res = await fetch(`/api/hotel/kyc?reservationId=${item.reservationId}`, { headers: authHeaders });
         const json = await res.json();
         if (json.success && json.data) {
           setGuestData(json.data.guest);
           setReservationData(json.data.reservation);
           if (json.data.guest?.idType) setIdType(json.data.guest.idType);
-          if (json.data.guest?.idNumber) setIdNumber(json.data.guest.idNumber);
+          if (json.data.guest?.idNumber && !String(json.data.guest.idNumber).includes('XXXX')) setIdNumber(json.data.guest.idNumber);
           if (json.data.latestDocument?.documentUrl) {
-            setPreviewUrl(json.data.latestDocument.documentUrl);
+            setPreviewUrl(withToken(json.data.latestDocument.documentUrl));
           }
         }
       } catch (e) {
@@ -173,6 +187,7 @@ function KycScannerContent() {
 
       const res = await fetch('/api/hotel/kyc', {
         method: 'POST',
+        headers: authHeaders,
         body: formData,
       });
 
@@ -203,6 +218,11 @@ function KycScannerContent() {
   return (
     <div className="min-h-screen bg-[#080d1a] text-slate-100 flex flex-col justify-between p-4 max-w-lg mx-auto">
       <Toaster position="top-center" richColors theme="dark" />
+      {accessError && (
+        <div className="mt-4 p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-200 text-sm text-center">
+          {accessError}
+        </div>
+      )}
 
       {/* Top Header */}
       <header className="pt-2 pb-4 border-b border-slate-800/80 flex items-center justify-between">

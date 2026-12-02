@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
+import { getJwtKey } from '@/lib/jwt-secret';
 
-const secretKey = process.env.JWT_SECRET || 'super-secret-default-key-change-it-in-prod';
-const key = new TextEncoder().encode(secretKey);
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -20,7 +19,7 @@ export async function GET(request: NextRequest) {
     // Verify JWT
     let payload: any;
     try {
-      const { payload: p } = await jwtVerify(token, key, { algorithms: ['HS256'] });
+      const { payload: p } = await jwtVerify(token, getJwtKey(), { algorithms: ['HS256'] });
       payload = p;
     } catch {
       return NextResponse.json({ success: false, message: 'Invalid or expired session.' }, { status: 401 });

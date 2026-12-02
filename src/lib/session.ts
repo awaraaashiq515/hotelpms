@@ -1,8 +1,7 @@
 import { jwtVerify, SignJWT } from 'jose'
 import { cookies, headers } from 'next/headers'
 
-const secretKey = process.env.JWT_SECRET || 'super-secret-default-key-change-it-in-prod'
-const key = new TextEncoder().encode(secretKey)
+import { getJwtKey } from '@/lib/jwt-secret'
 
 /**
  * Converts any string to a URL-safe slug.
@@ -54,12 +53,12 @@ export async function encrypt(payload: any) {
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime('8h')
-    .sign(key)
+    .sign(getJwtKey())
 }
 
 export async function decrypt(input: string): Promise<any | null> {
   try {
-    const { payload } = await jwtVerify(input, key, {
+    const { payload } = await jwtVerify(input, getJwtKey(), {
       algorithms: ['HS256'],
     })
     return payload;

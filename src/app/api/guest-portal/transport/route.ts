@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
+import { getJwtKey } from '@/lib/jwt-secret';
 
-const secretKey = process.env.JWT_SECRET || 'super-secret-default-key-change-it-in-prod';
-const key = new TextEncoder().encode(secretKey);
 
 async function getGuestPayload(request: NextRequest) {
   const auth = request.headers.get('Authorization');
   if (!auth?.startsWith('Bearer ')) return null;
   try {
-    const { payload } = await jwtVerify(auth.slice(7), key);
+    const { payload } = await jwtVerify(auth.slice(7), getJwtKey());
     return payload;
   } catch {
     return null;

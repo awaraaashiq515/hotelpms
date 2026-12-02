@@ -2,9 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
 import { DEFAULT_KNOWLEDGE, processHotelConciergeQuery } from '@/lib/ai-concierge-engine';
+import { getJwtKey } from '@/lib/jwt-secret';
 
-const secretKey = process.env.JWT_SECRET || 'super-secret-default-key-change-it-in-prod';
-const key = new TextEncoder().encode(secretKey);
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -19,7 +18,7 @@ async function authenticateGuest(request: NextRequest) {
   if (!token) return null;
 
   try {
-    const { payload } = await jwtVerify(token, key, { algorithms: ['HS256'] });
+    const { payload } = await jwtVerify(token, getJwtKey(), { algorithms: ['HS256'] });
     if (payload.type !== 'ROOM_PORTAL') return null;
 
     const { guestId, roomId, reservationId, propertyId } = payload as any;

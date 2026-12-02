@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
+import { getJwtKey } from '@/lib/jwt-secret';
 
-const secretKey = process.env.JWT_SECRET || 'super-secret-default-key-change-it-in-prod';
-const key = new TextEncoder().encode(secretKey);
 
 export async function GET(request: NextRequest) {
   try {
@@ -18,7 +17,7 @@ export async function GET(request: NextRequest) {
     
     let payload: any;
     try {
-      const result = await jwtVerify(token, key, { algorithms: ['HS256'] });
+      const result = await jwtVerify(token, getJwtKey(), { algorithms: ['HS256'] });
       payload = result.payload;
     } catch (jwtErr: any) {
       console.error('[Guest Portal JWT Error]:', jwtErr.message);
