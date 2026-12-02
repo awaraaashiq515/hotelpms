@@ -253,7 +253,7 @@ export default async function VerifyPage({ params }: Params) {
         )}
 
         <div style={{ textAlign: 'center', marginTop: 20, fontSize: 10, color: '#1e293b' }}>
-          Verified via GustFlow HMS · {new Date().toLocaleString('en-IN')}
+          Verified via GuestFlow HMS · {new Date().toLocaleString('en-IN')}
         </div>
       </div>
     </div>
