@@ -292,7 +292,7 @@ export async function POST(request: NextRequest) {
       data: {
         propertyId: targetPropertyId,
         title: `🔔 New Agent Booking: ${guestName}`,
-        message: `${roomType} booked by ${agent.name} (${agent.agentCode}). Total: ₹${Number(totalAmount).toLocaleString()}`,
+        message: `${roomType} booked by ${agent.name} (${agent.agentCode}). Total: ₹${Number(totalAmount).toLocaleString('en-IN')}`,
         type: 'AGENT_BOOKING',
         status: 'UNREAD',
         priority: 'HIGH',
@@ -439,14 +439,14 @@ export async function PATCH(request: NextRequest) {
       }
 
       const targetRooms = await prisma.room.findMany({
-        where: { id: { in: finalRoomIds } },
+        where: { id: { in: finalRoomIds }, propertyId: booking.propertyId },
         include: {
           roomType: true,
           property: { select: { organizationId: true } },
         },
       });
-      if (targetRooms.length === 0) {
-        return NextResponse.json({ success: false, message: 'Selected rooms not found.' }, { status: 404 });
+      if (targetRooms.length === 0 || targetRooms.length !== new Set(finalRoomIds).size) {
+        return NextResponse.json({ success: false, message: 'Selected rooms not found in this hotel.' }, { status: 404 });
       }
 
       // Check overlapping reservations for any of these rooms
@@ -660,7 +660,7 @@ export async function PATCH(request: NextRequest) {
         data: {
           propertyId: booking.propertyId,
           title: `🔔 Agent Booking Edited: ${updateData.guestName || booking.guestName}`,
-          message: `${updateData.roomType || booking.roomType} updated by ${booking.agent.name}. Total: ₹${Number(updateData.totalAmount || booking.totalAmount).toLocaleString()} (Commission: ₹${Number(updateData.commission || booking.commission).toLocaleString()}). Re-approval required.`,
+          message: `${updateData.roomType || booking.roomType} updated by ${booking.agent.name}. Total: ₹${Number(updateData.totalAmount || booking.totalAmount).toLocaleString('en-IN')} (Commission: ₹${Number(updateData.commission || booking.commission).toLocaleString('en-IN')}). Re-approval required.`,
           type: 'AGENT_BOOKING',
           status: 'UNREAD',
           priority: 'HIGH',

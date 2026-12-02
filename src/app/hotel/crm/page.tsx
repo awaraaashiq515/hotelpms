@@ -122,7 +122,7 @@ export default function CRMPage() {
               <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between">
                 <div className="flex items-center gap-1">
                   <Star size={10} className="text-yellow-400" fill="currentColor" />
-                  <span className="text-[9px] text-slate-400">{g.loyaltyPoints.toLocaleString()} pts</span>
+                  <span className="text-[9px] text-slate-400">{g.loyaltyPoints.toLocaleString('en-IN')} pts</span>
                 </div>
                 {g.nationality && (
                   <span className="text-[9px] text-slate-600">{g.nationality}</span>

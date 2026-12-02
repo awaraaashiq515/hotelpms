@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { isComplimentaryStay } from '@/lib/hotel/folio-ledger';
@@ -162,6 +163,15 @@ export async function POST(request: NextRequest) {
 
     if (!propertyId) {
       return apiError(new Error('No property context found.'), 400);
+    }
+    if (!(await canAccessProperty(session, propertyId, prisma))) {
+      return apiError(new Error('You do not have access to this hotel.'), 403);
+    }
+    // N12: amounts can never be negative
+    for (const [label, v] of [['Total amount', body.totalAmount], ['Advance', body.advanceAmount], ['Pool pass', body.poolPassCost], ['Spa package', body.spaPackageCost]] as const) {
+      if (v !== undefined && v !== null && v !== '' && (!Number.isFinite(Number(v)) || Number(v) < 0)) {
+        return apiError(new Error(`${label} cannot be negative.`), 400);
+      }
     }
 
     const {
@@ -328,6 +338,8 @@ export async function POST(request: NextRequest) {
 
     // C14: Block double booking of assigned room (WP-0.2 / BKG-07)
     if (assignedRoomId) {
+      const rm = await prisma.room.findUnique({ where: { id: assignedRoomId }, select: { propertyId: true } });
+      if (!rm || rm.propertyId !== propertyId) return apiError(new Error('Room not found in this hotel.'), 404);
       const avail = await checkRoomAvailability({
         propertyId,
         roomId: assignedRoomId,
@@ -538,7 +550,8 @@ export async function POST(request: NextRequest) {
       if (currentGuest && !currentGuest.guestPortalPassword) {
         await prisma.guest.update({
           where: { id: finalGuestId },
-          data: { guestPortalPassword: portalPassword }
+          // N16: stored hashed, never as plain text (the message below still uses the local value)
+          data: { guestPortalPassword: await bcrypt.hash(String(portalPassword), 10) }
         });
       }
 
@@ -930,6 +943,27 @@ export async function PATCH(request: NextRequest) {
           where: { id: targetRes.guestId },
           data: gUpdate,
         }).catch((err) => console.error('Failed to update guest in PATCH /api/hotel/bookings:', err));
+      }
+    }
+
+    // C14: room change or new dates must not overlap another booking of the same room
+    if (assignedRoomId || arrivalDate || departureDate) {
+      const roomToCheck = assignedRoomId || existingRes.assignedRoomId || existingRes.rooms?.[0]?.roomId;
+      if (assignedRoomId) {
+        const rm = await prisma.room.findUnique({ where: { id: assignedRoomId }, select: { propertyId: true } });
+        if (!rm || rm.propertyId !== existingRes.propertyId) return apiError(new Error('Room not found in this hotel.'), 404);
+      }
+      if (roomToCheck) {
+        const avail = await checkRoomAvailability({
+          propertyId: existingRes.propertyId,
+          roomId: roomToCheck,
+          checkIn: updateData.arrivalDate || existingRes.arrivalDate,
+          checkOut: updateData.departureDate || existingRes.departureDate,
+          excludeReservationId: id,
+        });
+        if (!avail.available) {
+          return apiError(new Error(`Double booking blocked: ${avail.reason || 'room already booked for these dates.'}`), 409);
+        }
       }
     }
 

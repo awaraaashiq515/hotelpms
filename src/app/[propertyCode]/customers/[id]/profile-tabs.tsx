@@ -235,7 +235,7 @@ export function CustomerProfileTabs({ customerId }: { customerId: string }) {
           </div>
           <div>
             <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none mb-1">Total revenue spend</p>
-            <p className="text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-none">₹{metrics.totalSpend.toLocaleString()}</p>
+            <p className="text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-none">₹{metrics.totalSpend.toLocaleString('en-IN')}</p>
           </div>
         </div>
 
@@ -245,7 +245,7 @@ export function CustomerProfileTabs({ customerId }: { customerId: string }) {
           </div>
           <div>
             <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest leading-none mb-1">Average Ticket size</p>
-            <p className="text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-none">₹{Math.round(metrics.averageOrderValue).toLocaleString()}</p>
+            <p className="text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-none">₹{Math.round(metrics.averageOrderValue).toLocaleString('en-IN')}</p>
           </div>
         </div>
       </div>
@@ -342,7 +342,7 @@ export function CustomerProfileTabs({ customerId }: { customerId: string }) {
                     {visitHistory.map(order => (
                       <tr key={order.id} className="text-xs font-bold hover:bg-slate-50/50 dark:hover:bg-slate-800/10">
                         <td className="py-3.5 pl-2 font-mono text-slate-800 dark:text-white uppercase">#{order.orderNo}</td>
-                        <td className="py-3.5 text-slate-500">{new Date(order.createdAt).toLocaleString()}</td>
+                        <td className="py-3.5 text-slate-500">{new Date(order.createdAt).toLocaleString('en-IN')}</td>
                         <td className="py-3.5"><span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-[10px] font-black uppercase">{order.orderType}</span></td>
                         <td className="py-3.5 text-slate-500 font-medium truncate max-w-[250px]">{order.itemSummary}</td>
                         <td className="py-3.5 font-mono text-slate-800 dark:text-slate-200">₹{order.grandTotal.toFixed(2)}</td>
@@ -381,7 +381,7 @@ export function CustomerProfileTabs({ customerId }: { customerId: string }) {
                           </span>
                           {dish.name}
                         </span>
-                        <span className="font-mono text-slate-400">{dish.count} orders (₹{dish.totalRevenue.toLocaleString()})</span>
+                        <span className="font-mono text-slate-400">{dish.count} orders (₹{dish.totalRevenue.toLocaleString('en-IN')})</span>
                       </div>
                       <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden shadow-inner">
                         <div 
@@ -418,7 +418,7 @@ export function CustomerProfileTabs({ customerId }: { customerId: string }) {
                           {log.points > 0 ? `+${log.points}` : log.points} PTS
                         </span>
                       </div>
-                      <p className="text-[10px] text-slate-400 font-bold">{new Date(log.createdAt).toLocaleString()}</p>
+                      <p className="text-[10px] text-slate-400 font-bold">{new Date(log.createdAt).toLocaleString('en-IN')}</p>
                     </div>
                   ))}
                 </div>

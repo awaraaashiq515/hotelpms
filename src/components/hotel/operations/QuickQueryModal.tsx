@@ -1,3 +1,4 @@
+import { toWhatsAppNumber } from '@/lib/phone';
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -344,7 +345,7 @@ export function QuickQueryModal({
                 )}
                 {cleanPhone && (
                   <a
-                    href={`https://wa.me/${cleanPhone}`}
+                    href={`https://wa.me/${toWhatsAppNumber(cleanPhone)}`}
                     target="_blank"
                     rel="noreferrer"
                     className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition-colors"

@@ -1,85 +1,106 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
+import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { resolveAuthorizedPropertyId, canAccessProperty, PropertyAccessError } from '@/lib/property-access';
+
+import { CHANNEL_MANAGER_ROLES } from '@/lib/hotel/channel-roles';
+// A channel counts as live only if it synced within this many minutes.
+const SYNC_FRESH_MINUTES = Math.max(5, parseInt(process.env.CHANNEL_SYNC_FRESH_MINUTES || '60', 10) || 60);
+
+function accessError(e: unknown) {
+  if (e instanceof PropertyAccessError) return apiError(new Error(e.message), (e as any).status || 403);
+  return null;
+}
+
+async function channelForSession(session: any, id: string) {
+  const ch = await prisma.channelConnection.findUnique({ where: { id } });
+  if (!ch || !(await canAccessProperty(session, ch.propertyId, prisma))) return null;
+  return ch;
+}
+
+function hideSecrets<T extends Record<string, any>>(c: T) {
+  const { apiKey, apiSecret, ...rest } = c as any;
+  return { ...rest, hasApiKey: !!apiKey, hasApiSecret: !!apiSecret };
+}
 
 const DEFAULT_OTA_CHANNELS = [
   {
     channelCode: 'BOOKING_COM',
     name: 'Booking.com',
     logo: '🏨',
-    status: 'CONNECTED',
+    status: 'DISCONNECTED',
     commissionPct: 15.0,
     rateMultiplier: 1.15,
-    autoSyncRates: true,
-    autoSyncInventory: true,
-    autoImportBookings: true,
+    autoSyncRates: false,
+    autoSyncInventory: false,
+    autoImportBookings: false,
   },
   {
     channelCode: 'EXPEDIA',
     name: 'Expedia',
     logo: '✈️',
-    status: 'CONNECTED',
+    status: 'DISCONNECTED',
     commissionPct: 18.0,
     rateMultiplier: 1.18,
-    autoSyncRates: true,
-    autoSyncInventory: true,
-    autoImportBookings: true,
+    autoSyncRates: false,
+    autoSyncInventory: false,
+    autoImportBookings: false,
   },
   {
     channelCode: 'AGODA',
     name: 'Agoda',
     logo: '🌏',
-    status: 'CONNECTED',
+    status: 'DISCONNECTED',
     commissionPct: 14.0,
     rateMultiplier: 1.12,
-    autoSyncRates: true,
-    autoSyncInventory: true,
-    autoImportBookings: true,
+    autoSyncRates: false,
+    autoSyncInventory: false,
+    autoImportBookings: false,
   },
   {
     channelCode: 'AIRBNB',
     name: 'Airbnb',
     logo: '🏠',
-    status: 'CONNECTED',
+    status: 'DISCONNECTED',
     commissionPct: 12.0,
     rateMultiplier: 1.10,
-    autoSyncRates: true,
-    autoSyncInventory: true,
-    autoImportBookings: true,
+    autoSyncRates: false,
+    autoSyncInventory: false,
+    autoImportBookings: false,
   },
   {
     channelCode: 'MAKEMYTRIP',
     name: 'MakeMyTrip',
     logo: '🇮🇳',
-    status: 'CONNECTED',
+    status: 'DISCONNECTED',
     commissionPct: 16.0,
     rateMultiplier: 1.14,
-    autoSyncRates: true,
-    autoSyncInventory: true,
-    autoImportBookings: true,
+    autoSyncRates: false,
+    autoSyncInventory: false,
+    autoImportBookings: false,
   },
   {
     channelCode: 'GOIBIBO',
     name: 'Goibibo',
     logo: '🎯',
-    status: 'CONNECTED',
+    status: 'DISCONNECTED',
     commissionPct: 15.0,
     rateMultiplier: 1.12,
-    autoSyncRates: true,
-    autoSyncInventory: true,
-    autoImportBookings: true,
+    autoSyncRates: false,
+    autoSyncInventory: false,
+    autoImportBookings: false,
   },
   {
     channelCode: 'GOOGLE_HOTEL_ADS',
     name: 'Google Hotel Ads',
     logo: '🔍',
-    status: 'CONNECTED',
+    status: 'DISCONNECTED',
     commissionPct: 10.0,
     rateMultiplier: 1.05,
-    autoSyncRates: true,
-    autoSyncInventory: true,
-    autoImportBookings: true,
+    autoSyncRates: false,
+    autoSyncInventory: false,
+    autoImportBookings: false,
   },
   {
     channelCode: 'TRIP_COM',
@@ -112,31 +133,16 @@ export async function GET(request: NextRequest) {
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const { searchParams } = new URL(request.url);
-    const propertyIdParam = searchParams.get('propertyId');
-    const where = getMultiTenantWhere(session, propertyIdParam);
-
-    let propertyId = propertyIdParam || session.propertyId;
+    let propertyId: string | null;
+    try {
+      propertyId = await resolveAuthorizedPropertyId(session, { propertyId: searchParams.get('propertyId'), propertyCode: searchParams.get('propertyCode') }, prisma);
+    } catch (e) {
+      const r = accessError(e); if (r) return r; throw e;
+    }
     if (!propertyId && session.role === 'RESTAURANTS_ADMIN') {
       propertyId = await resolveAdminProperty(session, prisma);
     }
-    if (!propertyId && where.propertyId) {
-      propertyId = where.propertyId;
-    }
-
-    if (!propertyId) {
-      if (session.organizationId) {
-        const firstProp = await prisma.property.findFirst({
-          where: { organizationId: session.organizationId },
-          select: { id: true },
-        });
-        propertyId = firstProp?.id || null;
-      }
-    }
-
-    if (!propertyId) {
-      const anyProp = await prisma.property.findFirst({ select: { id: true } });
-      propertyId = anyProp?.id || 'default-property';
-    }
+    if (!propertyId) return apiError(new Error('Property not found'), 404);
 
     // Check if property has channels, if 0 then seed default OTA channels
     let channels = await prisma.channelConnection.findMany({
@@ -165,7 +171,7 @@ export async function GET(request: NextRequest) {
             autoImportBookings: def.autoImportBookings,
             totalBookingsReceived: 0,
             totalRevenueGenerated: 0,
-            lastSyncAt: def.status === 'CONNECTED' ? new Date() : null,
+            lastSyncAt: null, // never synced until a real sync happens
           },
         }).catch(() => null);
       }
@@ -197,7 +203,7 @@ export async function GET(request: NextRequest) {
     ]);
 
     // Compute actual channel statistics from real reservations & real sync health
-    const oneHourAgo = Date.now() - 60 * 60 * 1000;
+    const freshSince = Date.now() - SYNC_FRESH_MINUTES * 60 * 1000;
     const enrichedChannels = channels.map((c) => {
       const channelRes = reservations.filter((r) => {
         if (r.status === 'CANCELLED') return false;
@@ -209,12 +215,20 @@ export async function GET(request: NextRequest) {
 
       const actualBookings = channelRes.length;
       const actualRevenue = channelRes.reduce((sum, r) => sum + (r.totalAmount || 0), 0);
-      const isStale = c.status === 'CONNECTED' && (!c.lastSyncAt || new Date(c.lastSyncAt).getTime() < oneHourAgo);
+      // Old demo rows were marked CONNECTED without any credentials — those are not really connected.
+      const configured = !!(c.hotelIdOnChannel && c.apiKey);
+      const effectiveStatus = c.status === 'CONNECTED' && !configured ? 'NOT_CONFIGURED' : c.status;
+      const neverSynced = effectiveStatus === 'CONNECTED' && !c.lastSyncAt;
+      const isStale = effectiveStatus === 'CONNECTED' && !neverSynced && new Date(c.lastSyncAt as any).getTime() < freshSince;
+      const isLive = effectiveStatus === 'CONNECTED' && !neverSynced && !isStale;
 
       return {
-        ...c,
-        isStale,
-        health: isStale ? 'STALE' : (c.status === 'CONNECTED' ? 'HEALTHY' : c.status),
+        ...hideSecrets(c),
+        status: effectiveStatus,
+        storedStatus: c.status,
+        isStale: isStale || neverSynced,
+        isLive,
+        health: neverSynced ? 'NOT_SYNCED' : isStale ? 'STALE' : (effectiveStatus === 'CONNECTED' ? 'HEALTHY' : effectiveStatus),
         totalBookingsReceived: actualBookings > 0 ? actualBookings : (c.totalBookingsReceived || 0),
         totalRevenueGenerated: actualRevenue > 0 ? actualRevenue : (c.totalRevenueGenerated || 0),
       };
@@ -223,9 +237,11 @@ export async function GET(request: NextRequest) {
     // Compute Summary KPIs
     const totalChannels = enrichedChannels.length;
     const connectedChannels = enrichedChannels.filter((c) => c.status === 'CONNECTED').length;
+    const liveChannels = enrichedChannels.filter((c: any) => c.isLive).length;
+    const staleChannels = enrichedChannels.filter((c: any) => c.status === 'CONNECTED' && !c.isLive).length;
     const syncingChannels = enrichedChannels.filter((c) => c.status === 'SYNCING').length;
     const pausedChannels = enrichedChannels.filter((c) => c.status === 'PAUSED').length;
-    const disconnectedChannels = enrichedChannels.filter((c) => c.status === 'DISCONNECTED').length;
+    const disconnectedChannels = enrichedChannels.filter((c) => c.status === 'DISCONNECTED' || c.status === 'NOT_CONFIGURED').length;
 
     let totalOtaBookings = enrichedChannels.reduce((s, c) => s + (c.totalBookingsReceived || 0), 0);
     let totalOtaRevenue = enrichedChannels.reduce((s, c) => s + (c.totalRevenueGenerated || 0), 0);
@@ -237,7 +253,7 @@ export async function GET(request: NextRequest) {
 
     const baseAdr = roomTypes.length > 0
       ? Math.round(roomTypes.reduce((s, rt) => s + rt.baseRate, 0) / roomTypes.length)
-      : 4500;
+      : 0;
 
     const avgOtaRate = Math.round(baseAdr * (1 + (avgCommissionPct * 0.8) / 100));
     const netOtaYield = Math.round(totalOtaRevenue * (1 - avgCommissionPct / 100));
@@ -249,6 +265,13 @@ export async function GET(request: NextRequest) {
     const summary: any = {
       totalChannels,
       connectedChannels,
+      liveChannels,
+      staleChannels,
+      syncFreshMinutes: SYNC_FRESH_MINUTES,
+      syncWarning: staleChannels > 0
+        ? `${staleChannels} connected channel${staleChannels === 1 ? ' has' : 's have'} not synced in the last ${SYNC_FRESH_MINUTES} minutes — rates and availability on the OTA may be out of date.`
+        : null,
+      canManage: CHANNEL_MANAGER_ROLES.includes(session.role || ''),
       syncingChannels,
       pausedChannels,
       disconnectedChannels,
@@ -262,20 +285,21 @@ export async function GET(request: NextRequest) {
 
     // Construct Rate & Inventory Parity Matrix
     const parityMatrix = roomTypes.map((rt) => {
-      const typeRooms = rooms.filter((r) => r.roomTypeId === rt.id).length || rt.rooms?.length || 5;
+      const typeRooms = rooms.filter((r) => r.roomTypeId === rt.id).length || rt.rooms?.length || 0;
 
       const channelColumns = enrichedChannels.map((ch) => {
         const mapping = ch.roomMappings?.find((m) => m.roomTypeId === rt.id);
         const markupPct = mapping ? mapping.priceMarkupPct : Math.round((ch.rateMultiplier - 1) * 100);
         const channelRate = Math.round(rt.baseRate * (1 + markupPct / 100));
-        const allocated = mapping?.allocatedRooms ?? Math.min(typeRooms, 8);
+        const allocated = mapping?.allocatedRooms ?? 0;
         const stopSell = mapping?.stopSell ?? false;
 
         return {
           channelCode: ch.channelCode,
           channelName: ch.name,
-          channelStatus: ch.status,
-          rate: ch.status === 'CONNECTED' ? channelRate : 0,
+          channelStatus: (ch as any).status,
+          rate: ch.status === 'CONNECTED' && mapping ? channelRate : 0,
+          mapped: !!mapping,
           markupPct,
           allocatedRooms: allocated,
           stopSell,
@@ -290,6 +314,11 @@ export async function GET(request: NextRequest) {
         channels: channelColumns,
       };
     });
+
+    // Parity score: share of (connected channel × room type) pairs that are mapped and selling.
+    const pairs = parityMatrix.flatMap((row) => row.channels.filter((c) => c.channelStatus === 'CONNECTED'));
+    summary.parityScore = pairs.length ? Math.round((pairs.filter((c: any) => c.mapped && !c.stopSell).length / pairs.length) * 100) : null;
+    summary.mappedRoomTypes = roomTypes.filter((rt) => enrichedChannels.some((ch: any) => ch.roomMappings?.some((m: any) => m.roomTypeId === rt.id))).length;
 
     return apiResponse({
       summary,
@@ -308,18 +337,19 @@ export async function POST(request: NextRequest) {
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
-    const body = await request.json();
-    let propertyId = body.propertyId || session.propertyId;
+    if (!CHANNEL_MANAGER_ROLES.includes(session.role || '')) {
+      return apiError(new Error('Only the owner or manager can connect channels'), 403);
+    }
 
+    const body = await request.json();
+    let propertyId: string | null;
+    try {
+      propertyId = await resolveAuthorizedPropertyId(session, { propertyId: body.propertyId }, prisma);
+    } catch (e) {
+      const r = accessError(e); if (r) return r; throw e;
+    }
     if (!propertyId && session.role === 'RESTAURANTS_ADMIN') {
       propertyId = await resolveAdminProperty(session, prisma);
-    }
-    if (!propertyId && session.organizationId) {
-      const firstProp = await prisma.property.findFirst({
-        where: { organizationId: session.organizationId },
-        select: { id: true },
-      });
-      propertyId = firstProp?.id;
     }
 
     if (!propertyId) return apiError(new Error('Property ID is required'), 400);
@@ -342,6 +372,13 @@ export async function POST(request: NextRequest) {
     if (!channelCode || !name) {
       return apiError(new Error('Channel code and name are required'), 400);
     }
+    if (!hotelIdOnChannel || !apiKey) {
+      return apiError(new Error('Hotel ID on the channel and API key are required to connect'), 400);
+    }
+    const commission = Number(commissionPct), multiplier = Number(rateMultiplier);
+    if (!Number.isFinite(commission) || commission < 0 || commission > 100 || !Number.isFinite(multiplier) || multiplier <= 0 || multiplier > 5) {
+      return apiError(new Error('Commission must be 0–100% and rate multiplier between 0 and 5'), 400);
+    }
 
     const created = await prisma.channelConnection.upsert({
       where: {
@@ -363,7 +400,6 @@ export async function POST(request: NextRequest) {
         autoSyncInventory: Boolean(autoSyncInventory),
         autoImportBookings: Boolean(autoImportBookings),
         status: 'CONNECTED',
-        lastSyncAt: new Date(),
       },
       create: {
         propertyId,
@@ -380,7 +416,7 @@ export async function POST(request: NextRequest) {
         autoSyncInventory: Boolean(autoSyncInventory),
         autoImportBookings: Boolean(autoImportBookings),
         status: 'CONNECTED',
-        lastSyncAt: new Date(),
+        lastSyncAt: null,
       },
     });
 
@@ -389,13 +425,13 @@ export async function POST(request: NextRequest) {
       data: {
         propertyId,
         channelId: created.id,
-        actionType: 'FULL_SYNC',
-        status: 'SUCCESS',
-        message: `Successfully connected ${name} channel via ${channelManagerProvider}`,
+        actionType: 'CONNECT',
+        status: 'PENDING',
+        message: `${name} credentials saved via ${channelManagerProvider} — waiting for the first sync`,
       },
     });
 
-    return apiResponse(created, 'Channel connected successfully', 201);
+    return apiResponse(hideSecrets(created), 'Channel credentials saved — run a sync to go live', 201);
   } catch (error) {
     return apiError(error);
   }
@@ -411,10 +447,17 @@ export async function PUT(request: NextRequest) {
     const { id, ...updateData } = body;
 
     if (!id) return apiError(new Error('Channel ID is required'), 400);
+    if (!CHANNEL_MANAGER_ROLES.includes(session.role || '')) {
+      return apiError(new Error('Only the owner or manager can change channels'), 403);
+    }
+    if (!(await channelForSession(session, id))) return apiError(new Error('Channel not found'), 404);
 
     const dataToUpdate: any = {};
     if (updateData.name !== undefined) dataToUpdate.name = updateData.name;
-    if (updateData.status !== undefined) dataToUpdate.status = updateData.status;
+    if (updateData.status !== undefined) {
+      if (!['CONNECTED', 'PAUSED', 'DISCONNECTED'].includes(updateData.status)) return apiError(new Error('Invalid status'), 400);
+      dataToUpdate.status = updateData.status;
+    }
     if (updateData.hotelIdOnChannel !== undefined) dataToUpdate.hotelIdOnChannel = updateData.hotelIdOnChannel;
     if (updateData.apiKey !== undefined) dataToUpdate.apiKey = updateData.apiKey;
     if (updateData.apiSecret !== undefined) dataToUpdate.apiSecret = updateData.apiSecret;
@@ -431,7 +474,7 @@ export async function PUT(request: NextRequest) {
       data: dataToUpdate,
     });
 
-    return apiResponse(updated, 'Channel settings updated successfully');
+    return apiResponse(hideSecrets(updated), 'Channel settings updated successfully');
   } catch (error) {
     return apiError(error);
   }
@@ -447,18 +490,23 @@ export async function DELETE(request: NextRequest) {
     const id = searchParams.get('id');
 
     if (!id) return apiError(new Error('Channel ID is required'), 400);
+    if (!CHANNEL_MANAGER_ROLES.includes(session.role || '')) {
+      return apiError(new Error('Only the owner or manager can disconnect channels'), 403);
+    }
+    if (!(await channelForSession(session, id))) return apiError(new Error('Channel not found'), 404);
 
     const updated = await prisma.channelConnection.update({
       where: { id },
       data: {
         status: 'DISCONNECTED',
+        lastSyncAt: null,
         hotelIdOnChannel: null,
         apiKey: null,
         apiSecret: null,
       },
     });
 
-    return apiResponse(updated, 'Channel disconnected successfully');
+    return apiResponse(hideSecrets(updated), 'Channel disconnected successfully');
   } catch (error) {
     return apiError(error);
   }

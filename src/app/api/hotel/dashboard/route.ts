@@ -42,6 +42,7 @@ export async function GET(request: NextRequest) {
           guest: { select: { firstName: true, lastName: true, mobile: true } },
           roomType: { select: { name: true } },
           rooms: { include: { room: { select: { roomNumber: true } } } },
+          folios: { where: { status: 'OPEN' }, select: { closingBalance: true } },
         },
         orderBy: { arrivalDate: 'asc' },
       }),
@@ -109,7 +110,15 @@ export async function GET(request: NextRequest) {
       b.status === 'CHECKED_IN'
     );
     const inHouse         = reservations.filter((b: any) => b.status === 'CHECKED_IN');
-    const pendingPayments = reservations.filter((b: any) => (b.dueAmount ?? 0) > 0 && b.status !== 'CANCELLED');
+    // Pending payments: the folio's own stored balance (same source as Invoices/Checkout),
+    // and only for stays that have actually arrived — a confirmed future booking owes nothing yet.
+    const pendingPayments = reservations
+      .filter((b: any) => ['CHECKED_IN', 'CHECKED_OUT'].includes(b.status))
+      .map((b: any) => {
+        const folioBalance = b.folios?.[0]?.closingBalance;
+        return folioBalance !== undefined ? { ...b, dueAmount: folioBalance } : b;
+      })
+      .filter((b: any) => (b.dueAmount ?? 0) > 0);
 
     // ── OTA vs Direct ────────────────────────────────────────────────────
     // source field is on EmailBooking; we approximate from reservations booked this month

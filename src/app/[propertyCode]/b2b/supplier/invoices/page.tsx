@@ -66,7 +66,7 @@ export default function SupplierInvoicesPage() {
               <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center"><TrendingUp size={24} /></div>
               <div>
                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total Invoiced</p>
-                 <p className="text-xl font-black">₹{orders.reduce((s, o) => s + o.totalAmount, 0).toLocaleString()}</p>
+                 <p className="text-xl font-black">₹{orders.reduce((s, o) => s + o.totalAmount, 0).toLocaleString('en-IN')}</p>
               </div>
            </div>
         </Card>
@@ -84,7 +84,7 @@ export default function SupplierInvoicesPage() {
               <div className="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center"><CheckCircle2 size={24} /></div>
               <div>
                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total Collected</p>
-                 <p className="text-xl font-black">₹{orders.filter(o => o.status === 'DELIVERED').reduce((s, o) => s + o.totalAmount, 0).toLocaleString()}</p>
+                 <p className="text-xl font-black">₹{orders.filter(o => o.status === 'DELIVERED').reduce((s, o) => s + o.totalAmount, 0).toLocaleString('en-IN')}</p>
               </div>
            </div>
         </Card>
@@ -129,7 +129,7 @@ export default function SupplierInvoicesPage() {
                        <td className="px-6 py-4">
                           <Badge className="text-[7px] h-4 uppercase">{order.status === 'DELIVERED' ? 'PAID' : 'PENDING'}</Badge>
                        </td>
-                       <td className="px-6 py-4 text-[10px] font-black">₹{order.totalAmount.toLocaleString()}</td>
+                       <td className="px-6 py-4 text-[10px] font-black">₹{order.totalAmount.toLocaleString('en-IN')}</td>
                        <td className="px-6 py-4 text-right">
                           <div className="flex items-center justify-end gap-2">
                              <Button variant="outline" size="sm" className="h-8 w-8 p-0 rounded-lg hover:bg-emerald-50 hover:text-emerald-600 border-slate-100 dark:border-slate-800"><Download size={14} /></Button>

@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { canAccessProperty } from '@/lib/property-access';
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,6 +13,9 @@ export async function GET(request: NextRequest) {
     const propertyIdParam = searchParams.get('propertyId');
     const where = getMultiTenantWhere(session, propertyIdParam);
 
+    if (propertyIdParam && !(await canAccessProperty(session, propertyIdParam, prisma))) {
+      return apiError(new Error('Forbidden'), 403);
+    }
     let propertyId = propertyIdParam || session.propertyId;
     if (!propertyId && session.role === 'RESTAURANTS_ADMIN') {
       propertyId = await resolveAdminProperty(session, prisma);

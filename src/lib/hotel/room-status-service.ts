@@ -37,6 +37,7 @@ export function getHotelBusinessDate(baseDate: Date = new Date(), tz: string = H
 export interface CanonicalRoomData {
   rooms: RoomBoardItem[];
   summary: RoomBoardSummary & {
+    noShowsPendingCount: number;
     vacantCount: number;
     vacantDirtyCount: number;
     inProgressCount: number;
@@ -47,6 +48,8 @@ export interface CanonicalRoomData {
   };
   activeReservations: any[];
   arrivalsToday: any[];
+  /** Confirmed bookings whose arrival date has passed without a check-in (no-show to review). */
+  noShowsPending: any[];
   departuresToday: any[];
   overdueDepartures: any[];
 }
@@ -104,6 +107,7 @@ export async function getCanonicalHotelStatus(propertyId: string): Promise<Canon
   // Track room occupancy mapping: roomId -> active Reservation
   const roomOccupantMap = new Map<string, any>();
   const arrivalsToday: any[] = [];
+  const noShowsPending: any[] = [];
   const departuresToday: any[] = [];
   const overdueDepartures: any[] = [];
   let stayoversCount = 0;
@@ -120,8 +124,11 @@ export async function getCanonicalHotelStatus(propertyId: string): Promise<Canon
     const isOverdue = dep < todayStart && res.status === 'CHECKED_IN';
 
     if (res.status === 'CONFIRMED' || res.status === 'PENDING') {
-      if (isArrToday || arr < todayStart) {
+      // N15: only bookings due today are today's arrivals; older ones are no-shows to review.
+      if (isArrToday) {
         arrivalsToday.push(res);
+      } else if (arr < todayStart) {
+        noShowsPending.push(res);
       }
     }
 
@@ -156,6 +163,11 @@ export async function getCanonicalHotelStatus(propertyId: string): Promise<Canon
 
     let activeGuest: RoomBoardGuestInfo | null = null;
     let computedStatus: RoomOperationalStatus = 'AVAILABLE';
+
+    const isOverstay = !!(activeRes && new Date(activeRes.departureDate) < todayStart);
+    const overstayDays = isOverstay
+      ? Math.max(1, Math.floor((todayStart.getTime() - new Date(activeRes.departureDate).getTime()) / 86400000))
+      : 0;
 
     if (activeRes) {
       computedStatus = 'OCCUPIED';
@@ -214,6 +226,8 @@ export async function getCanonicalHotelStatus(propertyId: string): Promise<Canon
       isVIP: r.isVIP || false,
       isDND: r.isDND || false,
       keycardIssued: Boolean(activeGuest),
+      isOverstay,
+      overstayDays,
       customRate: r.customRate ? Number(r.customRate) : null,
       roomTypeId: r.roomTypeId,
       roomTypeName: r.roomType?.name || 'Standard Room',
@@ -255,6 +269,7 @@ export async function getCanonicalHotelStatus(propertyId: string): Promise<Canon
   const occupancyPct = totalRooms > 0 ? Math.round((occupiedCount / totalRooms) * 100) : 0;
 
   const summary: RoomBoardSummary & {
+    noShowsPendingCount: number;
     vacantCount: number;
     vacantDirtyCount: number;
     inProgressCount: number;
@@ -274,10 +289,11 @@ export async function getCanonicalHotelStatus(propertyId: string): Promise<Canon
     occupancyPct,
     inspectionPendingCount: inProgressCount,
     outOfOrderCount: maintenanceCount,
-    hotelName: property?.name || 'Aatmayog',
+    hotelName: property?.name || 'Hotel',
     hotelAddress: property?.address || 'Hotel Premises',
     vipGuestsCount: mappedRooms.filter((r) => r.isVIP || (r.activeGuest as any)?.isVIP).length,
     arrivalsTodayCount: arrivalsToday.length,
+    noShowsPendingCount: noShowsPending.length,
     departuresTodayCount: departuresToday.length,
     stayoversCount,
     overdueDeparturesCount: overdueDepartures.length,
@@ -289,6 +305,7 @@ export async function getCanonicalHotelStatus(propertyId: string): Promise<Canon
     summary,
     activeReservations: reservations.filter((r) => r.status === 'CHECKED_IN'),
     arrivalsToday,
+    noShowsPending,
     departuresToday,
     overdueDepartures,
   };

@@ -112,7 +112,7 @@ export default function PaymentsPage() {
     {
       header: 'Amount',
       cell: (row: EnhancedSettlement) => (
-        <span className="font-bold text-emerald-600">₹{row.paidAmount.toLocaleString()}</span>
+        <span className="font-bold text-emerald-600">₹{row.paidAmount.toLocaleString('en-IN')}</span>
       )
     },
     {

@@ -137,7 +137,7 @@ export function ChannelMappingModal({
                       <div className="flex items-center gap-2">
                         <h4 className="text-sm font-black text-white">{rt.name}</h4>
                         <span className="text-[10px] text-slate-400 font-bold px-2 py-0.5 rounded-lg bg-slate-800 border border-white/5">
-                          Base: ₹{basePrice.toLocaleString()}
+                          Base: ₹{basePrice.toLocaleString('en-IN')}
                         </span>
                       </div>
                       <p className="text-[10px] text-slate-400 mt-0.5">
@@ -203,7 +203,7 @@ export function ChannelMappingModal({
 
                     <div>
                       <label className="text-[9px] font-bold text-slate-400 mb-1 block">
-                        Rate Markup (%) → ₹{calculatedRate.toLocaleString()}
+                        Rate Markup (%) → ₹{calculatedRate.toLocaleString('en-IN')}
                       </label>
                       <div className="relative">
                         <input

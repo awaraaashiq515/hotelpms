@@ -1,3 +1,4 @@
+import { toWhatsAppNumber } from '@/lib/phone';
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
@@ -726,7 +727,7 @@ export default function GuestsPage() {
                                 {guest.mobile}
                               </span>
                               <a
-                                href={`https://wa.me/${guest.mobile.replace(/\D/g, '')}`}
+                                href={`https://wa.me/${toWhatsAppNumber(guest.mobile)}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 title="Chat on WhatsApp"
@@ -914,7 +915,7 @@ export default function GuestsPage() {
                           <Phone size={11} className="text-rose-400" />
                           <span>{guest.mobile}</span>
                           <a
-                            href={`https://wa.me/${guest.mobile.replace(/\D/g, '')}`}
+                            href={`https://wa.me/${toWhatsAppNumber(guest.mobile)}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
@@ -1273,7 +1274,7 @@ export default function GuestsPage() {
                         <div className="flex items-center gap-2">
                           <span className="text-white font-mono font-bold">{selectedGuest.mobile}</span>
                           <a
-                            href={`https://wa.me/${selectedGuest.mobile.replace(/\D/g, '')}`}
+                            href={`https://wa.me/${toWhatsAppNumber(selectedGuest.mobile)}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-emerald-400 hover:text-emerald-300"

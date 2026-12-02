@@ -2,6 +2,14 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { canAccessProperty } from '@/lib/property-access';
+import { CHANNEL_MANAGER_ROLES } from '@/lib/hotel/channel-roles';
+
+async function ownChannel(session: any, channelId: string) {
+  const ch = await prisma.channelConnection.findUnique({ where: { id: channelId }, select: { id: true, propertyId: true, name: true } });
+  if (!ch || !(await canAccessProperty(session, ch.propertyId, prisma))) return null;
+  return ch;
+}
 
 // GET /api/hotel/channel-manager/mapping?channelId=...
 export async function GET(request: NextRequest) {
@@ -13,6 +21,7 @@ export async function GET(request: NextRequest) {
     const channelId = searchParams.get('channelId');
 
     if (!channelId) return apiError(new Error('Channel ID is required'), 400);
+    if (!(await ownChannel(session, channelId))) return apiError(new Error('Channel not found'), 404);
 
     const mappings = await prisma.channelRoomMapping.findMany({
       where: { channelId },
@@ -47,6 +56,17 @@ export async function POST(request: NextRequest) {
     if (!channelId || !roomTypeId) {
       return apiError(new Error('Channel ID and Room Type ID are required'), 400);
     }
+    if (!CHANNEL_MANAGER_ROLES.includes(session.role || '')) {
+      return apiError(new Error('Only the owner or manager can change channel mappings'), 403);
+    }
+    const channel = await ownChannel(session, channelId);
+    if (!channel) return apiError(new Error('Channel not found'), 404);
+    const rt = await prisma.roomType.findFirst({ where: { id: roomTypeId, propertyId: channel.propertyId }, select: { id: true } });
+    if (!rt) return apiError(new Error('Room type does not belong to this hotel'), 400);
+    const alloc = Number(allocatedRooms), markup = Number(priceMarkupPct);
+    if (!Number.isFinite(alloc) || alloc < 0 || !Number.isFinite(markup) || markup < -50 || markup > 200) {
+      return apiError(new Error('Allocated rooms must be 0 or more and markup between -50% and 200%'), 400);
+    }
 
     const mapping = await prisma.channelRoomMapping.upsert({
       where: {
@@ -78,21 +98,16 @@ export async function POST(request: NextRequest) {
     });
 
     // Also trigger log
-    const channel = await prisma.channelConnection.findUnique({
-      where: { id: channelId },
-      select: { propertyId: true, name: true },
-    });
-
-    if (channel) {
+    {
       await prisma.channelSyncLog.create({
         data: {
           propertyId: channel.propertyId,
           channelId,
           actionType: stopSell ? 'STOP_SELL' : 'RATE_PUSH',
-          status: 'SUCCESS',
+          status: 'PENDING',
           message: stopSell
-            ? `Stop-sell activated on ${channel.name}`
-            : `Updated room mapping and ${priceMarkupPct}% markup on ${channel.name}`,
+            ? `Stop-sell saved for ${channel.name} (not yet sent to the OTA)`
+            : `Room mapping and ${priceMarkupPct}% markup saved for ${channel.name} (not yet sent to the OTA)`,
         },
       });
     }

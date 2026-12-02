@@ -133,7 +133,7 @@ export function ConflictBadge() {
                           {c.model} Record #{c.recordId}
                         </div>
                         <div className="text-xs text-slate-400">
-                          Local update: {new Date(c.localUpdatedAt).toLocaleString()}
+                          Local update: {new Date(c.localUpdatedAt).toLocaleString('en-IN')}
                         </div>
                       </div>
                       <span className="px-2.5 py-1 text-xs bg-amber-500/20 text-amber-300 rounded-lg">

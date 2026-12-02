@@ -32,7 +32,15 @@ export const DashboardAdminTopNavbar: React.FC = () => {
   const { toggle } = useSidebar();
   const { theme, toggleTheme } = useTheme();
   const { manuallyLock } = usePOSSecurity();
-  const [property, setProperty] = useState<any>(null);
+  const [property, setProperty] = useState<any>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const cached = sessionStorage.getItem('admin_current_property');
+      return cached ? JSON.parse(cached) : null;
+    } catch {
+      return null;
+    }
+  });
   const [websiteSettings, setWebsiteSettings] = useState<any>(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -113,6 +121,7 @@ export const DashboardAdminTopNavbar: React.FC = () => {
       .then(data => {
         if (data.success) {
           setProperty(data.data);
+          try { sessionStorage.setItem('admin_current_property', JSON.stringify(data.data)); } catch {}
         }
       })
       .catch(err => console.error('Failed to fetch property branding', err));
@@ -271,7 +280,7 @@ export const DashboardAdminTopNavbar: React.FC = () => {
         {/* Current Property Badge */}
         <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-xs font-semibold text-slate-700 dark:text-slate-300 shadow-sm">
           <Building2 size={14} className="text-pos-primary shrink-0" />
-          <span className="truncate max-w-[130px] font-bold">{property?.name || 'Main Property'}</span>
+          <span className="truncate max-w-[130px] font-bold">{property?.name || 'Loading…'}</span>
         </div>
 
         {/* Quick Hotel PMS Switcher */}

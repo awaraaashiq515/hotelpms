@@ -2,6 +2,23 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { SignJWT } from 'jose';
 import { getJwtKey } from '@/lib/jwt-secret';
+import bcrypt from 'bcryptjs';
+
+// N16: simple per-address limit on login tries (10 per 15 minutes).
+const attempts = new Map<string, { count: number; until: number }>();
+function tooManyTries(key: string) {
+  const now = Date.now();
+  const a = attempts.get(key);
+  if (!a || a.until < now) { attempts.set(key, { count: 1, until: now + 15 * 60_000 }); return false; }
+  a.count += 1;
+  return a.count > 10;
+}
+
+async function passwordMatches(stored: string | null | undefined, given: string) {
+  if (!stored) return false;
+  if (stored.startsWith('$2')) return bcrypt.compare(given, stored).catch(() => false);
+  return stored === given; // older plain-text value; upgraded to a hash after a good login
+}
 
 
 export async function POST(request: NextRequest) {
@@ -12,11 +29,28 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Please enter your name and password.' }, { status: 400 });
     }
 
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('x-real-ip') || 'unknown';
+    if (tooManyTries(ip)) {
+      return NextResponse.json({ success: false, message: 'Too many attempts. Please try again in 15 minutes.' }, { status: 429 });
+    }
+
     const trimmedName = name.trim().toLowerCase();
     const trimmedPassword = password.trim();
 
-    // Load all guests and match name in JavaScript (SQLite doesn't support insensitive mode)
+    // N16: only guests with a current stay (in-house, or a confirmed booking around today) may sign in.
+    const dayMs = 24 * 60 * 60 * 1000;
+    const now = new Date();
     const allGuests = await prisma.guest.findMany({
+      where: {
+        reservations: {
+          some: {
+            OR: [
+              { status: 'CHECKED_IN' },
+              { status: 'CONFIRMED', arrivalDate: { lte: new Date(now.getTime() + dayMs) }, departureDate: { gte: new Date(now.getTime() - dayMs) } },
+            ],
+          },
+        },
+      },
       select: {
         id: true,
         firstName: true,
@@ -44,7 +78,7 @@ export async function POST(request: NextRequest) {
     if (matchingGuests.length === 0) {
       return NextResponse.json({
         success: false,
-        message: 'No guest found with that name, email, or phone. Please enter the details used during booking.'
+        message: 'No current stay found for those details. Please use the name, email or phone given at booking.'
       }, { status: 401 });
     }
 
@@ -57,7 +91,7 @@ export async function POST(request: NextRequest) {
     const cleanInputPassword = cleanNumber(trimmedPassword);
 
     for (const g of matchingGuests) {
-      const storedMatch = !!(g.guestPortalPassword && g.guestPortalPassword === trimmedPassword);
+      const storedMatch = await passwordMatches(g.guestPortalPassword, trimmedPassword);
       const cleanDBMobile = g.mobile ? cleanNumber(g.mobile) : '';
       const mobMatch = cleanDBMobile.length >= 10 && cleanInputPassword.length >= 10
         ? cleanDBMobile.slice(-10) === cleanInputPassword.slice(-10)
@@ -78,13 +112,14 @@ export async function POST(request: NextRequest) {
       }, { status: 401 });
     }
 
-    // Auto-save portal password if not set yet
-    if (!guest.guestPortalPassword && mobileMatch) {
+    // Save (or upgrade) the portal password as a hash
+    if ((!guest.guestPortalPassword && mobileMatch) || (storedPasswordMatch && !String(guest.guestPortalPassword).startsWith('$2'))) {
       await prisma.guest.update({
         where: { id: guest.id },
-        data: { guestPortalPassword: trimmedPassword }
+        data: { guestPortalPassword: await bcrypt.hash(trimmedPassword, 10) }
       });
     }
+    attempts.delete(ip);
 
     // Issue guest JWT token (24h)
     const token = await new SignJWT({

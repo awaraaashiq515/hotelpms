@@ -1,3 +1,4 @@
+import { toWhatsAppNumber } from '@/lib/phone';
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
@@ -573,7 +574,7 @@ export default function HotelAdminRoomsPage() {
                       {room.roomTypeName || 'Deluxe Room'}
                     </span>
                     <span className="font-bold text-slate-900 dark:text-emerald-400 shrink-0">
-                      ₹{room.baseRate?.toLocaleString()}/n
+                      ₹{room.baseRate?.toLocaleString('en-IN')}/n
                     </span>
                   </div>
 
@@ -591,7 +592,7 @@ export default function HotelAdminRoomsPage() {
                         </div>
                         {guest.phone && (
                           <a
-                            href={`https://wa.me/${guest.phone.replace(/\D/g, '')}`}
+                            href={`https://wa.me/${toWhatsAppNumber(guest.phone)}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
@@ -615,7 +616,7 @@ export default function HotelAdminRoomsPage() {
                       <div className="flex items-center justify-between text-[10px] font-bold">
                         <span className="text-slate-400">Balance Due:</span>
                         <span className={guest.dueAmount > 0 ? 'text-rose-400' : 'text-emerald-400'}>
-                          ₹{Number(guest.dueAmount || 0).toLocaleString()}
+                          ₹{Number(guest.dueAmount || 0).toLocaleString('en-IN')}
                         </span>
                       </div>
                     </div>

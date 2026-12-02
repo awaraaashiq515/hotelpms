@@ -40,6 +40,9 @@ export interface RoomBoardItem {
   activeGuest?: RoomBoardGuestInfo | null;
   assignedStaffName?: string | null;
   lastCleanedAt?: string | null;
+  /** A4: occupied past the booked departure date. */
+  isOverstay?: boolean;
+  overstayDays?: number;
 }
 
 export interface RoomBoardSummary {

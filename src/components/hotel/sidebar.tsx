@@ -396,9 +396,12 @@ export const HotelSidebar: React.FC = () => {
   const allNavGroups = React.useMemo(() => {
     const base = restaurantNavGroup ? [...NAV_GROUPS, restaurantNavGroup] : NAV_GROUPS;
 
-    if (userRole === 'HOTEL_RECEPTIONIST') {
+    // N8: everyone who is not owner/admin/manager gets the front-desk menu (before: only the
+    // exact role name HOTEL_RECEPTIONIST was limited, so other staff roles saw payroll etc.)
+    const MANAGEMENT = ['SUPER_ADMIN', 'RESTAURANTS_ADMIN', 'HOTEL_ADMIN', 'ADMIN', 'OWNER', 'HOTEL_MANAGER', 'MANAGER', 'GM'];
+    if (userRole && !MANAGEMENT.includes(userRole)) {
       return base
-        .filter((g) => g.label !== 'Settings') // Completely hide Settings for receptionist
+        .filter((g) => g.label !== 'Settings') // Completely hide Settings for front-desk staff
         .map((g) => {
           if (g.label === 'Finance & Accounting') {
             return {
@@ -411,7 +414,7 @@ export const HotelSidebar: React.FC = () => {
           if (g.label === 'Staff & GPS Attendance') {
             return {
               ...g,
-              items: g.items.filter((item) => !item.name.includes('Payroll')),
+              items: g.items.filter((item) => !item.name.includes('Payroll') && !['Staff & Team', 'HR & Leaves Hub'].includes(item.name)),
             };
           }
           return g;

@@ -292,7 +292,7 @@ export async function POST(req: NextRequest) {
             data += ESC_POS.ALIGN_LEFT;
             data += `Bill: ${bill.orderNo || 'N/A'}\n`;
             data += `Table: ${bill.tableNo || 'WALK-IN'}\n`;
-            data += `Date: ${new Date().toLocaleString()}\n`;
+            data += `Date: ${new Date().toLocaleString('en-IN')}\n`;
             data += '--------------------------------\n';
             data += 'ITEM             QTY    PRICE\n';
             data += '--------------------------------\n';

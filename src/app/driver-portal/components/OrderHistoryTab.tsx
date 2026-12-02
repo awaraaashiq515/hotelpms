@@ -49,7 +49,7 @@ export function OrderHistoryTab({ orderHistory, loadingHistory }: OrderHistoryTa
         </div>
         <div className="text-right">
           <p className="text-[8px] font-black text-slate-500 uppercase tracking-widest">Total Value</p>
-          <p className="text-base font-black text-emerald-400 mt-0.5">₹{Math.round(totalEarned).toLocaleString()}</p>
+          <p className="text-base font-black text-emerald-400 mt-0.5">₹{Math.round(totalEarned).toLocaleString('en-IN')}</p>
         </div>
       </div>
 

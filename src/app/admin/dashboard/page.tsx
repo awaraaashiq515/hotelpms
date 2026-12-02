@@ -77,7 +77,7 @@ export default function SuperAdminDashboard() {
     },
     { 
       label: 'Gross Revenue', 
-      value: `₹${(stats?.stats?.totalSales || 0).toLocaleString()}`, 
+      value: `₹${(stats?.stats?.totalSales || 0).toLocaleString('en-IN')}`, 
       icon: IndianRupee, 
       color: 'from-rose-400 to-rose-600', 
       trend: '+15%',

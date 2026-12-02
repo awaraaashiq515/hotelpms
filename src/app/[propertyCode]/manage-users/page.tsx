@@ -264,7 +264,7 @@ export default function UsersPage() {
                         </div>
                       </td>
                       <td className="px-6 py-4 font-black text-slate-900 dark:text-white text-xs">
-                        ₹{(user.totalSales || 0).toLocaleString()}
+                        ₹{(user.totalSales || 0).toLocaleString('en-IN')}
                       </td>
                       <td className="px-6 py-4">
                         <button 
@@ -320,7 +320,7 @@ export default function UsersPage() {
                     </div>
                     <div>
                       <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1">Revenue</p>
-                      <p className="text-[10px] font-black text-emerald-600">₹{(user.totalSales || 0).toLocaleString()}</p>
+                      <p className="text-[10px] font-black text-emerald-600">₹{(user.totalSales || 0).toLocaleString('en-IN')}</p>
                     </div>
                   </div>
 

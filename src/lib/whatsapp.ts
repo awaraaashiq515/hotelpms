@@ -1,4 +1,5 @@
 import { prisma } from './prisma';
+import { toWhatsAppNumber } from './phone';
 
 export async function sendWhatsAppMessage({ 
   mobile, 
@@ -11,9 +12,11 @@ export async function sendWhatsAppMessage({
   propertyId?: string;
   forceManual?: boolean; 
 }) {
+  const waMobile = toWhatsAppNumber(mobile) || mobile;
+
   if (forceManual) {
     const encodedMessage = encodeURIComponent(message);
-    return { success: true, url: `https://wa.me/${mobile}?text=${encodedMessage}`, mode: 'MANUAL' };
+    return { success: true, url: `https://wa.me/${waMobile}?text=${encodedMessage}`, mode: 'MANUAL' };
   }
 
   try {
@@ -38,7 +41,7 @@ export async function sendWhatsAppMessage({
     if (!isPropEnabled && !isGloballyEnabled) {
       // Fallback to manual wa.me link
       const encodedMessage = encodeURIComponent(message);
-      return { success: true, url: `https://wa.me/${mobile}?text=${encodedMessage}`, mode: 'MANUAL' };
+      return { success: true, url: `https://wa.me/${waMobile}?text=${encodedMessage}`, mode: 'MANUAL' };
     }
 
     const provider = property?.whatsAppProvider || masterMap['WHATSAPP_PROVIDER'] || 'META';
@@ -141,12 +144,12 @@ export async function sendWhatsAppMessage({
     }
 
     const encodedMessage = encodeURIComponent(message);
-    return { success: true, url: `https://wa.me/${mobile}?text=${encodedMessage}`, mode: 'MANUAL' };
+    return { success: true, url: `https://wa.me/${waMobile}?text=${encodedMessage}`, mode: 'MANUAL' };
 
   } catch (error) {
     console.error('WhatsApp Outbound API Error:', error);
     const encodedMessage = encodeURIComponent(message);
-    return { success: false, url: `https://wa.me/${mobile}?text=${encodedMessage}`, mode: 'MANUAL', error };
+    return { success: false, url: `https://wa.me/${waMobile}?text=${encodedMessage}`, mode: 'MANUAL', error };
   }
 }
 

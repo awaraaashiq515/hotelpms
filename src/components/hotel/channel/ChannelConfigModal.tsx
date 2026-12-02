@@ -264,7 +264,7 @@ function ChannelConfigForm({
             </div>
 
             <p className="text-[9px] text-slate-400">
-              💡 Example: If base room is <strong className="text-white">₹5,000</strong>, it will list on {name || 'this OTA'} at <strong className="text-emerald-300">₹{Math.round(5000 * (1 + markupPct / 100)).toLocaleString()}</strong> (+{markupPct}% markup).
+              💡 Example: If base room is <strong className="text-white">₹5,000</strong>, it will list on {name || 'this OTA'} at <strong className="text-emerald-300">₹{Math.round(5000 * (1 + markupPct / 100)).toLocaleString('en-IN')}</strong> (+{markupPct}% markup).
             </p>
           </div>
 

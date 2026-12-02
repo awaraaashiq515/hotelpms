@@ -1,3 +1,4 @@
+import { toWhatsAppNumber } from '@/lib/phone';
 'use client';
 
 import React, { useEffect } from 'react';
@@ -697,7 +698,7 @@ Tax: ₹${(bill.tax || 0).toFixed(0)}
 Thank you! Visit again.`;
 
     const encodedMessage = encodeURIComponent(message);
-    window.open(`https://wa.me/${mobile}?text=${encodedMessage}`, '_blank');
+    window.open(`https://wa.me/${toWhatsAppNumber(mobile)}?text=${encodedMessage}`, '_blank');
   };
 
   const handleAddCustomer = async () => {

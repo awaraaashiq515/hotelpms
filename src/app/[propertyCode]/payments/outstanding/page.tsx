@@ -64,7 +64,7 @@ export default function OutstandingDuesPage() {
     {
       header: 'Total Due',
       cell: (row: OutstandingGuest) => (
-        <span className="text-lg font-black text-rose-600">₹{row.totalOutstanding.toLocaleString()}</span>
+        <span className="text-lg font-black text-rose-600">₹{row.totalOutstanding.toLocaleString('en-IN')}</span>
       )
     },
     {
@@ -99,7 +99,7 @@ export default function OutstandingDuesPage() {
           </div>
           <div>
             <p className="text-[9px] font-black text-rose-400 uppercase tracking-widest">Total Global Outstanding</p>
-            <p className="text-xl font-black text-rose-600 italic">₹{totalOutstandingSum.toLocaleString()}</p>
+            <p className="text-xl font-black text-rose-600 italic">₹{totalOutstandingSum.toLocaleString('en-IN')}</p>
           </div>
         </div>
       </div>

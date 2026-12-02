@@ -374,7 +374,7 @@ export default function GstFilingPage() {
           </style>
         </head>
         <body>
-          <div style="text-align: right; color: #64748b; font-size: 12px; margin-bottom: 20px;">Generated on: ${new Date().toLocaleString()}</div>
+          <div style="text-align: right; color: #64748b; font-size: 12px; margin-bottom: 20px;">Generated on: ${new Date().toLocaleString('en-IN')}</div>
           <h1>GST GSTR-1 Summary Report</h1>
           
           <div class="header-info">

@@ -213,18 +213,18 @@ export default function ReceivePaymentPage() {
                   </div>
                   <div className="text-right">
                     <p className="text-[10px] font-bold text-white/40 uppercase tracking-widest">Total</p>
-                    <p className="text-lg font-black italic">₹{selectedInvoice.totalAmount.toLocaleString()}</p>
+                    <p className="text-lg font-black italic">₹{selectedInvoice.totalAmount.toLocaleString('en-IN')}</p>
                   </div>
                 </div>
                 
                 <div className="space-y-2">
                   <div className="flex justify-between text-xs">
                     <span className="text-white/60 font-medium">Already Paid</span>
-                    <span className="font-bold">₹{(selectedInvoice.paidAmount ?? 0).toLocaleString()}</span>
+                    <span className="font-bold">₹{(selectedInvoice.paidAmount ?? 0).toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex justify-between text-xs">
                     <span className="text-white/60 font-medium">Current Balance</span>
-                    <span className="font-black text-orange-400">₹{(selectedInvoice.dueAmount ?? 0).toLocaleString()}</span>
+                    <span className="font-black text-orange-400">₹{(selectedInvoice.dueAmount ?? 0).toLocaleString('en-IN')}</span>
                   </div>
                 </div>
 
@@ -232,7 +232,7 @@ export default function ReceivePaymentPage() {
                   <div className="flex justify-between items-center">
                     <span className="text-[10px] font-black uppercase tracking-widest text-white/40">Closing Balance</span>
                     <span className="text-xl font-black text-emerald-400">
-                      ₹{((selectedInvoice.dueAmount ?? 0) - (parseFloat(amount) || 0)).toLocaleString()}
+                      ₹{((selectedInvoice.dueAmount ?? 0) - (parseFloat(amount) || 0)).toLocaleString('en-IN')}
                     </span>
                   </div>
                 </div>

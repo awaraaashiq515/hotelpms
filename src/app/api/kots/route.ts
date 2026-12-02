@@ -100,6 +100,14 @@ export async function GET(request: NextRequest) {
       })).filter((kot: any) => kot.items.length > 0);
     }
 
+    // N13: tickets left open for hours are flagged so the kitchen can clear them
+    const staleMinutes = Math.max(15, parseInt(process.env.KOT_STALE_MINUTES || '120', 10) || 120)
+    const now = Date.now()
+    filteredKots = filteredKots.map((kot: any) => {
+      const ageMinutes = Math.max(0, Math.floor((now - new Date(kot.createdAt).getTime()) / 60000))
+      return { ...kot, ageMinutes, isStale: ageMinutes >= staleMinutes }
+    })
+
     return apiResponse(filteredKots, 'KOTs fetched successfully')
   } catch (error) {
     return apiError(error)

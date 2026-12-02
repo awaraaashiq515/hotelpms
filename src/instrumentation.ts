@@ -1,6 +1,29 @@
 export async function register() {
+  // Hotel time zone default for date formatting in API routes, PDFs and messages.
+  await import('./lib/ist-time')
+
   // Only run on server side in production
   if (process.env.NEXT_RUNTIME === 'nodejs') {
+    // ── Nightly night audit (N7) ── runs at NIGHT_AUDIT_HOUR_IST (default 2 = 2 AM India time).
+    // Set NIGHT_AUDIT_SCHEDULE=off to disable (e.g. on a second server instance).
+    if (process.env.NIGHT_AUDIT_SCHEDULE !== 'off' && process.env.NODE_ENV === 'production') {
+      const auditHour = parseInt(process.env.NIGHT_AUDIT_HOUR_IST || '2', 10)
+      let lastAuditDay = ''
+      const auditTick = async () => {
+        const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000)
+        const day = nowIst.toISOString().slice(0, 10)
+        if (nowIst.getUTCHours() !== auditHour || lastAuditDay === day) return
+        lastAuditDay = day
+        try {
+          const { runScheduledNightAudits } = await import('./lib/hotel/night-audit-runner')
+          await runScheduledNightAudits()
+        } catch (e) {
+          console.error('[night-audit] nightly run failed', e)
+        }
+      }
+      setInterval(() => { auditTick().catch(() => {}) }, 10 * 60 * 1000).unref?.()
+    }
+
     // ── Nightly property backups (PostgreSQL → JSON on the server) ──
     // Runs once a day at BACKUP_HOUR_IST (default 3 = 3 AM India time).
     // Set BACKUP_SCHEDULE=off to disable (e.g. on a second server instance).

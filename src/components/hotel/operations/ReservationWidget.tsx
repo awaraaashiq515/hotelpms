@@ -84,7 +84,7 @@ export function ReservationWidget({
   onSelectQuery,
   onAddQuery,
 }: ReservationWidgetProps) {
-  const [activeTab, setActiveTab] = useState<'Arrivals' | 'Departures' | 'Stayovers' | 'In-House Guest' | 'Balance Due' | 'Queries'>('Arrivals');
+  const [activeTab, setActiveTab] = useState<'Arrivals' | 'No-shows' | 'Departures' | 'Stayovers' | 'In-House Guest' | 'Balance Due' | 'Queries'>('Arrivals');
   const [activeDay, setActiveDay] = useState<'today' | 'tomorrow'>('today');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortField, setSortField] = useState<keyof ReservationItem>('guestName');
@@ -106,6 +106,8 @@ export function ReservationWidget({
     switch (activeTab) {
       case 'Arrivals':
         return reservations.arrivals || [];
+      case 'No-shows':
+        return (reservations as any).noShowsToReview || [];
       case 'Departures':
         return reservations.departures || [];
       case 'Stayovers':
@@ -228,10 +230,11 @@ export function ReservationWidget({
 
         {/* ── Filter Tabs ── */}
         <div className="flex items-center gap-1.5 overflow-x-auto py-2 border-b border-slate-800/80 no-scrollbar">
-          {(['Arrivals', 'Departures', 'Stayovers', 'In-House Guest', 'Balance Due', 'Queries'] as const).map((tab) => {
+          {(['Arrivals', 'No-shows', 'Departures', 'Stayovers', 'In-House Guest', 'Balance Due', 'Queries'] as const).map((tab) => {
             const isActive = activeTab === tab;
             let count = 0;
             if (tab === 'Arrivals') count = reservations.arrivals?.length || 0;
+            if (tab === 'No-shows') count = (reservations as any).noShowsToReview?.length || 0;
             if (tab === 'Departures') count = reservations.departures?.length || 0;
             if (tab === 'Stayovers') count = reservations.stayovers?.length || 0;
             if (tab === 'In-House Guest') count = reservations.inHouse?.length || 0;

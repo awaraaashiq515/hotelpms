@@ -466,12 +466,12 @@ export default function HotelInvoicesPage() {
 
     const summaryCards = summary
       ? [
-          { label: 'Total Billed', value: `Rs. ${(summary.totalInvoiced ?? 0).toLocaleString()}` },
-          { label: 'GST Bills Total', value: `Rs. ${(summary.b2b?.totalAmount ?? 0).toLocaleString()}` },
-          { label: 'Cash Collected', value: `Rs. ${(summary.cash?.total ?? 0).toLocaleString()}` },
-          { label: 'Online Collected', value: `Rs. ${(summary.online?.total ?? 0).toLocaleString()}` },
-          { label: 'Total GST Tax', value: `Rs. ${(summary.totalTaxCollected ?? 0).toLocaleString()}` },
-          { label: 'Balance Due', value: `Rs. ${(summary.dueBalance ?? (summary as any).due?.totalDueBalance ?? 0).toLocaleString()}` },
+          { label: 'Total Billed', value: `Rs. ${(summary.totalInvoiced ?? 0).toLocaleString('en-IN')}` },
+          { label: 'GST Bills Total', value: `Rs. ${(summary.b2b?.totalAmount ?? 0).toLocaleString('en-IN')}` },
+          { label: 'Cash Collected', value: `Rs. ${(summary.cash?.total ?? 0).toLocaleString('en-IN')}` },
+          { label: 'Online Collected', value: `Rs. ${(summary.online?.total ?? 0).toLocaleString('en-IN')}` },
+          { label: 'Total GST Tax', value: `Rs. ${(summary.totalTaxCollected ?? 0).toLocaleString('en-IN')}` },
+          { label: 'Balance Due', value: `Rs. ${(summary.dueBalance ?? (summary as any).due?.totalDueBalance ?? 0).toLocaleString('en-IN')}` },
         ]
       : [];
 

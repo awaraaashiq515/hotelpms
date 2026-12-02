@@ -47,8 +47,9 @@ export async function checkRoomAvailability({
   const conflictingRes = await prisma.reservation.findFirst({
     where: {
       propertyId,
-      assignedRoomId: roomId,
-      status: { in: ['CONFIRMED', 'CHECKED_IN', 'RESERVED'] },
+      // C14: a room can be on a booking as its main room OR as one of several rooms
+      OR: [{ assignedRoomId: roomId }, { rooms: { some: { roomId } } }],
+      status: { in: ['CONFIRMED', 'CHECKED_IN', 'RESERVED', 'PENDING', 'TENTATIVE'] },
       ...(excludeReservationId ? { id: { not: excludeReservationId } } : {}),
       arrivalDate: { lt: checkOutDate },
       departureDate: { gt: checkInDate },
@@ -124,4 +125,13 @@ export async function getRoomTypeAvailability(
     bookedRooms: bookedCount,
     availableRooms: availableCount,
   };
+}
+
+/** Checks several rooms; returns the first conflict (or available). */
+export async function checkRoomsAvailability(params: Omit<AvailabilityCheckParams, 'roomId'> & { roomIds: string[] }): Promise<AvailabilityResult> {
+  for (const roomId of Array.from(new Set(params.roomIds.filter(Boolean)))) {
+    const r = await checkRoomAvailability({ ...params, roomId });
+    if (!r.available) return r;
+  }
+  return { available: true };
 }

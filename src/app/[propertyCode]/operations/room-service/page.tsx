@@ -259,7 +259,7 @@ export default function RoomServiceOperationsPage() {
         <div className="bg-black/40 backdrop-blur-2xl p-4 rounded-2xl border border-emerald-500/20 flex items-center justify-between">
           <div>
             <p className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Total Revenue</p>
-            <p className="text-2xl font-black text-white mt-1">₹{totalRevenue.toLocaleString()}</p>
+            <p className="text-2xl font-black text-white mt-1">₹{totalRevenue.toLocaleString('en-IN')}</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
             <DollarSign size={20} />

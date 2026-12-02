@@ -63,6 +63,7 @@ interface NightAuditData {
   inHouseGuests: InHouseGuest[];
   pendingNoShows: PendingNoShow[];
   steps: AuditStep[];
+  auditRun?: { status: string; lastCompletedDate: string | null; daysSinceLastAudit: number | null; warning: string | null; runsAutomatically?: string };
 }
 
 export default function NightAuditPage() {
@@ -108,6 +109,7 @@ export default function NightAuditPage() {
           inHouseGuests: d.inHouseGuests || d.checkInsWithStatus || [],
           pendingNoShows: d.pendingNoShows || [],
           steps: d.steps || d.auditSteps || [],
+          auditRun: d.auditRun,
         });
       } else {
         toast.error(result.message || 'Failed to load night audit data.');
@@ -272,8 +274,13 @@ export default function NightAuditPage() {
           </h1>
           <p className="text-xs text-slate-400 mt-1 flex items-center gap-2">
             <CalendarDays size={12} className="text-slate-500" />
-            <span>Business Date: <strong className="text-white">{new Date().toLocaleDateString('en-IN', { weekday:'long', day:'numeric', month:'long', year:'numeric' })}</strong></span>
+            <span>Business Date: <strong className="text-white">{(data?.summary.businessDate ? new Date(data.summary.businessDate + 'T00:00:00') : new Date()).toLocaleDateString('en-IN', { weekday:'long', day:'numeric', month:'long', year:'numeric', timeZone: 'Asia/Kolkata' })}</strong></span>
           </p>
+          {data?.auditRun?.warning && (
+            <p className="mt-2 text-xs font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-1.5">
+              ⚠️ {data.auditRun.warning} The audit now runs automatically every night.
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-3">

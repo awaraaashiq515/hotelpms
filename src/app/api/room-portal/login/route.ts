@@ -92,28 +92,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // If room is still not in DB, create or resolve it so guest is never blocked
-    if (matchingRooms.length === 0) {
-      const anyRoomType = await prisma.roomType.findFirst({
-        select: { id: true, propertyId: true },
-      });
-      const propIdToUse = targetPropertyId || anyRoomType?.propertyId;
-
-      if (propIdToUse && anyRoomType) {
-        const newRoom = await prisma.room.create({
-          data: {
-            propertyId: propIdToUse,
-            roomTypeId: anyRoomType.id,
-            roomNumber: trimmedRoom,
-            status: 'OCCUPIED',
-            housekeepingStatus: 'CLEAN',
-          },
-          select: { id: true, propertyId: true, roomNumber: true, floor: true },
-        });
-        matchingRooms = [newRoom];
-      }
-    }
-
+    // N11: a room number that isn't in the PMS is a typo or a code issued for the wrong property,
+    // never a reason to invent a room — that previously left a fake "Room N" row behind.
     if (matchingRooms.length === 0) {
       return NextResponse.json(
         { success: false, message: `Room ${trimmedRoom} not found. Please enter a valid room number.` },
@@ -202,68 +182,16 @@ export async function POST(request: NextRequest) {
         resolvedProperty = reservation.property;
       }
     } else {
-      // Direct Room-Only Access: resolve existing or create a walk-in reservation
-      let existingRes: any = await prisma.reservation.findFirst({
-        where: {
-          OR: [
-            { rooms: { some: { roomId: targetRoom.id } } },
-            { assignedRoomId: targetRoom.id },
-          ],
+      // N11: no active check-in or confirmed booking for this room — do NOT invent one.
+      // The old fallback created a "Guest Room N" ghost guest (phone 0000000000) and a free
+      // walk-in reservation, which then sat in the PMS as a real occupant.
+      return NextResponse.json(
+        {
+          success: false,
+          message: `No active stay found for Room ${trimmedRoom}. Please check with the front desk.`,
         },
-        include: { guest: true },
-        orderBy: { updatedAt: 'desc' },
-      });
-
-      if (!existingRes) {
-        const prop = await prisma.property.findUnique({
-          where: { id: targetRoom.propertyId },
-          select: { id: true, organizationId: true },
-        });
-        const orgId = prop?.organizationId || 'default-org';
-        let placeholderGuest = await prisma.guest.findFirst({
-          where: { lastName: `Room ${trimmedRoom}` },
-        });
-
-        if (!placeholderGuest) {
-          placeholderGuest = await prisma.guest.create({
-            data: {
-              organizationId: orgId,
-              firstName: 'Guest',
-              lastName: `Room ${trimmedRoom}`,
-              mobile: cleanMobile || '0000000000',
-            },
-          });
-        }
-
-        const roomTypeId = (targetRoom as any).roomTypeId || (await prisma.roomType.findFirst({ where: { propertyId: targetRoom.propertyId } }))?.id || '';
-
-        existingRes = await prisma.reservation.create({
-          data: {
-            propertyId: targetRoom.propertyId,
-            guestId: placeholderGuest.id,
-            bookingNo: `ROOM-${trimmedRoom}-${Date.now().toString().slice(-4)}`,
-            arrivalDate: new Date(),
-            departureDate: new Date(Date.now() + 86400000 * 2),
-            adults: 1,
-            children: 0,
-            roomTypeId,
-            assignedRoomId: targetRoom.id,
-            status: 'CHECKED_IN',
-            totalAmount: 0,
-            advanceAmount: 0,
-            dueAmount: 0,
-          },
-          include: { guest: true },
-        });
-      }
-
-      guest = existingRes?.guest || {
-        id: 'guest-fallback',
-        firstName: 'Guest',
-        lastName: `Room ${trimmedRoom}`,
-        mobile: cleanMobile || '',
-      };
-      reservationId = existingRes?.id || '';
+        { status: 404 }
+      );
     }
 
     // Expire old sessions for this room

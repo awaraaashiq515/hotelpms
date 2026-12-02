@@ -431,7 +431,7 @@ export default function AgentBookingsPage() {
           { label: 'Pending Review', val: pending, sub: 'Need your action', color: 'text-amber-400', bg: 'bg-amber-500/5 border-amber-500/20', icon: Clock, pulse: pending > 0 },
           { label: 'Active', val: confirmed + checkedIn, sub: `${checkedIn} checked in`, color: 'text-emerald-400', bg: 'bg-emerald-500/5 border-emerald-500/20', icon: CheckCircle2, pulse: false },
           { label: 'Total Revenue', val: `₹${(totalRev / 1000).toFixed(1)}K`, sub: `${bookings.length} total bookings`, color: 'text-sky-400', bg: 'bg-sky-500/5 border-sky-500/20', icon: TrendingUp, pulse: false },
-          { label: 'Commission Due', val: `₹${(totalComm - commPaid).toLocaleString()}`, sub: `₹${commPaid.toLocaleString()} paid`, color: 'text-violet-400', bg: 'bg-violet-500/5 border-violet-500/20', icon: Wallet, pulse: false },
+          { label: 'Commission Due', val: `₹${(totalComm - commPaid).toLocaleString('en-IN')}`, sub: `₹${commPaid.toLocaleString('en-IN')} paid`, color: 'text-violet-400', bg: 'bg-violet-500/5 border-violet-500/20', icon: Wallet, pulse: false },
         ].map(({ label, val, sub, color, bg, icon: Icon, pulse }) => (
           <div key={label} className={`relative flex flex-col gap-2 px-5 py-4 rounded-2xl border shadow-lg ${bg} overflow-hidden`}>
             {pulse && (
@@ -559,8 +559,8 @@ export default function AgentBookingsPage() {
                     </div>
                   </div>
                   <div className="flex sm:flex-col items-center sm:items-end gap-3 sm:gap-1">
-                    <div className="flex items-center gap-0.5 text-emerald-400 font-black text-lg"><IndianRupee size={13} />{b.totalAmount.toLocaleString()}</div>
-                    <div className="text-[10px] text-violet-400 font-bold flex items-center gap-1"><Star size={9} /> ₹{b.commission.toLocaleString()} comm</div>
+                    <div className="flex items-center gap-0.5 text-emerald-400 font-black text-lg"><IndianRupee size={13} />{b.totalAmount.toLocaleString('en-IN')}</div>
+                    <div className="text-[10px] text-violet-400 font-bold flex items-center gap-1"><Star size={9} /> ₹{b.commission.toLocaleString('en-IN')} comm</div>
                     <div className="flex items-center gap-1.5 bg-violet-500/10 border border-violet-500/20 px-2 py-0.5 rounded-lg">
                       <Handshake size={10} className="text-violet-400" />
                       <span className="text-[10px] font-bold text-violet-300">{b.agent?.name}</span>
@@ -607,7 +607,7 @@ export default function AgentBookingsPage() {
                         <Row label="Code" val={b.agent?.agentCode} />
                         <Row label="Phone" val={b.agent?.phone} />
                         {b.agent?.companyName && <Row label="Company" val={b.agent.companyName} />}
-                        <Row label="Commission" val={`₹${b.commission.toLocaleString()} @ ${b.agent?.commissionRate}%`} />
+                        <Row label="Commission" val={`₹${b.commission.toLocaleString('en-IN')} @ ${b.agent?.commissionRate}%`} />
                         <Row label="Comm Status" val={b.commissionPaid ? '✓ Paid' : '⏳ Pending'} highlight={b.commissionPaid} />
                       </div>
                       {b.notes && b.notes.includes('[KYC VERIFIED:') ? (
@@ -937,7 +937,7 @@ export default function AgentBookingsPage() {
                       {!b.commissionPaid && (b.status === 'COMPLETED' || b.status === 'CHECKED_IN') && (
                         <button id={`comm-${b.id}`} onClick={() => markCommPaid(b.id)} disabled={!!busy}
                           className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-xs font-bold transition-all">
-                          {busy ? <Loader2 size={12} className="animate-spin" /> : <Wallet size={12} />} Pay Commission ₹{b.commission.toLocaleString()}
+                          {busy ? <Loader2 size={12} className="animate-spin" /> : <Wallet size={12} />} Pay Commission ₹{b.commission.toLocaleString('en-IN')}
                         </button>
                       )}
                       {b.status === 'CANCELLED' && (

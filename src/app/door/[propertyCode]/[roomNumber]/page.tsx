@@ -1,3 +1,4 @@
+import { toWhatsAppNumber } from '@/lib/phone';
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -241,7 +242,7 @@ export default function RoomDoorPortalPage() {
   const whatsappMessage = encodeURIComponent(
     `Hello Reception, I am outside Room ${room?.roomNumber || roomNumber} at ${property?.name || 'the hotel'}. I need assistance.`
   );
-  const whatsappUrl = `https://wa.me/${property?.whatsappNumber || cleanPhone}?text=${whatsappMessage}`;
+  const whatsappUrl = `https://wa.me/${property?.whatsappNumber || toWhatsAppNumber(cleanPhone)}?text=${whatsappMessage}`;
 
   if (loading) {
     return (

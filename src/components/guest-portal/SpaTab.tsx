@@ -220,7 +220,7 @@ export default function SpaTab({ token, propertyId = '', guestName, guestRoom, g
                     </p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="text-sm font-black text-white">₹{a.amount.toLocaleString()}</p>
+                    <p className="text-sm font-black text-white">₹{a.amount.toLocaleString('en-IN')}</p>
                     <span className={`text-[8px] font-black px-2 py-0.5 rounded-full border ${STATUS_STYLE[a.status] || STATUS_STYLE.CONFIRMED}`}>
                       {a.status}
                     </span>
@@ -264,7 +264,7 @@ export default function SpaTab({ token, propertyId = '', guestName, guestRoom, g
                           <Clock size={9} className="text-slate-600" />
                           <span className="text-[9px] text-slate-500">{svc.duration} min</span>
                         </div>
-                        <span className="text-sm font-black text-pink-300">₹{svc.price.toLocaleString()}</span>
+                        <span className="text-sm font-black text-pink-300">₹{svc.price.toLocaleString('en-IN')}</span>
                       </div>
                     </button>
                   ))}
@@ -310,7 +310,7 @@ export default function SpaTab({ token, propertyId = '', guestName, guestRoom, g
                     {svc.description && <p className="text-[9px] text-slate-500 mt-0.5 line-clamp-2">{svc.description}</p>}
                     <div className="flex items-center justify-between mt-3 pt-2 border-t border-white/5">
                       <span className="text-[9px] text-slate-500 flex items-center gap-1"><Clock size={9} />{svc.duration} min</span>
-                      <span className="text-sm font-black text-pink-300">₹{svc.price.toLocaleString()}</span>
+                      <span className="text-sm font-black text-pink-300">₹{svc.price.toLocaleString('en-IN')}</span>
                     </div>
                   </button>
                 ))}
@@ -338,7 +338,7 @@ export default function SpaTab({ token, propertyId = '', guestName, guestRoom, g
           <div className="p-3 rounded-2xl bg-pink-500/10 border border-pink-500/20 flex items-center justify-between">
             <div>
               <p className="text-xs font-black text-pink-300">{selectedService.name}</p>
-              <p className="text-[9px] text-slate-400">{selectedService.duration} min · ₹{selectedService.price.toLocaleString()}</p>
+              <p className="text-[9px] text-slate-400">{selectedService.duration} min · ₹{selectedService.price.toLocaleString('en-IN')}</p>
             </div>
             <button onClick={() => setStep(1)} className="text-[9px] text-pink-400 underline">Change</button>
           </div>
@@ -462,7 +462,7 @@ export default function SpaTab({ token, propertyId = '', guestName, guestRoom, g
 
           <div className="flex items-center justify-between p-4 rounded-2xl bg-emerald-900/20 border border-emerald-500/20">
             <span className="text-xs font-black text-slate-300">Total Amount</span>
-            <span className="text-xl font-black text-emerald-400">₹{selectedService.price.toLocaleString()}</span>
+            <span className="text-xl font-black text-emerald-400">₹{selectedService.price.toLocaleString('en-IN')}</span>
           </div>
 
           {paymentType === 'ROOM_CHARGE' && (

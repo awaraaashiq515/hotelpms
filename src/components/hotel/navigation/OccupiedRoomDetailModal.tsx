@@ -1,3 +1,4 @@
+import { toWhatsAppNumber } from '@/lib/phone';
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -289,7 +290,7 @@ export function OccupiedRoomDetailModal({
                         </a>
 
                         <a
-                          href={`https://wa.me/${cleanPhone}?text=Hello%20${encodeURIComponent(guest.guestName)},%20greetings%20from%20Front%20Desk.`}
+                          href={`https://wa.me/${toWhatsAppNumber(cleanPhone)}?text=Hello%20${encodeURIComponent(guest.guestName)},%20greetings%20from%20Front%20Desk.`}
                           target="_blank"
                           rel="noreferrer"
                           className="p-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 transition-colors"
