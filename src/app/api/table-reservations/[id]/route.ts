@@ -1,15 +1,34 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { recordDriverActivity } from '@/lib/incentive-utils';
+import { getSession } from '@/lib/session';
+import { getMultiTenantWhere } from '@/lib/api-utils';
 
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
+    }
+
     const body = await request.json();
     const { status, numberOfTables, guestCount, date, time, customerName, customerPhone, driverId, tableId } = body;
     const { id } = await params;
+
+    // Previously looked up/updated by id alone with no tenant scoping at
+    // all, letting any logged-in session view and edit another hotel's
+    // table reservation (including re-driving the driver incentive engine
+    // via a status flip to COMPLETED). Scope the existence check the same
+    // way the list GET/POST routes already do.
+    const tableReservation = (prisma as any).tableReservation;
+    const tenantWhere = getMultiTenantWhere(session, null);
+    const existing = await tableReservation.findFirst({ where: { id, ...tenantWhere } });
+    if (!existing) {
+      return NextResponse.json({ success: false, message: 'Reservation not found' }, { status: 404 });
+    }
 
     const dataToUpdate: any = {};
     if (status) dataToUpdate.status = status;
@@ -23,14 +42,14 @@ export async function PUT(
     if (tableId !== undefined) dataToUpdate.tableId = tableId || null;
 
     if (dataToUpdate.tableId || dataToUpdate.date || dataToUpdate.time) {
-      const existingRecord = await (prisma as any).tableReservation.findUnique({ where: { id } });
+      const existingRecord = existing;
       const checkTableId = dataToUpdate.tableId !== undefined ? dataToUpdate.tableId : existingRecord.tableId;
       const checkDate = dataToUpdate.date || existingRecord.date;
       const checkTime = dataToUpdate.time || existingRecord.time;
       const checkStatus = dataToUpdate.status || existingRecord.status;
 
       if (checkTableId && !['CANCELLED', 'COMPLETED'].includes(checkStatus)) {
-        const conflict = await (prisma as any).tableReservation.findFirst({
+        const conflict = await tableReservation.findFirst({
           where: {
             tableId: checkTableId,
             date: new Date(checkDate),
@@ -45,7 +64,7 @@ export async function PUT(
       }
     }
 
-    const updatedReservation = await (prisma as any).tableReservation.update({
+    const updatedReservation = await tableReservation.update({
       where: { id },
       data: dataToUpdate
     });
@@ -68,9 +87,23 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await getSession();
+    if (!session) {
+      return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
+    }
+
     const { id } = await params;
 
-    await (prisma as any).tableReservation.delete({ where: { id } });
+    // Same cross-tenant gap as PUT: delete-by-id alone had no ownership
+    // check, letting any session delete another hotel's reservation.
+    const tableReservation = (prisma as any).tableReservation;
+    const tenantWhere = getMultiTenantWhere(session, null);
+    const existing = await tableReservation.findFirst({ where: { id, ...tenantWhere } });
+    if (!existing) {
+      return NextResponse.json({ success: false, message: 'Reservation not found' }, { status: 404 });
+    }
+
+    await tableReservation.delete({ where: { id } });
 
     return NextResponse.json({ success: true, message: 'Reservation deleted successfully' });
   } catch (error) {
