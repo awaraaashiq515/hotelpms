@@ -1,5 +1,6 @@
-import { toWhatsAppNumber } from '@/lib/phone';
 'use client';
+
+import { toWhatsAppNumber } from '@/lib/phone';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';

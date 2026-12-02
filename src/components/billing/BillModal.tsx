@@ -1,5 +1,6 @@
-import { toWhatsAppNumber } from '@/lib/phone';
 'use client';
+
+import { toWhatsAppNumber } from '@/lib/phone';
 
 import React, { useEffect } from 'react';
 import { isValid, format } from 'date-fns';
