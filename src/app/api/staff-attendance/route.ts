@@ -30,20 +30,25 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const fetchAll = searchParams.get('all') === 'true';
 
-    // If propertyCode passed, resolve it
+    // If propertyCode passed, resolve it — but only honor it if it belongs to the
+    // caller's own organization, otherwise any authenticated staff member could
+    // view another hotel's attendance records by passing a different propertyCode.
     const propertyCode = searchParams.get('propertyCode');
+    const callerOrganizationId = session?.organizationId || staffUser?.organizationId;
     if (propertyCode) {
       const prop = await prisma.property.findFirst({
         where: { code: propertyCode.toUpperCase() },
-        select: { id: true },
+        select: { id: true, organizationId: true },
       });
-      if (prop?.id) propertyId = prop.id;
+      if (prop?.id && callerOrganizationId && prop.organizationId === callerOrganizationId) {
+        propertyId = prop.id;
+      }
     }
 
     if (fetchAll) {
       let whereClause: any = { propertyId };
-      if (session?.organizationId) {
-        whereClause = { property: { organizationId: session.organizationId } };
+      if (callerOrganizationId) {
+        whereClause = { property: { organizationId: callerOrganizationId } };
       }
 
       const records = await prisma.attendance.findMany({
@@ -92,9 +97,9 @@ export async function GET(request: NextRequest) {
     }
 
     let recordsWhere: any = { OR: whereOr };
-    if (session?.organizationId) {
+    if (callerOrganizationId) {
       recordsWhere = {
-        property: { organizationId: session.organizationId },
+        property: { organizationId: callerOrganizationId },
         OR: whereOr,
       };
     } else if (propertyId) {
