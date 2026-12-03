@@ -49,7 +49,6 @@ export default function HotelAdminDiscountApprovalsPage() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [appRes, setRes] = useState<any>();
       const res = await fetch(`/api/discounts/approval?propertyCode=${propertyCode}&status=${activeTab}&limit=100`);
       const data = await res.json();
       if (data.success && data.data) {
