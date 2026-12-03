@@ -365,7 +365,7 @@ export default function DeliveryFlyerPage() {
 
               <div className="h-px bg-slate-100 dark:bg-slate-800" />
 
-              <div className="grid grid-cols-3 gap-4 text-center">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-center">
                 <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-100 dark:border-slate-800">
                   <Globe size={16} className="text-indigo-500 mx-auto mb-1.5" />
                   <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Digital Storefront</p>

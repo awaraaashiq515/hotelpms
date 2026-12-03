@@ -96,7 +96,7 @@ export function CheckoutGuestCard({ checkIn: ci }: Props) {
       </div>
 
       {/* Room + Nights + Due */}
-      <div className="grid grid-cols-3 gap-2 mb-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
         <div className="p-2.5 rounded-xl bg-slate-800/40 border border-slate-700/30 text-center">
           <p className="text-base font-black text-white">{ci.room?.roomNumber}</p>
           <p className="text-[9px] text-slate-600 font-bold">

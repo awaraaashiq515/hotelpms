@@ -258,7 +258,7 @@ export default function DeliveryZonesPage() {
                 </div>
 
                 {/* Stats grid */}
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {[
                     { icon: <DollarSign size={10} />, label: 'Fee', value: `₹${zone.deliveryFee}` },
                     { icon: <Clock size={10} />, label: 'ETA', value: `${zone.etaMinutes}m` },
@@ -379,7 +379,7 @@ export default function DeliveryZonesPage() {
               {/* Peak Hours */}
               <div className="border border-amber-500/15 rounded-2xl p-4 space-y-3 bg-amber-500/5">
                 <p className="text-[9px] font-black text-amber-400 uppercase tracking-widest flex items-center gap-1.5"><Zap size={10} />Peak Hour Surcharge</p>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {field('peakSurchargePercent', 'Surcharge (%)', 'number', '15')}
                   {field('peakHoursStart', 'Peak Start', 'time')}
                   {field('peakHoursEnd', 'Peak End', 'time')}

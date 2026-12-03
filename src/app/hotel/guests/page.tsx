@@ -789,7 +789,7 @@ export default function GuestsPage() {
                   </div>
 
                   {/* Stay Metrics Bar */}
-                  <div className="grid grid-cols-3 gap-2 mb-3.5 text-center">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3.5 text-center">
                     <div className="p-2 rounded-xl bg-slate-950/80 border border-slate-850">
                       <p className="text-sm font-black text-white">{totalStaysCount}</p>
                       <p className="text-[9px] font-bold uppercase text-slate-500">Stays</p>
@@ -1074,7 +1074,7 @@ export default function GuestsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">Gender</label>
                   <select

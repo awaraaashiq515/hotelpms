@@ -279,7 +279,8 @@ export const PODetailsModal: React.FC<PODetailsModalProps> = ({
 
           {/* Items Table */}
           <div className="rounded-xl border border-slate-800 print:border-black/20 overflow-hidden">
-            <table className="w-full text-left">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left min-w-[720px]">
               <thead>
                 <tr className="bg-slate-800/60 print:bg-slate-100 text-[10px] font-black uppercase text-slate-400 print:text-black border-b border-slate-800 print:border-black/20">
                   <th className="py-2.5 px-3 w-12 text-center">#</th>
@@ -343,6 +344,7 @@ export const PODetailsModal: React.FC<PODetailsModalProps> = ({
                 })}
               </tbody>
             </table>
+            </div>
           </div>
 
           {/* Calculations & Notes */}

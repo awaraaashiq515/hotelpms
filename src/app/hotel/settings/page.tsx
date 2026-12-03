@@ -1389,7 +1389,7 @@ export default function HotelSettingsPage() {
 
             {demoInfo?.hasDemoData ? (
               <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800/80 space-y-4">
-                <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-center">
                   <div className="p-3 rounded-xl bg-white/5 border border-white/10">
                     <p className="text-lg font-black text-amber-400">{demoInfo.demoReservationsCount}</p>
                     <p className="text-[10px] font-bold text-slate-400 uppercase">Demo Bookings</p>

@@ -120,7 +120,7 @@ export default function ExpensesPage() {
       />
 
       {/* Stats */}
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         {[
           { label: 'Total This View', value: `₹${totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, color: 'text-violet-700 dark:text-violet-400', bg: 'bg-violet-50 dark:bg-violet-950' },
           { label: 'Records', value: data?.total ?? 0, color: 'section-heading', bg: 'bg-white dark:bg-slate-900' },

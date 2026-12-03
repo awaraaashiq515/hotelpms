@@ -457,7 +457,7 @@ export default function AgentsPage() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center">
                       <div className="bg-slate-900 rounded-xl p-2">
                         <p className="text-base font-black text-white">{agentBookings.length}</p>
                         <p className="text-[8px] text-slate-500 uppercase font-bold">Bookings</p>
@@ -591,7 +591,8 @@ export default function AgentsPage() {
             </div>
           ) : (
             <div className="rounded-2xl border border-slate-800 overflow-hidden">
-              <table className="w-full text-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs min-w-[960px]">
                 <thead className="bg-slate-900/70">
                   <tr className="text-slate-400 text-[10px] font-black uppercase tracking-wider">
                     <th className="text-left p-3">Guest Details</th>
@@ -677,6 +678,7 @@ export default function AgentsPage() {
                   })}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
         </div>
@@ -807,7 +809,7 @@ export default function AgentsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-[10px] font-black uppercase text-slate-400 mb-1">City</label>
                   <input type="text" placeholder="e.g. Delhi"

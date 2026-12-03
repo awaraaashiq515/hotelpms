@@ -540,7 +540,7 @@ export function StaffMonthlyReport({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-xs min-w-[1200px]">
               <thead>
                 <tr className="bg-slate-950/60 text-slate-400 text-[9.5px] font-black uppercase tracking-wider border-b border-white/10">
                   <th className="py-3 px-4">Staff Member</th>
@@ -670,7 +670,8 @@ export function StaffMonthlyReport({
                                 </p>
                               ) : (
                                 <div className="max-h-60 overflow-y-auto no-scrollbar">
-                                  <table className="w-full text-left text-[11px]">
+                                  <div className="overflow-x-auto">
+                                    <table className="w-full text-left text-[11px] min-w-[840px]">
                                     <thead>
                                       <tr className="text-[9px] font-bold text-slate-500 uppercase border-b border-slate-800">
                                         <th className="py-1.5 px-2">Date</th>
@@ -722,6 +723,7 @@ export function StaffMonthlyReport({
                                       ))}
                                     </tbody>
                                   </table>
+                                  </div>
                                 </div>
                               )}
                             </div>
@@ -739,7 +741,7 @@ export function StaffMonthlyReport({
 
       {/* ── PRINT-ONLY FOOTER SIGNATURE BLOCK ── */}
       <div className="print-only mt-12 pt-6 border-t border-slate-300">
-        <div className="grid grid-cols-3 gap-6 text-center text-xs text-slate-800">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-6 text-center text-xs text-slate-800">
           <div>
             <div className="h-10 border-b border-dashed border-slate-400 mb-2"></div>
             <p className="font-bold">Prepared By</p>

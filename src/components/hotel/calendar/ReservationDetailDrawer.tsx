@@ -1197,7 +1197,7 @@ export function ReservationDetailDrawer({
                       <span className="text-[10px] font-semibold text-slate-400 block mb-1.5 uppercase">
                         Quick Add Nights:
                       </span>
-                      <div className="grid grid-cols-4 gap-1.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                         {[1, 2, 3, 7].map((num) => (
                           <button
                             key={num}
@@ -1439,7 +1439,7 @@ export function ReservationDetailDrawer({
         {/* Action Buttons */}
         <div className="pt-4 border-t border-slate-800 space-y-2.5 mt-4">
           {/* Quick Action Grid: Extend Stay, Upgrade Room, and Issue Refund buttons */}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <button
               onClick={() => {
                 setShowExtendPanel(!showExtendPanel);
@@ -1591,7 +1591,7 @@ export function ReservationDetailDrawer({
             {/* Modal Body */}
             <div className="p-4 sm:p-5 space-y-4 max-h-[75vh] overflow-y-auto">
               {/* Financial Balance Summary */}
-              <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-slate-900/70 border border-slate-800 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 rounded-xl bg-slate-900/70 border border-slate-800 text-xs">
                 <div>
                   <span className="text-[10px] text-slate-400 block uppercase">Total Bill</span>
                   <span className="font-bold text-white text-sm">{currency} {(Number(booking.totalAmount) || 0).toLocaleString('en-IN')}</span>
@@ -1815,7 +1815,7 @@ export function ReservationDetailDrawer({
             </div>
 
             {/* Modal Metrics Summary Row */}
-            <div className="grid grid-cols-3 gap-2.5 p-4 bg-slate-900/30 border-b border-slate-800/80">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 p-4 bg-slate-900/30 border-b border-slate-800/80">
               <div className="p-3 rounded-xl bg-[#1e293b]/70 border border-slate-800">
                 <span className="text-[10px] font-semibold text-slate-400 uppercase block">Total Food Bill</span>
                 <strong className="text-amber-400 text-base font-bold">
@@ -1891,7 +1891,8 @@ export function ReservationDetailDrawer({
 
                     {/* Order Items Table */}
                     <div className="p-3">
-                      <table className="w-full text-xs">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs min-w-[480px]">
                         <thead>
                           <tr className="text-slate-400 text-[10px] uppercase border-b border-slate-800">
                             <th className="text-left pb-1.5 font-semibold">Dish / Item</th>
@@ -1934,6 +1935,7 @@ export function ReservationDetailDrawer({
                           ))}
                         </tbody>
                       </table>
+                      </div>
 
                       {/* Order Subtotal & Taxes */}
                       <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">

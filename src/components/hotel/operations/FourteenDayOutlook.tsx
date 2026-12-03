@@ -522,7 +522,8 @@ export function FourteenDayOutlook({
                 </div>
               ) : (
                 <div className="border border-slate-800 rounded-xl overflow-hidden">
-                  <table className="w-full text-left text-xs text-slate-300">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs text-slate-300 min-w-[720px]">
                     <thead className="bg-slate-900/90 text-slate-400 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-800">
                       <tr>
                         <th className="py-3 px-4">Guest</th>
@@ -585,6 +586,7 @@ export function FourteenDayOutlook({
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               )}
             </div>

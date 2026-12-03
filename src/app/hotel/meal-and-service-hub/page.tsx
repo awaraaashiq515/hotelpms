@@ -671,7 +671,7 @@ export default function MealAndServiceHubLiveDisplay() {
                       </div>
 
                       {/* Live Meals Matrix (LED indicators) */}
-                      <div className="grid grid-cols-3 gap-1.5 text-center font-black text-[10px]">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-center font-black text-[10px]">
                         {/* Breakfast */}
                         <div className={`p-1 rounded-lg border flex flex-col items-center justify-center ${
                           r.includedMeals.breakfast
@@ -841,7 +841,8 @@ export default function MealAndServiceHubLiveDisplay() {
             </div>
 
             <div className="rounded-2xl bg-[#0a0f1d] border border-slate-800 overflow-hidden shadow-xl">
-              <table className="w-full text-left text-xs border-collapse">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse min-w-[960px]">
                 <thead>
                   <tr className="border-b border-slate-800 bg-slate-900/60 text-[10px] font-black uppercase tracking-wider text-slate-400">
                     <th className="p-3 pl-4">Room #</th>
@@ -869,6 +870,7 @@ export default function MealAndServiceHubLiveDisplay() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         )}

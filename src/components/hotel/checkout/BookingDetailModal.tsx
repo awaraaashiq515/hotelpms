@@ -284,7 +284,7 @@ export default function BookingDetailModal({
               <CreditCard size={14} className="text-emerald-400" /> Financial Summary
             </span>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
                 <span className="text-[10px] text-slate-500 uppercase font-bold block">Total Charges</span>
                 <span className="text-base font-black text-red-400">{fmt(folio.totalCharges)}</span>

@@ -242,7 +242,8 @@ export default function DailyReportPage() {
 
         {/* ─── SALES SUMMARY TABLE ─── */}
         <div className="px-3 py-2">
-          <table className="w-full text-[11px]">
+          <div className="overflow-x-auto">
+            <table className="w-full text-[11px] min-w-[720px]">
             <thead>
               <tr className="border-b border-gray-400">
                 <th className="py-1 px-3 text-left font-bold text-[10px] uppercase tracking-wider w-[34%]">SALES SUMMARY</th>
@@ -326,6 +327,7 @@ export default function DailyReportPage() {
 
             </tbody>
           </table>
+          </div>
 
           {/* ACCOUNTS RECEIVABLE BOX */}
           <div className="mt-4 border border-gray-300 rounded p-3 text-[11px] bg-gray-50">
@@ -360,7 +362,8 @@ export default function DailyReportPage() {
 
         {/* ─── DEPOSITS / SETTLEMENTS TABLE (Page 2) ─── */}
         <div className="px-3 py-2">
-          <table className="w-full text-[11px]">
+          <div className="overflow-x-auto">
+            <table className="w-full text-[11px] min-w-[720px]">
             <thead>
               <tr className="border-b border-gray-400">
                 <th className="py-1 px-3 text-left font-bold text-[10px] uppercase tracking-wider w-[34%]">SALES SUMMARY</th>
@@ -381,10 +384,12 @@ export default function DailyReportPage() {
               <Row label="Total"             today={set.deposits.total.today}        mtd={set.deposits.total.mtd}        ytd={set.deposits.total.ytd}        bold sep/>
             </tbody>
           </table>
+          </div>
 
           {/* ─── OCCUPANCY ANALYSIS ─── */}
           <div className="mt-6">
-            <table className="w-full text-[11px]">
+            <div className="overflow-x-auto">
+              <table className="w-full text-[11px] min-w-[720px]">
               <thead>
                 <tr className="border-b-2 border-black">
                   <th className="py-1 px-3 text-left font-bold text-[10px] uppercase tracking-wider w-[34%]">OCCUPANCY ANALYSIS</th>
@@ -436,6 +441,7 @@ export default function DailyReportPage() {
                 <OccRow label={`Pax: ${occ.pax}`} today='' todayAdr='' mtd='' ytd=''/>
               </tbody>
             </table>
+            </div>
           </div>
 
           {/* ─── Footer ─── */}

@@ -243,7 +243,7 @@ function LiveOrdersBoard() {
       </div>
 
       {/* Stats Row */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {[
           { label: 'New Orders', count: newOrders.length, color: 'text-amber-400', bg: 'bg-amber-500/5 border-amber-500/20', dot: 'bg-amber-400 animate-pulse' },
           { label: 'In Progress', count: inProgress.length, color: 'text-sky-400', bg: 'bg-sky-500/5 border-sky-500/20', dot: 'bg-sky-400 animate-pulse' },

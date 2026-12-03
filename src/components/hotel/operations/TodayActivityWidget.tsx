@@ -189,7 +189,7 @@ export function TodayActivityWidget({
         </div>
 
         {/* ── 3 Mini Metric Cards ── */}
-        <div className="grid grid-cols-3 gap-3 py-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 py-3.5">
           {/* 1. Booked Today */}
           <div className="bg-[#1e293b]/40 rounded-xl p-3 border border-slate-800/80 flex flex-col justify-between">
             <div className="flex items-center justify-between">

@@ -147,7 +147,7 @@ function AddNewItemForm({
       </div>
 
       {/* Row 2 */}
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         <div>
           <label className="text-[9px] font-black text-slate-500 uppercase tracking-wider flex items-center gap-1 mb-1">
             <Hash size={9} /> Unit

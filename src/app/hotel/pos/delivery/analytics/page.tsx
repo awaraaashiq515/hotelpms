@@ -189,7 +189,7 @@ export default function DeliveryAnalyticsPage() {
                 <div className="text-center py-20 text-slate-500">No rider data for this period.</div>
               ) : (
                 <div className="bg-[#0d0f14]/80 border border-white/5 rounded-[1.75rem] overflow-hidden">
-                  <div className="grid grid-cols-4 gap-2 px-5 py-3 text-[8px] font-black uppercase tracking-widest text-slate-600 border-b border-white/5">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 px-5 py-3 text-[8px] font-black uppercase tracking-widest text-slate-600 border-b border-white/5">
                     <span>Rider</span>
                     <span className="text-center">Trips</span>
                     <span className="text-center">Avg Time</span>
@@ -198,7 +198,7 @@ export default function DeliveryAnalyticsPage() {
                   <div className="divide-y divide-white/5">
                     {data.riderStats.map((rider: any, i: number) => (
                       <div key={i} className="px-5 py-4 space-y-2 hover:bg-white/2 transition-all">
-                        <div className="grid grid-cols-4 gap-2 items-center">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-center">
                           <div>
                             <p className="text-xs font-black text-white truncate">{rider.name}</p>
                             {i === 0 && <span className="text-[8px] font-black text-amber-400 uppercase tracking-widest">⭐ Top</span>}
@@ -220,7 +220,7 @@ export default function DeliveryAnalyticsPage() {
           {activeTab === 'items' && (
             <div className="space-y-4">
               <div className="bg-[#0d0f14]/80 border border-white/5 rounded-[1.75rem] overflow-hidden">
-                <div className="grid grid-cols-3 px-5 py-3 text-[8px] font-black uppercase tracking-widest text-slate-600 border-b border-white/5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 px-5 py-3 text-[8px] font-black uppercase tracking-widest text-slate-600 border-b border-white/5">
                   <span>Item</span>
                   <span className="text-center">Qty</span>
                   <span className="text-right">Revenue</span>
@@ -228,7 +228,7 @@ export default function DeliveryAnalyticsPage() {
                 <div className="divide-y divide-white/5">
                   {data.topItems?.map((item: any, i: number) => (
                     <div key={i} className="px-5 py-4 space-y-2 hover:bg-white/2 transition-all">
-                      <div className="grid grid-cols-3 items-center gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 items-center gap-2">
                         <div>
                           <p className="text-xs font-black text-white truncate">{item.name}</p>
                           {i === 0 && <span className="text-[8px] font-black text-rose-400 uppercase tracking-widest">🔥 Best Seller</span>}

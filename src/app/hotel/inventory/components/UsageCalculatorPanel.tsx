@@ -179,7 +179,7 @@ export function UsageCalculatorPanel({
                 {/* Expanded item breakdown */}
                 {isOpen && (
                   <div className="px-4 pb-4 border-t border-white/5 pt-3 space-y-2">
-                    <div className="grid grid-cols-4 text-[9px] font-black text-slate-600 uppercase tracking-wider px-1 mb-1">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 text-[9px] font-black text-slate-600 uppercase tracking-wider px-1 mb-1">
                       <span>Item</span>
                       <span className="text-center">Per Use</span>
                       <span className="text-center">Available</span>

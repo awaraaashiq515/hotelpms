@@ -219,7 +219,7 @@ function VendorCard({
       <StarRating rating={vendor.avgRating} />
 
       {/* Stats */}
-      <div className="pt-3 border-t border-white/5 grid grid-cols-3 gap-2">
+      <div className="pt-3 border-t border-white/5 grid grid-cols-2 sm:grid-cols-3 gap-2">
         <div>
           <p className="text-sm font-black text-white">{vendor.totalOrders}</p>
           <p className="text-[8px] text-slate-600">Orders</p>
@@ -1278,7 +1278,8 @@ export default function VendorPage() {
 
                 {/* Restock Items List */}
                 <div className="rounded-2xl bg-slate-900/50 border border-white/5 overflow-hidden">
-                  <table className="w-full text-left border-collapse">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse min-w-[840px]">
                     <thead>
                       <tr className="border-b border-white/10 text-[9px] font-black text-slate-500 uppercase tracking-wider bg-slate-800/40">
                         <th className="p-4">Item Name</th>
@@ -1331,6 +1332,7 @@ export default function VendorPage() {
                       })}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               </div>
             )}

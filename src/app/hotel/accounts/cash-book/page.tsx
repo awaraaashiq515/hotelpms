@@ -102,7 +102,7 @@ export default function CashBookPage() {
       {data && (
         <>
           {/* Summary Cards */}
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             {[
               { label: 'Account', value: data.account.name, color: 'text-gray-900 dark:text-white', icon: <Banknote size={18} className="text-emerald-500" /> },
               { label: 'Total Receipts (DR)', value: `₹${totalDebit.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, color: 'text-green-700 dark:text-green-400', icon: <TrendingUp size={18} className="text-green-500" /> },

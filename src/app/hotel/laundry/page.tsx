@@ -702,7 +702,8 @@ export default function LaundryPage() {
 
           {/* Orders Table */}
           <div className="rounded-2xl border border-slate-800/80 bg-[#0f172a]/40 overflow-hidden shadow-xl">
-            <table className="w-full table-fixed border-collapse text-left text-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full table-fixed border-collapse text-left text-xs min-w-[720px]">
               <thead>
                 <tr className="border-b border-slate-800 bg-slate-900/70 text-[10px] font-black uppercase tracking-wider text-slate-400">
                   <th className="px-4 py-3 w-[12%]">Room</th>
@@ -766,6 +767,7 @@ export default function LaundryPage() {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}
@@ -1047,7 +1049,8 @@ export default function LaundryPage() {
             </h4>
 
             <div className="rounded-2xl border border-slate-800/80 bg-[#0f172a]/40 overflow-hidden shadow-xl">
-              <table className="w-full table-fixed border-collapse text-left text-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full table-fixed border-collapse text-left text-xs min-w-[720px]">
                 <thead>
                   <tr className="border-b border-slate-800 bg-slate-900/70 text-[10px] font-black uppercase tracking-wider text-slate-400">
                     <th className="px-4 py-3 w-[15%]">Date & Time</th>
@@ -1100,6 +1103,7 @@ export default function LaundryPage() {
                   )}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
 
@@ -1289,7 +1293,8 @@ export default function LaundryPage() {
 
           {/* Wash Batches Table */}
           <div className="rounded-2xl border border-slate-800/80 bg-[#0f172a]/40 overflow-hidden shadow-xl">
-            <table className="w-full table-fixed border-collapse text-left text-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full table-fixed border-collapse text-left text-xs min-w-[720px]">
               <thead>
                 <tr className="border-b border-slate-800 bg-slate-900/70 text-[10px] font-black uppercase tracking-wider text-slate-400">
                   <th className="px-4 py-3 w-[12%]">Date</th>
@@ -1340,6 +1345,7 @@ export default function LaundryPage() {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
 
           {/* Add Wash Batch Modal */}
@@ -1374,7 +1380,7 @@ export default function LaundryPage() {
                     </select>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     <div>
                       <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Total Washed *</label>
                       <input

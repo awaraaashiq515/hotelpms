@@ -269,7 +269,7 @@ export default function SingerProfilePage() {
         </div>
 
         {/* Stats */}
-        <div className="grid grid-cols-3 gap-3 mt-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-6">
           {[
             { icon: <Star size={16} className="text-amber-400" />, val: profile.avgRating.toFixed(1), label: 'Avg Rating' },
             { icon: <Video size={16} className="text-violet-400" />, val: profile.videos.length, label: 'Videos' },

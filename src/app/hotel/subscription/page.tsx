@@ -361,7 +361,7 @@ export default function MySubscriptionPage() {
             </div>
 
             {/* Stats row */}
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               <div className="bg-white/5 rounded-2xl p-3 text-center">
                 <p className="text-lg font-extrabold" style={{ color: planColor }}>{activeFeaturesCount}</p>
                 <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Features</p>

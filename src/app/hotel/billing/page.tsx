@@ -711,7 +711,8 @@ function BillingContent() {
 
                 {/* Ledger Table */}
                 <div className="border border-slate-800/80 rounded-2xl overflow-hidden">
-                  <table className="w-full border-collapse">
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse min-w-[600px]">
                     <thead>
                       <tr className="border-b border-slate-800 bg-slate-900/40 text-[9px] font-black uppercase tracking-widest text-slate-400 text-left">
                         <th className="px-5 py-3.5">Date & Time</th>
@@ -764,6 +765,7 @@ function BillingContent() {
                       )}
                     </tbody>
                   </table>
+                  </div>
                 </div>
 
                 {/* Ledger Totals Footer */}
@@ -1156,7 +1158,7 @@ function BillingContent() {
                     </span>
                   )}
                 </div>
-                <div className="grid grid-cols-5 gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5">
                   {[0, 5, 12, 18, 28].map((rate) => (
                     <button
                       key={rate}
@@ -1338,7 +1340,8 @@ function BillingContent() {
                 {/* Table of Transactions */}
                 <div>
                   <span className="section-title">Billing Ledger Ledger</span>
-                  <table>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-[600px]">
                     <thead>
                       <tr>
                         <th>Date & Time</th>
@@ -1364,6 +1367,7 @@ function BillingContent() {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 </div>
 
                 {/* Grand totals and tax section */}

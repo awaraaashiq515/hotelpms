@@ -281,7 +281,7 @@ export default function LostFoundPage() {
       )}
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         {[
           { label: 'Found (Unclaimed)', value: counts.found,    color: 'text-amber-300 border-amber-500/20 bg-amber-900/20' },
           { label: 'Claimed',            value: counts.claimed,  color: 'text-emerald-300 border-emerald-500/20 bg-emerald-900/20' },

@@ -303,7 +303,7 @@ function QuickBookingModal({ onClose, propertyId, availableRooms, roomTypes }: {
                     {filteredRooms.length === 0 ? (
                       <div className="p-3 rounded-xl bg-rose-500/8 border border-rose-500/20 text-rose-400 text-xs font-bold text-center">No available rooms</div>
                     ) : (
-                      <div className="grid grid-cols-4 gap-2 max-h-36 overflow-y-auto pr-1">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-36 overflow-y-auto pr-1">
                         {filteredRooms.map(room => (
                           <button key={room.id} onClick={() => upd('assignedRoomId', room.id)}
                             className={`p-2 rounded-xl border text-center transition-all ${form.assignedRoomId === room.id ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' : 'bg-white/5 border-white/10 text-slate-300 hover:border-white/20'}`}>
@@ -317,7 +317,7 @@ function QuickBookingModal({ onClose, propertyId, availableRooms, roomTypes }: {
 
                   <div>
                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-1.5">Meal Plan</label>
-                    <div className="grid grid-cols-4 gap-1.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                       {[['RO', 'Room Only'], ['CP', 'Breakfast'], ['MAP', 'Half Board'], ['AP', 'Full Board']].map(([val, label]) => (
                         <button key={val} onClick={() => upd('mealPlan', val)}
                           className={`py-2 rounded-xl text-[10px] font-black border transition-all ${form.mealPlan === val ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' : 'bg-white/5 border-white/10 text-slate-400 hover:border-white/20'}`}>
@@ -810,7 +810,7 @@ export default function HotelAdminDashboard() {
           <span>🏨 Rooms: {fmt(today.roomSales || 0)}</span><span>·</span><span>🍽️ F&B: {fmt(today.fnbSales || 0)}</span>
         </div>
       </div>
-      <div className="grid grid-cols-3 divide-x divide-white/[0.06]">
+      <div className="grid grid-cols-2 sm:grid-cols-3 divide-x divide-white/[0.06]">
         {[
           { label: 'Invoices', value: today.invoiceCount },
           { label: 'Guests', value: today.totalCustomers },
@@ -1053,7 +1053,7 @@ export default function HotelAdminDashboard() {
       </div>
 
       <div className="p-4 rounded-3xl bg-gradient-to-r from-violet-500/10 to-indigo-500/10 border border-violet-500/15">
-        <div className="grid grid-cols-3 gap-3 text-center">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-center">
           <div>
             <p className="text-2xl font-black text-emerald-400">{staff.presentNow}</p>
             <p className="text-[9px] text-slate-500 font-black uppercase mt-0.5">On Duty</p>
@@ -1232,7 +1232,7 @@ export default function HotelAdminDashboard() {
         </div>
 
         {/* Summary Pills */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {[
             { label: 'Critical', value: inventorySummary.critical, color: 'text-rose-400 bg-rose-500/10 border-rose-500/20' },
             { label: 'Low Stock', value: inventorySummary.low, color: 'text-amber-400 bg-amber-500/10 border-amber-500/20' },
@@ -1413,7 +1413,7 @@ export default function HotelAdminDashboard() {
         )}
 
         {/* Counters & Filter Tabs */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {[
             {
               id: 'PENDING',
