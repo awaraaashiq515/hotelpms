@@ -6,8 +6,8 @@ import { prisma } from '@/lib/prisma';
 import { resolveAuthorizedPropertyId, PropertyAccessError } from '@/lib/property-access';
 import { backupDataPath, isValidBackupName, safeCode } from '@/lib/property-backup';
 
-// Download one backup file. Owners/admins only, own property only.
-const BACKUP_ROLES = ['SUPER_ADMIN', 'HOTEL_ADMIN', 'RESTAURANTS_ADMIN', 'ADMIN', 'OWNER'];
+// Download one backup file. Hotel admins and receptionists, own property only.
+const BACKUP_ROLES = ['SUPER_ADMIN', 'HOTEL_ADMIN', 'RESTAURANTS_ADMIN', 'ADMIN', 'OWNER', 'HOTEL_RECEPTIONIST'];
 
 export async function GET(req: NextRequest) {
   const session: any = await getSession();

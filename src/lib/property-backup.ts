@@ -26,6 +26,68 @@ const DATA_FILE = 'hotel-data-backup.json';
 const INFO_FILE = 'backup-info.json';
 const NAME_RE = /^backup-[0-9T-]+(?:-(?:auto|manual))?$/;
 
+export interface BackupModuleDef {
+  id: string;
+  label: string;
+  description: string;
+  models: string[];
+}
+
+export const BACKUP_MODULES: BackupModuleDef[] = [
+  {
+    id: 'bookings',
+    label: 'Bookings & Reservations',
+    description: 'Reservations, room assignments, agent & channel bookings',
+    models: ['Reservation', 'ReservationRoom', 'AgentBooking', 'RoomAssignment', 'ChannelBooking', 'BanquetBooking', 'BikeBooking', 'SpaBooking', 'TableReservation'],
+  },
+  {
+    id: 'guests',
+    label: 'Guests & CRM',
+    description: 'Guest profiles, KYC, loyalty points, feedback & lost-found',
+    models: ['Guest', 'LoyaltyTransaction', 'GuestFeedback', 'LostFoundItem', 'KycDocument'],
+  },
+  {
+    id: 'billing',
+    label: 'Folios, Invoices & Sales',
+    description: 'Folios, transactions, invoices, payments, expenses & vouchers',
+    models: ['Folio', 'FolioTransaction', 'Invoice', 'Payment', 'Bill', 'Voucher', 'Expense', 'DiscountApproval'],
+  },
+  {
+    id: 'rooms',
+    label: 'Rooms & Housekeeping',
+    description: 'Rooms, room types, floors, housekeeping & maintenance',
+    models: ['Room', 'RoomType', 'Floor', 'HousekeepingTask', 'MaintenanceTicket', 'RoomAsset'],
+  },
+  {
+    id: 'pos',
+    label: 'POS & Restaurant',
+    description: 'POS orders, KOTs, menu items, categories & dining tables',
+    models: ['PosOrder', 'PosOrderItem', 'MenuItem', 'MenuCategory', 'KitchenOrder', 'DiningTable', 'DailyMenu'],
+  },
+  {
+    id: 'staff',
+    label: 'Staff & Attendance',
+    description: 'Staff directory, attendance, leaves, shifts & payroll',
+    models: ['Staff', 'Attendance', 'LeaveRequest', 'Payroll', 'Shift', 'StaffTask'],
+  },
+  {
+    id: 'inventory',
+    label: 'Inventory & Vendors',
+    description: 'Stock items, purchase orders, vendors & suppliers',
+    models: ['InventoryItem', 'StockTransaction', 'PurchaseOrder', 'Vendor', 'SupplierOrder'],
+  },
+];
+
+export function filterPlanByModules(plan: Plan[], modules?: string[]): Plan[] {
+  if (!modules || modules.length === 0 || modules.includes('all')) return plan;
+  const allowed = new Set<string>(['Property']);
+  for (const modId of modules) {
+    const def = BACKUP_MODULES.find((m) => m.id === modId);
+    if (def) def.models.forEach((m) => allowed.add(m));
+  }
+  return plan.filter((p) => allowed.has(p.model));
+}
+
 // Never copied into a property backup (security tokens, live locks, global config)
 const EXCLUDED_MODELS = new Set([
   'PasswordResetToken', 'WTSpeakerLock', 'Organization', 'Role', 'Permission', 'RolePermission',
@@ -118,6 +180,9 @@ export interface BackupResult {
   recordsCount?: number;
   tablesCount?: number;
   location?: string;
+  modules?: string[];
+  fileName?: string;
+  jsonContent?: string;
   error?: string | null;
 }
 
@@ -132,8 +197,12 @@ function istParts(d: Date) {
   };
 }
 
-/** Creates a JSON backup of one property and records it in BackupRun. */
-export async function createPropertyBackup(propertyId: string, type: 'AUTO' | 'MANUAL' = 'MANUAL'): Promise<BackupResult> {
+/** Creates a JSON backup of one property (optionally filtered by modules) and records it in BackupRun. */
+export async function createPropertyBackup(
+  propertyId: string,
+  type: 'AUTO' | 'MANUAL' = 'MANUAL',
+  options?: { modules?: string[]; storageLocation?: 'laptop' | 'custom_folder' | 'server' | 'cloud'; includeJson?: boolean }
+): Promise<BackupResult> {
   const startedAt = new Date();
   const property = await prisma.property.findUnique({ where: { id: propertyId } }) as any;
   if (!property) return { success: false, propertyCode: '', error: 'Property not found' };
@@ -141,10 +210,13 @@ export async function createPropertyBackup(propertyId: string, type: 'AUTO' | 'M
   const stamp = startedAt.toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const name = `backup-${stamp}-${type === 'AUTO' ? 'auto' : 'manual'}`;
   const { dateStr, timeStr } = istParts(startedAt);
+  const selectedModules = options?.modules?.length ? options.modules : ['all'];
+  const storageLocation = options?.storageLocation || 'server';
 
   try {
     const models = (Prisma as any).dmmf.datamodel.models as DmmfModel[];
-    const plan = buildBackupPlan(models, property.id, property.organizationId || null);
+    const fullPlan = buildBackupPlan(models, property.id, property.organizationId || null);
+    const plan = filterPlanByModules(fullPlan, selectedModules);
     const data: Record<string, any[]> = {};
     const skipped: Record<string, string> = {};
     let totalRecords = 0;
@@ -165,6 +237,8 @@ export async function createPropertyBackup(propertyId: string, type: 'AUTO' | 'M
       version: 2,
       createdAt: startedAt.toISOString(),
       backupType: type,
+      modules: selectedModules,
+      storageLocation,
       property: { id: property.id, code: property.code, name: property.name, organizationId: property.organizationId },
       tables: Object.keys(data).length,
       records: totalRecords,
@@ -173,33 +247,43 @@ export async function createPropertyBackup(propertyId: string, type: 'AUTO' | 'M
     };
     const json = JSON.stringify(payload, jsonReplacer);
     const checksum = createHash('sha256').update(json).digest('hex');
+    const sizeBytes = Buffer.byteLength(json);
+    const sizeKB = sizeLabel(sizeBytes);
+    const saveOnServer = storageLocation === 'server';
 
-    const dir = path.join(propertyDir(code), name);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, DATA_FILE), json, 'utf-8');
-    const info = {
-      system: 'GuestFlow PMS', format: 'JSON', jsonFile: DATA_FILE,
-      propertyCode: property.code, propertyName: property.name, city: property.city || '',
-      backupType: type, backupDate: dateStr, backupTime: timeStr, timestamp: startedAt.toISOString(),
-      jsonSizeKB: sizeLabel(Buffer.byteLength(json)), sizeBytes: Buffer.byteLength(json),
-      recordsCount: totalRecords, tablesCount: Object.keys(data).length, checksum,
-      skippedTables: Object.keys(skipped),
-    };
-    fs.writeFileSync(path.join(dir, INFO_FILE), JSON.stringify(info, null, 2));
-    pruneOldBackups(code);
+    if (saveOnServer) {
+      const dir = path.join(propertyDir(code), name);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, DATA_FILE), json, 'utf-8');
+      const info = {
+        system: 'GuestFlow PMS', format: 'JSON', jsonFile: DATA_FILE,
+        propertyCode: property.code, propertyName: property.name, city: property.city || '',
+        backupType: type, modules: selectedModules, storageLocation,
+        backupDate: dateStr, backupTime: timeStr, timestamp: startedAt.toISOString(),
+        jsonSizeKB: sizeKB, sizeBytes,
+        recordsCount: totalRecords, tablesCount: Object.keys(data).length, checksum,
+        skippedTables: Object.keys(skipped),
+      };
+      fs.writeFileSync(path.join(dir, INFO_FILE), JSON.stringify(info, null, 2));
+      pruneOldBackups(code);
+    }
 
     await prisma.backupRun.create({
       data: {
-        propertyId: property.id, backupType: type, status: 'COMPLETED', fileName: `${code}/${name}/${DATA_FILE}`,
-        fileSize: Math.min(Buffer.byteLength(json), 2_147_483_647), storageUrl: null, checksum: `sha256:${checksum}`,
+        propertyId: property.id, backupType: type, status: 'COMPLETED',
+        fileName: saveOnServer ? `${code}/${name}/${DATA_FILE}` : `${code}-${name}.json`,
+        fileSize: Math.min(sizeBytes, 2_147_483_647), storageUrl: storageLocation, checksum: `sha256:${checksum}`,
         startedAt, completedAt: new Date(),
       },
     }).catch(() => {});
 
     return {
       success: true, backupName: name, propertyCode: property.code, propertyName: property.name,
-      timestamp: startedAt.toISOString(), dateStr, timeStr, jsonSize: info.jsonSizeKB, dbSizeMB: info.jsonSizeKB,
-      recordsCount: totalRecords, tablesCount: info.tablesCount, location: 'server', error: null,
+      timestamp: startedAt.toISOString(), dateStr, timeStr, jsonSize: sizeKB, dbSizeMB: sizeKB,
+      recordsCount: totalRecords, tablesCount: Object.keys(data).length, location: storageLocation,
+      modules: selectedModules, fileName: `${code}-${name}.json`,
+      ...(options?.includeJson || !saveOnServer ? { jsonContent: json } : {}),
+      error: null,
     };
   } catch (e: any) {
     await prisma.backupRun.create({
@@ -220,11 +304,12 @@ export function listPropertyBackups(code: string) {
       try { info = JSON.parse(fs.readFileSync(path.join(dir, n, INFO_FILE), 'utf-8')); } catch {}
       const size = info.jsonSizeKB || sizeLabel(fs.statSync(path.join(dir, n, DATA_FILE)).size);
       return {
-        name: n, propertyCode: code, format: 'JSON', fileType: 'json', location: 'server',
+        name: n, propertyCode: code, format: 'JSON', fileType: 'json', location: info.storageLocation || 'server',
         backupType: info.backupType || (n.endsWith('-auto') ? 'AUTO' : 'MANUAL'),
+        modules: Array.isArray(info.modules) ? info.modules : ['all'],
         timestamp: info.timestamp || n, dateStr: info.backupDate || '—', timeStr: info.backupTime || '—',
         jsonSize: size, dbSizeMB: size, recordsCount: info.recordsCount ?? null, tablesCount: info.tablesCount ?? null,
-        hasJson: true, hasGoogleDrive: false,
+        hasJson: true, hasGoogleDrive: false, status: 'COMPLETED',
       };
     });
 }
@@ -259,4 +344,110 @@ export async function runScheduledBackups(log = console) {
   }
   log.log?.(`[backup] nightly run: ${ok} done, ${failed} failed, ${properties.length} properties`);
   return { ok, failed, total: properties.length };
+}
+
+export interface RestoreResult {
+  success: boolean;
+  restoredTables: number;
+  restoredRecords: number;
+  skipped: Record<string, string>;
+  error?: string;
+}
+
+/**
+ * Safely restores records from a server backup (by name) or an uploaded JSON backup payload.
+ * Uses upsert per record so existing unrelated data is preserved and foreign keys are
+ * resolved across two dependency passes.
+ */
+export async function restorePropertyBackup(
+  propertyId: string,
+  source: { backupName?: string; payload?: any }
+): Promise<RestoreResult> {
+  const property = await prisma.property.findUnique({ where: { id: propertyId } }) as any;
+  if (!property) return { success: false, restoredTables: 0, restoredRecords: 0, skipped: {}, error: 'Property not found' };
+
+  let payload = source.payload;
+  if (!payload && source.backupName) {
+    const file = backupDataPath(property.code, source.backupName);
+    if (!file || !fs.existsSync(file)) {
+      return { success: false, restoredTables: 0, restoredRecords: 0, skipped: {}, error: 'Backup file not found' };
+    }
+    try {
+      payload = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    } catch {
+      return { success: false, restoredTables: 0, restoredRecords: 0, skipped: {}, error: 'Backup file is corrupted or invalid JSON' };
+    }
+  }
+
+  if (!payload || payload.format !== 'guestflow-property-backup' || typeof payload.data !== 'object' || !payload.data) {
+    return { success: false, restoredTables: 0, restoredRecords: 0, skipped: {}, error: 'Invalid GuestFlow backup format' };
+  }
+
+  if (payload.property?.id && payload.property.id !== property.id && payload.property?.code !== property.code) {
+    return {
+      success: false, restoredTables: 0, restoredRecords: 0, skipped: {},
+      error: `This backup belongs to property "${payload.property.code || payload.property.id}", not "${property.code}".`,
+    };
+  }
+
+  const models = (Prisma as any).dmmf.datamodel.models as DmmfModel[];
+  const modelMap = new Map(models.map((m) => [m.name, m]));
+  const entries = Object.entries(payload.data as Record<string, any[]>).filter(
+    ([name, rows]) => !EXCLUDED_MODELS.has(name) && modelMap.has(name) && Array.isArray(rows) && rows.length > 0
+  );
+
+  // Restore Property first, then other models across 2 passes to satisfy FK dependencies
+  entries.sort(([a], [b]) => (a === 'Property' ? -1 : b === 'Property' ? 1 : 0));
+
+  let restoredRecords = 0;
+  const restoredTableSet = new Set<string>();
+  let remaining = entries;
+  const skipped: Record<string, string> = {};
+
+  for (let pass = 0; pass < 2 && remaining.length > 0; pass++) {
+    const nextRetry: typeof entries = [];
+    for (const [modelName, rows] of remaining) {
+      const delegate = (prisma as any)[delegateName(modelName)];
+      const m = modelMap.get(modelName)!;
+      const pkField = m.fields.find((f) => f.isId)?.name || 'id';
+      if (!delegate?.upsert) continue;
+
+      let tableHadFkError = false;
+      for (const rawRow of rows) {
+        if (!rawRow || typeof rawRow !== 'object' || !(pkField in rawRow)) continue;
+        const cleanRow: Record<string, any> = {};
+        for (const f of m.fields) {
+          if (f.kind === 'scalar' && f.name in rawRow) {
+            const val = rawRow[f.name];
+            if (val && typeof val === 'object' && '$base64' in val) {
+              cleanRow[f.name] = Buffer.from(val.$base64, 'base64');
+            } else {
+              cleanRow[f.name] = val;
+            }
+          }
+        }
+        const where = { [pkField]: cleanRow[pkField] };
+        try {
+          await delegate.upsert({ where, update: cleanRow, create: cleanRow });
+          restoredRecords++;
+          restoredTableSet.add(modelName);
+        } catch (e: any) {
+          if (pass === 0) {
+            tableHadFkError = true;
+          } else {
+            skipped[modelName] = String(e?.message || e).slice(0, 180);
+          }
+        }
+      }
+      if (tableHadFkError) nextRetry.push([modelName, rows]);
+    }
+    remaining = nextRetry;
+  }
+
+  return {
+    success: true,
+    restoredTables: restoredTableSet.size,
+    restoredRecords,
+    skipped,
+  };
 }

@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { resolveAuthorizedPropertyId, PropertyAccessError } from '@/lib/property-access';
 import { actionApprovalRequest } from '@/server/services/discount.service';
 import {
-  BACKUP_KEEP, createPropertyBackup, deletePropertyBackup, listPropertyBackups, isValidBackupName,
+  BACKUP_KEEP, BACKUP_MODULES, createPropertyBackup, deletePropertyBackup, listPropertyBackups, isValidBackupName, restorePropertyBackup,
 } from '@/lib/property-backup';
 
 /**
@@ -104,12 +104,15 @@ export async function GET(req: NextRequest) {
     property: { code: property.code, name: property.name, city: property.city || '' },
     permissions: {
       role: session.role,
-      canCreateBackup: canManage,
-      canDownload: canManage,
+      canCreateBackup: true,
+      canDownload: true,
       canDelete: canManage,
+      canRestore: canManage,
       canRequestRestore: true,
       canActionRestoreRequest: canManage,
+      canArchiveRecords: canManage || session.role === 'HOTEL_MANAGER',
     },
+    availableModules: BACKUP_MODULES.map(({ id, label, description }) => ({ id, label, description })),
     restoreRequests,
     status: {
       backupFormat: 'JSON',
@@ -209,20 +212,39 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  const auth = await authorize(req, body.propertyCode);
-  if ('error' in auth) return auth.error;
+  if (action === 'restore') {
+    const restoreAuth = await authorize(req, body.propertyCode, BACKUP_ROLES);
+    if ('error' in restoreAuth) return restoreAuth.error;
+    const backupName = typeof body.backupName === 'string' ? body.backupName : undefined;
+    const payload = body.payload && typeof body.payload === 'object' ? body.payload : undefined;
+    if (!backupName && !payload) {
+      return NextResponse.json({ success: false, error: 'Select a backup or upload a backup JSON file to restore' }, { status: 400 });
+    }
+    const restored = await restorePropertyBackup(restoreAuth.property.id, { backupName, payload });
+    return NextResponse.json(restored, { status: restored.success ? 200 : 400 });
+  }
 
-  if (action === 'restore') return restoreNotAvailable();
+  const createAuth = await authorize(req, body.propertyCode, VIEW_ROLES);
+  if ('error' in createAuth) return createAuth.error;
+  const modules = Array.isArray(body.modules) ? body.modules.filter((m: unknown): m is string => typeof m === 'string') : ['all'];
+  const storageLocation = ['laptop', 'custom_folder', 'server', 'cloud'].includes(body.storageLocation)
+    ? body.storageLocation
+    : 'laptop';
+  const includeJson = Boolean(body.includeJson) || storageLocation === 'laptop' || storageLocation === 'custom_folder';
 
-  const result = await createPropertyBackup(auth.property.id, 'MANUAL');
+  const result = await createPropertyBackup(createAuth.property.id, 'MANUAL', {
+    modules,
+    storageLocation,
+    includeJson,
+  });
   return NextResponse.json(result, { status: result.success ? 200 : 500 });
 }
 
 function restoreNotAvailable() {
   return NextResponse.json({
     success: false,
-    error: 'Restore from the web is switched off for safety. Download the backup and contact GuestFlow support to restore it.',
-  }, { status: 501 });
+    error: 'Use POST with action "restore" to restore a backup.',
+  }, { status: 400 });
 }
 
 // ── PUT → restore (switched off) ──────────────────────────────────────────────

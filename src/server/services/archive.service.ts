@@ -108,7 +108,11 @@ export async function listRecords(
   };
   const orderBy = archived
     ? { deletedAt: 'desc' }
-    : (type === 'invoice' ? { invoiceDate: 'desc' } : { createdAt: 'desc' });
+    : type === 'invoice'
+      ? { invoiceDate: 'desc' }
+      : type === 'folio'
+        ? { id: 'desc' }
+        : { createdAt: 'desc' };
   const rows: Record<string, unknown>[] = await (delegate(type) as {
     findMany: (a: unknown) => Promise<Record<string, unknown>[]>;
   }).findMany({ where, orderBy, take });
