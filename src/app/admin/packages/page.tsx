@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import {
   Package,
   Plus,
@@ -1375,11 +1376,11 @@ export default function PackagesPage() {
           You do not have permission to access this page.<br />
           Please sign in with a <strong className="text-slate-700 dark:text-slate-300">Super Admin</strong> account.
         </p>
-        <a href="/login"
+        <Link href="/login"
           className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl text-white text-sm font-bold shadow-lg"
           style={{ backgroundColor: '#e8a0a0', boxShadow: '0 4px 14px #e8a0a040' }}>
           Login as Super Admin
-        </a>
+        </Link>
       </div>
     );
   }

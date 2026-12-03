@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { Receipt, Plus, Calendar, Tag, CreditCard, User, FileText, AlertTriangle, CheckCircle, ChevronLeft } from 'lucide-react';
 import { apiClient } from '@/lib/api/client';
 import { useRouter } from 'next/navigation';
@@ -153,7 +154,7 @@ export default function NewExpensePage() {
               </select>
               {categories.length === 0 && (
                 <p className="text-[10px] text-violet-500 dark:text-violet-400 font-bold mt-1.5">
-                  <a href="/hotel/expenses/categories" className="underline">Add categories</a> to classify expenses
+                  <Link href="/hotel/expenses/categories" className="underline">Add categories</Link> to classify expenses
                 </p>
               )}
             </div>

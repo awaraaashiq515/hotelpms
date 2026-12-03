@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/Card';
 import AdminSetupWizard from '@/components/dashboard/AdminSetupWizard';
@@ -311,7 +312,7 @@ export default function DashboardPage() {
           <div className="space-y-6 pt-4">
             <div className="flex items-center justify-between px-1">
               <h3 className="text-xs font-bold text-gray-400 dark:text-slate-500 tracking-[0.2em] uppercase">Portfolio Breakdown</h3>
-              <a href="/manage-properties" className="text-[10px] font-bold text-pos-primary uppercase tracking-widest hover:underline">View All →</a>
+              <Link href="/manage-properties" className="text-[10px] font-bold text-pos-primary uppercase tracking-widest hover:underline">View All →</Link>
             </div>
             
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6">

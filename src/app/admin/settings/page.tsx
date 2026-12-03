@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { Save, Shield, Sparkles, Eye, EyeOff, CheckCircle2, Loader2, Zap } from 'lucide-react';
 import { TwoFactorSection } from '@/components/settings/TwoFactorSection';
 
@@ -276,9 +277,9 @@ export default function WebsiteSettingsPage() {
             <p className="text-sm text-slate-500 dark:text-slate-400">Manage API Keys and templates for automated bill printing notifications.</p>
           </div>
           <div className="mt-4 flex justify-end">
-            <a href="/admin/settings/notifications" className="text-white px-6 py-2.5 rounded-full font-bold text-xs transition-all shadow-md shadow-pos-primary/20 bg-pos-primary hover:bg-pos-primary-dark">
+            <Link href="/admin/settings/notifications" className="text-white px-6 py-2.5 rounded-full font-bold text-xs transition-all shadow-md shadow-pos-primary/20 bg-pos-primary hover:bg-pos-primary-dark">
               Go to Notification Settings →
-            </a>
+            </Link>
           </div>
         </div>
 
@@ -288,9 +289,9 @@ export default function WebsiteSettingsPage() {
             <p className="text-sm text-slate-500 dark:text-slate-400">Configure global target UPI IDs, merchant details, and bank transfer credentials for new client payments.</p>
           </div>
           <div className="mt-4 flex justify-end">
-            <a href="/admin/settings/billing" className="text-white px-6 py-2.5 rounded-full font-bold text-xs transition-all shadow-md shadow-indigo-600/20 bg-indigo-600 hover:bg-indigo-700">
+            <Link href="/admin/settings/billing" className="text-white px-6 py-2.5 rounded-full font-bold text-xs transition-all shadow-md shadow-indigo-600/20 bg-indigo-600 hover:bg-indigo-700">
               Configure Payments Gateways →
-            </a>
+            </Link>
           </div>
         </div>
 
@@ -300,9 +301,9 @@ export default function WebsiteSettingsPage() {
             <p className="text-sm text-slate-500 dark:text-slate-400">Configure custom YouTube API search keys for each property/venue instance.</p>
           </div>
           <div className="mt-4 flex justify-end">
-            <a href="/admin/settings/youtube" className="text-white px-6 py-2.5 rounded-full font-bold text-xs transition-all shadow-md shadow-purple-600/20 bg-purple-600 hover:bg-purple-700">
+            <Link href="/admin/settings/youtube" className="text-white px-6 py-2.5 rounded-full font-bold text-xs transition-all shadow-md shadow-purple-600/20 bg-purple-600 hover:bg-purple-700">
               Configure YouTube Keys →
-            </a>
+            </Link>
           </div>
         </div>
 
@@ -312,9 +313,9 @@ export default function WebsiteSettingsPage() {
             <p className="text-sm text-slate-500 dark:text-slate-400">Configure Spotify Client ID, Client Secret, and redirect URIs for the DJ Music Player.</p>
           </div>
           <div className="mt-4 flex justify-end">
-            <a href="/admin/settings/spotify" className="text-white px-6 py-2.5 rounded-full font-bold text-xs transition-all shadow-md shadow-emerald-600/20 bg-emerald-600 hover:bg-emerald-700">
+            <Link href="/admin/settings/spotify" className="text-white px-6 py-2.5 rounded-full font-bold text-xs transition-all shadow-md shadow-emerald-600/20 bg-emerald-600 hover:bg-emerald-700">
               Configure Spotify →
-            </a>
+            </Link>
           </div>
         </div>
       </div>

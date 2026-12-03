@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'next/link';
 import { AlertTriangle, Package } from 'lucide-react';
 
 export interface StockItem {
@@ -30,12 +31,12 @@ export function LowStockAlert({ items = [] }: LowStockAlertProps) {
             {low.length} Item{low.length > 1 ? 's' : ''} Need Restock
           </span>
         </div>
-        <a
+        <Link
           href="/hotel/vendor?tab=restock"
           className="text-[10px] font-black text-rose-300 bg-rose-500/20 hover:bg-rose-500/30 px-3 py-1 rounded-xl border border-rose-500/30 transition-all flex items-center gap-1 uppercase tracking-wider"
         >
           View Restock List & Order →
-        </a>
+        </Link>
       </div>
       <div className="space-y-2">
         {low.slice(0, 5).map(item => (
