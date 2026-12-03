@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 1. Determine which printer to use
-    let targetPrinters: any[] = [];
+    const targetPrinters: any[] = [];
     
     if (printerId) {
       const p = await prisma.printer.findUnique({ where: { id: printerId } });
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    let webSerialJobs: { printerId: string, ipAddress: string | null, data: string }[] = [];
+    const webSerialJobs: { printerId: string, ipAddress: string | null, data: string }[] = [];
 
     for (const printer of targetPrinters) {
         let data = '';

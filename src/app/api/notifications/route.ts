@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
 
     // Perform automatic cleanup if policy is provided
     if (autoCleanup && autoCleanup !== 'off') {
-      let cleanupDate = new Date();
+      const cleanupDate = new Date();
       if (autoCleanup === '24h') cleanupDate.setHours(cleanupDate.getHours() - 24);
       else if (autoCleanup === '7d') cleanupDate.setDate(cleanupDate.getDate() - 7);
       else if (autoCleanup === '30d') cleanupDate.setDate(cleanupDate.getDate() - 30);
@@ -229,7 +229,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     if (olderThan) {
-      let date = new Date();
+      const date = new Date();
       if (olderThan === '24h') date.setHours(date.getHours() - 24);
       else if (olderThan === '7d') date.setDate(date.getDate() - 7);
       else if (olderThan === '30d') date.setDate(date.getDate() - 30);

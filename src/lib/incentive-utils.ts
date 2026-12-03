@@ -71,10 +71,10 @@ export async function recordDriverActivity(driverId: string, type: ActivityType,
 
     // 4. Calculate new progress percentage
     // Logic: If target is set, progress is based on the target. If target is 0, it's considered 100%.
-    let rideProg = offer.targetRides > 0 ? (newRides / offer.targetRides) * 100 : 100;
+    const rideProg = offer.targetRides > 0 ? (newRides / offer.targetRides) * 100 : 100;
     
     // Since we only track Customers (Rides) now, force totalProgress to just rideProg
-    let totalProgress = Math.min(rideProg, 100);
+    const totalProgress = Math.min(rideProg, 100);
 
     try {
       require('fs').appendFileSync('/tmp/poslog.txt', JSON.stringify({

@@ -530,7 +530,7 @@ function PackageFormModal({
     const allChecked = groupMods.every((mod) =>
       mod.actions.every((a) => form.permissions.some((p) => p.module === mod.module && p.action === a))
     );
-    let newPerms = form.permissions.filter((p) => !groupMods.some((m) => m.module === p.module));
+    const newPerms = form.permissions.filter((p) => !groupMods.some((m) => m.module === p.module));
     if (!allChecked) {
       groupMods.forEach((mod) => mod.actions.forEach((a) => newPerms.push({ module: mod.module, action: a })));
     }

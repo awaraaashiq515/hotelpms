@@ -243,8 +243,8 @@ export async function GET(request: NextRequest) {
     const pausedChannels = enrichedChannels.filter((c) => c.status === 'PAUSED').length;
     const disconnectedChannels = enrichedChannels.filter((c) => c.status === 'DISCONNECTED' || c.status === 'NOT_CONFIGURED').length;
 
-    let totalOtaBookings = enrichedChannels.reduce((s, c) => s + (c.totalBookingsReceived || 0), 0);
-    let totalOtaRevenue = enrichedChannels.reduce((s, c) => s + (c.totalRevenueGenerated || 0), 0);
+    const totalOtaBookings = enrichedChannels.reduce((s, c) => s + (c.totalBookingsReceived || 0), 0);
+    const totalOtaRevenue = enrichedChannels.reduce((s, c) => s + (c.totalRevenueGenerated || 0), 0);
 
     const connectedList = enrichedChannels.filter((c) => c.status === 'CONNECTED');
     const avgCommissionPct = connectedList.length > 0

@@ -110,7 +110,7 @@ export async function GET(request: NextRequest) {
       )
     );
 
-    let roomMap = new Map<string, { roomNumber: string; floor?: string | null }>();
+    const roomMap = new Map<string, { roomNumber: string; floor?: string | null }>();
     if (roomIds.length > 0) {
       const rooms = await prisma.room.findMany({
         where: { id: { in: roomIds } },

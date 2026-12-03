@@ -241,7 +241,7 @@ export default function HotelPrinterSettingsPage() {
           source: 'ANDROID_BLUETOOTH'
         });
 
-        let allMapped = pairedList.map(mapDevice);
+        const allMapped = pairedList.map(mapDevice);
         setDetectedPorts(allMapped);
 
         toast.info("Scanning for all nearby Bluetooth devices (this takes ~10 seconds)...");

@@ -137,7 +137,7 @@ export async function POST(request: NextRequest) {
     let totalTaxable = 0;
     let totalCgst = 0;
     let totalSgst = 0;
-    let totalIgst = 0;
+    const totalIgst = 0;
     let totalGrand = 0;
     let firstOrderNo = '';
     let lastOrderNo = '';

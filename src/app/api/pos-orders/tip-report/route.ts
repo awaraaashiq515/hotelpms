@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
       totalTip += tip;
 
       // Resolve staff name
-      let staffName =
+      const staffName =
         refData.staffName ||
         (order as any).servedBy?.fullName ||
         (order as any).staffMember?.name ||

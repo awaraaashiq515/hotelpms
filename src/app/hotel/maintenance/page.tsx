@@ -2218,7 +2218,7 @@ export default function MaintenancePage() {
                   // 2. If part replacement was enabled
                   if (ticketPartNeeded && ticketPartData.partName.trim()) {
                     try {
-                      let generatedPONumber = ticketPartData.generatePO
+                      const generatedPONumber = ticketPartData.generatePO
                         ? `PO-${new Date().getFullYear()}-MNT-${Math.floor(100 + Math.random() * 900)}`
                         : 'IN_HOUSE_STOCK';
 

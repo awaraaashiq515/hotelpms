@@ -23,7 +23,7 @@ export const ESC_POS = {
  * /dev/tty.* on macOS blocks waiting for modem carrier detect (DCD) which hangs Bluetooth SPP.
  */
 function normalizePath(portPath: string): string {
-  let p = (portPath || '').trim();
+  const p = (portPath || '').trim();
   if (!p) return DEFAULT_PORT_PATH;
   if (process.platform === 'darwin') {
     if (p.startsWith('/dev/tty.')) {

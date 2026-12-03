@@ -48,7 +48,7 @@ export async function GET(
       return apiError(new Error('Invalid property code for this QR'), 400);
     }
 
-    let property = { ...slotData.property };
+    const property = { ...slotData.property };
 
     // UPI rotation logic
     const now = new Date();

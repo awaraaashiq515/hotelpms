@@ -127,7 +127,7 @@ const ALL_ITEM_SETS: Record<string, typeof RESTAURANT_ITEMS> = {
 
 export async function POST(request: NextRequest) {
   try {
-    let session = await getSession();
+    const session = await getSession();
     let staff: any = null;
     if (!session) {
       staff = await getWTUserFromRequest(request as any);
@@ -135,7 +135,7 @@ export async function POST(request: NextRequest) {
     if (!session && !staff) return apiError(new Error('Unauthorized'), 401);
 
     const body = await request.json().catch(() => ({}));
-    let rawPropertyId = body.propertyId || body.propertyCode || session?.propertyId || staff?.propertyId;
+    const rawPropertyId = body.propertyId || body.propertyCode || session?.propertyId || staff?.propertyId;
     const prop = await resolvePropertyIdentifier(rawPropertyId, session);
     const propertyId = prop?.id;
 

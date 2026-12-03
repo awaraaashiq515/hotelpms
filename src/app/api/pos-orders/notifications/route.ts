@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const lastSeenId = searchParams.get('lastSeenId');
 
-    let where = getMultiTenantWhere(session);
+    const where = getMultiTenantWhere(session);
     
     // Fetch orders that are either paymentRequested: true OR settled recently
     const threshold = new Date(Date.now() - 24 * 60 * 60 * 1000); // 24 hours

@@ -6,7 +6,7 @@ import { getWTUserFromRequest } from '@/lib/walkie-talkie-auth';
 
 export async function GET(request: NextRequest) {
   try {
-    let session = await getSession();
+    const session = await getSession();
     let staff: any = null;
     if (!session) {
       staff = await getWTUserFromRequest(request as any);
@@ -203,7 +203,7 @@ export async function POST(request: NextRequest) {
 
     if (!name) return apiError(new Error('Name is required'), 400);
 
-    let rawPropertyId = body.propertyId || body.propertyCode || session?.propertyId || staff?.propertyId;
+    const rawPropertyId = body.propertyId || body.propertyCode || session?.propertyId || staff?.propertyId;
     const prop = await resolvePropertyIdentifier(rawPropertyId, session);
     const propertyId = prop?.id;
     if (!propertyId) return apiError(new Error('propertyId is required'), 400);

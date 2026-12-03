@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
     const email = `${username.toLowerCase().trim()}@pos-staff.local`
 
     // Find user
-    let posUser: any = await (prisma as any).user.findUnique({
+    const posUser: any = await (prisma as any).user.findUnique({
       where: { email },
       include: {
         role: true,

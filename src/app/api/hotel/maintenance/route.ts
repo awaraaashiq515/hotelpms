@@ -33,7 +33,7 @@ import { getWTUserFromRequest } from '@/lib/walkie-talkie-auth';
 
 export async function POST(request: NextRequest) {
   try {
-    let session = await getSession();
+    const session = await getSession();
     let staff: any = null;
     if (!session) {
       staff = await getWTUserFromRequest(request as any);

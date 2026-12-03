@@ -417,7 +417,7 @@ export async function GET(request: NextRequest) {
     }
 
     // ── Load Real Messages from RoomPortalActivityLog ──────────────
-    let recentGuestMessages: any[] = [];
+    const recentGuestMessages: any[] = [];
     try {
       const chatLogs = await prisma.roomPortalActivityLog.findMany({
         where: {

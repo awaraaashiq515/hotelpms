@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json().catch(() => ({}));
-    let propertyQuery = body.propertyId || session.propertyId;
+    const propertyQuery = body.propertyId || session.propertyId;
 
     let targetProperty = null;
     if (propertyQuery) {

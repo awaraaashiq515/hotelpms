@@ -94,7 +94,7 @@ export default function PosPage() {
       const cartItemId = `${product.id}-${size}`;
       const existing = prev.find(item => item.cartItemId === cartItemId);
 
-      let itemPrice = price ?? product.sellingPrice;
+      const itemPrice = price ?? product.sellingPrice;
       let itemName = product.name;
 
       if (size !== 'Full') {

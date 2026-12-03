@@ -723,7 +723,7 @@ export default function RestaurantPosView({
       const cartItemId = isCombo ? `combo-${product.id}` : `${product.id}-${size}`;
       const existing = prev.find(item => item.cartItemId === cartItemId);
       
-      let itemPrice = price ?? product.sellingPrice;
+      const itemPrice = price ?? product.sellingPrice;
       let itemName = product.name;
       
       if (!isCombo && size !== 'Full') {

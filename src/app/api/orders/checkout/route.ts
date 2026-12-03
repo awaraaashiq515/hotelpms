@@ -342,7 +342,7 @@ export async function POST(request: NextRequest) {
 
       if (guestId) {
         // 1. Loyalty updates
-        let pointsDiff = pointsEarned - redeemPoints;
+        const pointsDiff = pointsEarned - redeemPoints;
         if (pointsDiff !== 0) {
           await tx.guest.update({
             where: { id: guestId },

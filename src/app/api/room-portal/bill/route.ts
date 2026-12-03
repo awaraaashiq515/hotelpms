@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
     const roomServiceTotal = roomServiceCharges.reduce((acc, c) => acc + c.amount, 0);
 
     // Ensure valid departure date for display
-    let arrivalDate = reservation.arrivalDate;
+    const arrivalDate = reservation.arrivalDate;
     let departureDate = reservation.departureDate;
     if (new Date(departureDate) <= new Date(arrivalDate)) {
       const nextDay = new Date(arrivalDate);

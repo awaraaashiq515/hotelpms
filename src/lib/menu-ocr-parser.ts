@@ -67,7 +67,7 @@ export function parseMenuText(ocrResult: any): ParsedMenuItem[] {
   const lines: any[][] = [];
   words.forEach((word: any) => {
     const yCenter = (word.bbox.y0 + word.bbox.y1) / 2;
-    let foundLine = lines.find(line => {
+    const foundLine = lines.find(line => {
       const lineY = (line[0].bbox.y0 + line[0].bbox.y1) / 2;
       return Math.abs(yCenter - lineY) < 12; // Tighter threshold
     });
@@ -108,7 +108,7 @@ export function parseMenuText(ocrResult: any): ParsedMenuItem[] {
           const matchEnd = matchStart + match[0].length;
           
           // Name is text between previous match end and current match start
-          let namePart = segmentText.substring(lastEnd, matchStart).trim();
+          const namePart = segmentText.substring(lastEnd, matchStart).trim();
           
           // If name is empty, it might be the start of the line or attached to the price
           if (!namePart && index === 0) {
