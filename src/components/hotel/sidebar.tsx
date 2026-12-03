@@ -248,6 +248,7 @@ const NAV_GROUPS: NavGroup[] = [
     color: 'text-slate-400',
     items: [
       { name: 'Backup & Restore',       path: '/hotel/backup',       icon: ShieldCheck, badge: 'AUTO', badgeColor: 'bg-emerald-500/20 text-emerald-300' },
+      { name: 'Deleted Records',        path: '/hotel/deleted-records', icon: Trash2, badge: 'RECOVER', badgeColor: 'bg-amber-500/20 text-amber-300' },
       { name: 'My Plan / Subscription', path: '/hotel/subscription', icon: Sparkles, badge: 'PLAN', badgeColor: 'bg-violet-500/20 text-violet-300' },
       { name: 'Hotel Settings',         path: '/hotel/settings',     icon: Settings },
     ],
