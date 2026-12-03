@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import {
   Users,
   Clock,
@@ -545,30 +546,30 @@ export default function AttendanceHubPage() {
       {/* ── Quick Links ── */}
       <div className="flex items-center justify-end flex-wrap gap-3 pb-2">
         <div className="flex items-center gap-2 flex-wrap text-xs">
-          <a
+          <Link
             href="/hotel/staff?tab=location"
             className="px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 font-bold transition-all"
           >
             📍 Live GPS Tracking
-          </a>
-          <a
+          </Link>
+          <Link
             href="/hotel/staff/attendance-location"
             className="px-3 py-1.5 rounded-xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 font-bold transition-all"
           >
             🗺️ Punch Locations
-          </a>
-          <a
+          </Link>
+          <Link
             href="/hotel/staff/location"
             className="px-3 py-1.5 rounded-xl border border-violet-500/30 bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 font-bold transition-all"
           >
             📡 Proximity Radar
-          </a>
-          <a
+          </Link>
+          <Link
             href="/hotel/reports/attendance"
             className="px-3 py-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 font-bold transition-all"
           >
             📊 Reports
-          </a>
+          </Link>
         </div>
       </div>
 

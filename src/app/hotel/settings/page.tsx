@@ -551,12 +551,12 @@ export default function HotelSettingsPage() {
                   </p>
                 </div>
               </div>
-              <a
+              <Link
                 href="/hotel/email-bookings"
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-indigo-400 text-xs font-bold border border-indigo-500/20 transition-colors"
               >
                 <ExternalLink size={12} /> Go to Full Inbox
-              </a>
+              </Link>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

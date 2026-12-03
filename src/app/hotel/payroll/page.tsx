@@ -406,12 +406,12 @@ export default function PayrollPage() {
               To generate payroll for {monthName} {selectedYear}, ensure staff members have a valid monthly salary configured in your staff management.
             </p>
           </div>
-          <a
+          <Link
             href="/hotel/staff-members"
             className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider transition-colors shadow-lg shadow-emerald-600/20"
           >
             Manage Staff Members
-          </a>
+          </Link>
         </div>
       ) : (
         /* Real Payroll Table */

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import Link from 'next/link';
 import {
   Package,
   Building2,
@@ -302,7 +303,7 @@ function ManageDrawer({ org, packages, onClose, onSaved }: ManageDrawerProps) {
                 })}
               </div>
               <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium text-center">
-                To add extra features, edit the package from the <a href="/admin/packages" className="text-pos-primary underline">Packages page</a>.
+                To add extra features, edit the package from the <Link href="/admin/packages" className="text-pos-primary underline">Packages page</Link>.
               </p>
             </div>
           )}

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import { Toaster, toast } from 'sonner';
 import { Bike, MessageSquareQuote, Key, Plus, Sparkles, Home } from 'lucide-react';
 
@@ -305,12 +306,12 @@ export default function BikeRentalPortalPage() {
           </div>
 
           <div className="pt-2">
-            <a
+            <Link
               href="/login?redirect=/bike-rental-portal"
               className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-500 hover:to-rose-400 text-white font-bold text-xs uppercase tracking-wider shadow-lg shadow-rose-600/30 transition-all cursor-pointer"
             >
               Sign In with Email & Password
-            </a>
+            </Link>
           </div>
         </div>
       </div>
