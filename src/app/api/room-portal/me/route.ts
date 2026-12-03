@@ -42,8 +42,8 @@ export async function GET(request: NextRequest) {
         where: { token },
       });
       if (inactiveSession && reservationId) {
-        const resv = await prisma.reservation.findUnique({
-          where: { id: reservationId },
+        const resv = await prisma.reservation.findFirst({
+          where: { deletedAt: null, id: reservationId },
           select: { status: true },
         });
         if (resv && ['CHECKED_IN', 'CONFIRMED'].includes(resv.status)) {
@@ -70,8 +70,8 @@ export async function GET(request: NextRequest) {
     const now = Date.now();
     if (now - lastActivity > timeoutMin * 60 * 1000) {
       // Check reservation status before expiring — don't kick out checked-in in-room tablets
-      const resv = await prisma.reservation.findUnique({
-        where: { id: reservationId },
+      const resv = await prisma.reservation.findFirst({
+        where: { deletedAt: null, id: reservationId },
         select: { status: true },
       });
       if (!resv || !['CHECKED_IN', 'CONFIRMED'].includes(resv.status)) {
@@ -116,8 +116,8 @@ export async function GET(request: NextRequest) {
           housekeepingStatus: true,
         },
       }),
-      prisma.reservation.findUnique({
-        where: { id: reservationId },
+      prisma.reservation.findFirst({
+        where: { deletedAt: null, id: reservationId },
         select: {
           id: true,
           bookingNo: true,

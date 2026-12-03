@@ -70,7 +70,8 @@ export async function POST(request: NextRequest) {
       let order = null;
       if (orderTypeParam === 'DINE_IN') {
         order = await tx.posOrder.findFirst({
-          where: { 
+          where: {
+            deletedAt: null, 
             restaurantTableId: tableId,
             status: { in: ['OPEN', 'PENDING', 'PLACED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'PAYMENT_AWAITING_APPROVAL'] },
             orderType: 'DINE_IN',

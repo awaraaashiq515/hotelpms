@@ -32,8 +32,8 @@ async function authenticateGuest(request: NextRequest) {
         where: { id: roomId },
         select: { id: true, roomNumber: true, floor: true },
       }),
-      prisma.reservation.findUnique({
-        where: { id: reservationId },
+      prisma.reservation.findFirst({
+        where: { deletedAt: null, id: reservationId },
         select: {
           id: true,
           bookingNo: true,

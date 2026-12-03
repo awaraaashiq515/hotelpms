@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
     // Auto-detect property if none specified
     if (!targetPropertyId) {
       const activeRes = await prisma.reservation.findFirst({
-        where: { status: { in: ['CHECKED_IN', 'CONFIRMED'] } },
+        where: { deletedAt: null, status: { in: ['CHECKED_IN', 'CONFIRMED'] } },
         select: { propertyId: true },
         orderBy: { updatedAt: 'desc' },
       });
@@ -56,6 +56,7 @@ export async function GET(request: NextRequest) {
       where: {
         status: { in: ['CHECKED_IN', 'CONFIRMED'] },
         ...(targetPropertyId ? { propertyId: targetPropertyId } : {}),
+        deletedAt: null,
       },
       select: {
         id: true,

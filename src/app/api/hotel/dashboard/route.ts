@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
 
       // All reservations with guests
       prisma.reservation.findMany({
-        where,
+        where: { ...where, deletedAt: null },
         include: {
           guest: { select: { firstName: true, lastName: true, mobile: true } },
           roomType: { select: { name: true } },

@@ -19,12 +19,12 @@ export async function GET(request: NextRequest) {
 
     // 2. Total Invoices Count
     const invoiceCount = await prisma.invoice.count({
-      where: { propertyId },
+      where: { deletedAt: null, propertyId },
     });
 
     // 3. Pending Invoices (Unpaid)
     const pendingInvoices = await prisma.invoice.count({
-      where: { propertyId, paymentStatus: 'UNPAID' },
+      where: { deletedAt: null, propertyId, paymentStatus: 'UNPAID' },
     });
 
     // 4. Low Stock Products
@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
 
     // 5. Recent Activity (Latest Invoices)
     const recentActivity = await prisma.invoice.findMany({
-      where: { propertyId },
+      where: { deletedAt: null, propertyId },
       include: { guest: true },
       orderBy: { invoiceDate: 'desc' },
       take: 5,

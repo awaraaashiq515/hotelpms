@@ -198,8 +198,8 @@ export async function POST(request: NextRequest) {
     // Reset Table status to VACANT if sourceRefId was a dining table order
     if (sourceRefId) {
       try {
-        const order = await prisma.posOrder.findUnique({
-          where: { id: sourceRefId },
+        const order = await prisma.posOrder.findFirst({
+          where: { deletedAt: null, id: sourceRefId },
           select: { restaurantTableId: true }
         });
         if (order?.restaurantTableId) {

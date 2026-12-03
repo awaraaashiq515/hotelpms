@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
     else startDate.setDate(now.getDate() - 7);
 
     const orders = (await prisma.posOrder.findMany({
-      where: { propertyId, orderType: 'DELIVERY', createdAt: { gte: startDate } },
+      where: { deletedAt: null, propertyId, orderType: 'DELIVERY', createdAt: { gte: startDate } },
       include: {
         items: { include: { product: true } },
         deliveryRider: { select: { id: true, fullName: true, phone: true } }

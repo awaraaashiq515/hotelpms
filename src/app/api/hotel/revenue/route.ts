@@ -109,7 +109,7 @@ export async function GET(request: NextRequest) {
 
       // Reservations
       prisma.reservation.findMany({
-        where,
+        where: { ...where, deletedAt: null },
         include: {
           roomType: true,
           rooms: { include: { room: true } },
@@ -123,6 +123,7 @@ export async function GET(request: NextRequest) {
         where: {
           ...where,
           status: { notIn: ['CANCELLED', 'VOID'] },
+          deletedAt: null,
         },
         select: {
           id: true,

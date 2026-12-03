@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
 
       // N15: count of in-house stays that still owe money (same stored balance the folio screens use).
       prisma.folio.count({
-        where: { status: 'OPEN', closingBalance: { gt: DUE_TOLERANCE }, reservation: { propertyId, status: 'CHECKED_IN' } },
+        where: { deletedAt: null, status: 'OPEN', closingBalance: { gt: DUE_TOLERANCE }, reservation: { propertyId, status: 'CHECKED_IN' } },
       }).catch(() => 0),
     ]);
 

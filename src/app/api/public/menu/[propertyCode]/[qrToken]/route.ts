@@ -111,6 +111,7 @@ export async function GET(
       if (guestPhone) {
         activeOrders = await prisma.posOrder.findMany({
           where: {
+            deletedAt: null,
             OR: [
               {
                 deliveryPhone: guestPhone,
@@ -145,6 +146,7 @@ export async function GET(
     } else {
       activeOrders = await prisma.posOrder.findMany({
         where: {
+          deletedAt: null,
           restaurantTableId: table.id,
           orderType: 'DINE_IN',
           status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'PAYMENT_AWAITING_APPROVAL'] },

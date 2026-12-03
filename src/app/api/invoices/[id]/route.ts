@@ -15,8 +15,8 @@ export async function GET(
       return apiError(new Error('Unauthorized'), 401);
     }
 
-    const invoice = await prisma.invoice.findUnique({
-      where: { id },
+    const invoice = await prisma.invoice.findFirst({
+      where: { deletedAt: null, id },
       include: {
         items: {
           include: {
@@ -103,8 +103,8 @@ export async function DELETE(
     const { reason } = body;
 
     const result = await prisma.$transaction(async (tx: any) => {
-      const invoice = await tx.invoice.findUnique({
-        where: { id: id as string, propertyId: session.propertyId as string }
+      const invoice = await tx.invoice.findFirst({
+        where: { deletedAt: null, id: id as string, propertyId: session.propertyId as string }
       });
 
       if (!invoice) throw new Error('Invoice not found');
@@ -155,8 +155,8 @@ export async function PATCH(
     const { paymentStatus, invoiceStatus } = body;
 
     const result = await prisma.$transaction(async (tx: any) => {
-      const invoice = await tx.invoice.findUnique({
-        where: { id, propertyId: session.propertyId! }
+      const invoice = await tx.invoice.findFirst({
+        where: { deletedAt: null, id, propertyId: session.propertyId! }
       });
       if (!invoice) throw new Error('Invoice not found');
 

@@ -30,6 +30,7 @@ export async function getMultiSourceRevenue(propertyId: string, startDate?: Date
       outlet: { propertyId },
       status: { notIn: ['CANCELLED', 'VOID'] },
       ...(startDate || endDate ? { createdAt: dateFilter } : {}),
+      deletedAt: null,
     },
     _sum: { grandTotal: true, taxAmount: true },
   });

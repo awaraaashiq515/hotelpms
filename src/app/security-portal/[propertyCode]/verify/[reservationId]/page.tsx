@@ -39,8 +39,8 @@ export default async function VerifyPage({ params }: Params) {
   let floorLabel: string | null = null
 
   try {
-    const res = await prisma.reservation.findUnique({
-      where: { id: reservationId },
+    const res = await prisma.reservation.findFirst({
+      where: { deletedAt: null, id: reservationId },
       include: {
         guest: {
           select: {

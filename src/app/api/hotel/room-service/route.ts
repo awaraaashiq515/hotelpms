@@ -111,6 +111,7 @@ export async function GET(request: NextRequest) {
           ]
         } : {}),
         status: statusFilter,
+        deletedAt: null,
       },
       include: {
         items: {
@@ -318,7 +319,7 @@ export async function POST(request: NextRequest) {
         });
 
         // Update Folio totals
-        const folio = await tx.folio.findUnique({ where: { id: resolvedFolioId } });
+        const folio = await tx.folio.findFirst({ where: { deletedAt: null, id: resolvedFolioId } });
         if (folio) {
           const newCharges = folio.totalCharges + totalVal;
           await tx.folio.update({
@@ -411,8 +412,8 @@ export async function PATCH(request: NextRequest) {
         });
 
         if (!existingKot) {
-          const fullOrder = await prisma.posOrder.findUnique({
-            where: { id: targetId },
+          const fullOrder = await prisma.posOrder.findFirst({
+            where: { deletedAt: null, id: targetId },
             include: {
               items: {
                 include: { product: true }

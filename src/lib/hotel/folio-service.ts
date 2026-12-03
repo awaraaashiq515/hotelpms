@@ -13,8 +13,8 @@ type Db = typeof prisma | any;
 const CLOSED_ORDER_STATUSES = ['SETTLED', 'PAID', 'CANCELLED', 'CANCELED', 'VOID', 'VOIDED', 'REFUNDED'];
 
 export async function loadFolioForLedger(db: Db, folioId: string) {
-  return db.folio.findUnique({
-    where: { id: folioId },
+  return db.folio.findFirst({
+    where: { deletedAt: null, id: folioId },
     include: {
       transactions: { orderBy: { txnDate: 'asc' } },
       reservation: {
@@ -73,6 +73,7 @@ export async function findUnpostedOrders(db: Db, folio: any) {
           ],
         },
       ],
+      deletedAt: null,
     },
     include: { outlet: { select: { name: true } } },
     orderBy: { createdAt: 'asc' },

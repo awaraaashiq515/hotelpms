@@ -39,8 +39,8 @@ export async function GET(
     const { id } = await params;
     // No session required — tablets need to poll order status without auth
 
-    const order = await prisma.posOrder.findUnique({
-      where: { id },
+    const order = await prisma.posOrder.findFirst({
+      where: { deletedAt: null, id },
       include: {
         items: {
           include: { product: true },
@@ -69,8 +69,8 @@ export async function PUT(
     const body = await request.json();
     const { status, driverId, preparationTime, onlinePaymentReference, servedById: bodyServedById, staffMemberId: bodyStaffMemberId } = body;
 
-    const existingOrder = await prisma.posOrder.findUnique({
-      where: { id }
+    const existingOrder = await prisma.posOrder.findFirst({
+      where: { deletedAt: null, id }
     });
     const isDelivery = existingOrder?.orderType === 'DELIVERY';
 

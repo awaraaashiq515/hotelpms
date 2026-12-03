@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
       let posOrder = null;
       if (restaurantTableId) {
         posOrder = await (tx as any).posOrder.findFirst({
-          where: { restaurantTableId, status: { in: ['OPEN', 'PENDING'] } }
+          where: { deletedAt: null, restaurantTableId, status: { in: ['OPEN', 'PENDING'] } }
         });
       }
 
@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
       const month = now.getMonth() + 1;
       const year = now.getFullYear();
       const fy = month >= 4 ? `${year}-${(year + 1).toString().slice(-2)}` : `${year - 1}-${year.toString().slice(-2)}`;
-      const count = await (tx as any).invoice.count({ where: { propertyId: session.propertyId! } });
+      const count = await (tx as any).invoice.count({ where: { deletedAt: null, propertyId: session.propertyId! } });
       const invoiceNo = `PJ/${fy}/CR-${(count + 1).toString().padStart(4, '0')}`;
 
       // 4. Create Invoice as UNPAID

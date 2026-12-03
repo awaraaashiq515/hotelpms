@@ -163,8 +163,8 @@ export async function GET(
     if (!session && !wtUser) return apiError(new Error('Unauthorized'), 401);
 
     const { orderId } = await params;
-    const order = await prisma.posOrder.findUnique({
-      where: { id: orderId },
+    const order = await prisma.posOrder.findFirst({
+      where: { deletedAt: null, id: orderId },
       include: {
         items: { include: { product: { select: { name: true, isVeg: true } } } },
         guest: { select: { firstName: true, lastName: true } },

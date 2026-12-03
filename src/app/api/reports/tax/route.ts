@@ -22,6 +22,7 @@ export async function GET(request: NextRequest) {
     // 1. Fetch settled POS orders
     const settledOrders = await prisma.posOrder.findMany({
       where: {
+        deletedAt: null,
         propertyId: session.propertyId!,
         status: 'SETTLED',
         createdAt: { gte: start, lte: end },
@@ -38,6 +39,7 @@ export async function GET(request: NextRequest) {
     // 2. Fetch settled Invoices (from Room Service / PM)
     const settledInvoices = await prisma.invoice.findMany({
       where: {
+        deletedAt: null,
         propertyId: session.propertyId!,
         paymentStatus: 'PAID',
         invoiceDate: { gte: start, lte: end },

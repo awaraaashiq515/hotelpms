@@ -57,6 +57,7 @@ export async function POST(request: NextRequest) {
     // ── 3. Fetch all completed/settled POS orders with items ─────────────────
     const orders = await prisma.posOrder.findMany({
       where: {
+        deletedAt: null,
         propertyId: propertyId,
         status: { in: ['SETTLED', 'COMPLETED', 'BILL_PRINTED'] },
         createdAt: { gte: startDate, lte: endDate },
@@ -81,6 +82,7 @@ export async function POST(request: NextRequest) {
     // ── 3.5 Fetch all settled Invoices (from PMS/Room Service / PM) ───────────
     const invoices = await prisma.invoice.findMany({
       where: {
+        deletedAt: null,
         propertyId: propertyId,
         paymentStatus: 'PAID',
         invoiceDate: { gte: startDate, lte: endDate },

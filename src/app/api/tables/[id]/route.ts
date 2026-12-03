@@ -58,7 +58,7 @@ export async function DELETE(
 
     // Check if table has active orders
     const activeOrders = await (prisma as any).posOrder.findFirst({
-      where: { restaurantTableId: id, status: { notIn: ['SETTLED', 'CANCELLED'] } }
+      where: { deletedAt: null, restaurantTableId: id, status: { notIn: ['SETTLED', 'CANCELLED'] } }
     });
     if (activeOrders) {
       return NextResponse.json({ success: false, message: 'Cannot delete table with active order' }, { status: 400 });

@@ -3,7 +3,7 @@ import { prisma } from './prisma';
 export async function renumberInvoices(propertyId: string, tx: any) {
   // 1. Fetch all invoices for this property ordered by creation date
   const invoices = await tx.invoice.findMany({
-    where: { propertyId },
+    where: { deletedAt: null, propertyId },
     orderBy: { invoiceDate: 'asc' }
   });
 

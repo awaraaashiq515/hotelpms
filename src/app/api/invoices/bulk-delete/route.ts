@@ -20,6 +20,7 @@ export async function POST(request: NextRequest) {
       // 1. Verify ownership of all invoices
       const count = await tx.invoice.count({
         where: {
+          deletedAt: null,
           id: { in: ids },
           propertyId: session.propertyId as string
         }

@@ -43,6 +43,7 @@ export async function GET(request: NextRequest) {
     // Fetch all pos orders where orderNo starts with "DEL-"
     const orders = await prisma.posOrder.findMany({
       where: {
+        deletedAt: null,
         propertyId,
         orderNo: {
           startsWith: 'DEL-'

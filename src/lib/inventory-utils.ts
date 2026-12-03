@@ -5,8 +5,8 @@ import { prisma } from './prisma';
  */
 export async function deductStockFromOrder(orderId: string) {
   try {
-    const order = await prisma.posOrder.findUnique({
-      where: { id: orderId },
+    const order = await prisma.posOrder.findFirst({
+      where: { deletedAt: null, id: orderId },
       include: {
         items: {
           include: {

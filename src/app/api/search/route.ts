@@ -38,12 +38,12 @@ export async function GET(request: NextRequest) {
       }),
       // Active Orders
       prisma.posOrder.findMany({
-        where: { propertyId, OR: [{ orderNo: { contains: query } }, { tableNo: { contains: query } }] },
+        where: { deletedAt: null, propertyId, OR: [{ orderNo: { contains: query } }, { tableNo: { contains: query } }] },
         take: 5, orderBy: { createdAt: 'desc' }
       }),
       // Invoices
       prisma.invoice.findMany({
-        where: { propertyId, OR: [{ invoiceNo: { contains: query } }, { tableNo: { contains: query } }] },
+        where: { deletedAt: null, propertyId, OR: [{ invoiceNo: { contains: query } }, { tableNo: { contains: query } }] },
         take: 5, orderBy: { invoiceDate: 'desc' }
       }),
       // Tables
@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
       }),
       // Reservations
       prisma.reservation.findMany({
-        where: { propertyId, bookingNo: { contains: query } },
+        where: { deletedAt: null, propertyId, bookingNo: { contains: query } },
         take: 3, include: { guest: true }
       }),
       // Expenses

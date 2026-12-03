@@ -27,6 +27,7 @@ export async function GET(request: NextRequest) {
         ...where,
         status: 'SETTLED',
         updatedAt: { gte: dayStart, lte: dayEnd },
+        deletedAt: null,
       },
       include: {
         servedBy: { select: { id: true, fullName: true } },

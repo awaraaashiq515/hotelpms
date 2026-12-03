@@ -23,7 +23,8 @@ export async function GET(request: NextRequest) {
         OR: [
           { paymentRequested: true },
           { status: 'SETTLED' }
-        ]
+        ],
+        deletedAt: null
       },
       include: {
         table: { select: { name: true } },

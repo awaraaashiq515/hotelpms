@@ -62,8 +62,8 @@ export async function POST(request: NextRequest) {
 
       const orderId = body.orderId;
       if (orderId) {
-        posOrder = await tx.posOrder.findUnique({
-          where: { id: orderId }
+        posOrder = await tx.posOrder.findFirst({
+          where: { deletedAt: null, id: orderId }
         });
         if (posOrder) {
           posOrders = [posOrder];
@@ -71,6 +71,7 @@ export async function POST(request: NextRequest) {
       } else if (restaurantTableId) {
         posOrders = await (tx as any).posOrder.findMany({
           where: {
+            deletedAt: null,
             restaurantTableId,
             status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] }
           }
@@ -79,6 +80,7 @@ export async function POST(request: NextRequest) {
       } else if (roomId) {
         posOrders = await (tx as any).posOrder.findMany({
           where: {
+            deletedAt: null,
             roomId,
             status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] }
           }
@@ -89,7 +91,7 @@ export async function POST(request: NextRequest) {
       // Resolve active check-in folio if roomId/folioId is present
       let activeFolio = null;
       if (folioId) {
-        activeFolio = await tx.folio.findUnique({ where: { id: folioId } });
+        activeFolio = await tx.folio.findFirst({ where: { deletedAt: null, id: folioId } });
       } else if (roomId) {
         const activeCheckIn = await tx.checkIn.findFirst({
           where: { roomId, status: 'ACTIVE' },
@@ -377,6 +379,7 @@ export async function POST(request: NextRequest) {
         // Count previous settled orders for this guest
         const prevOrders = await tx.posOrder.count({
           where: {
+            deletedAt: null,
             guestId,
             status: 'SETTLED',
             id: { not: posOrder.id } // Exclude current order
@@ -416,7 +419,7 @@ export async function POST(request: NextRequest) {
       const fy = month >= 4 ? `${year}-${(year + 1).toString().slice(-2)}` : `${year - 1}-${year.toString().slice(-2)}`;
 
       const count = await tx.invoice.count({
-        where: { propertyId: session.propertyId! }
+        where: { deletedAt: null, propertyId: session.propertyId! }
       });
       // Use a more robust unique invoice number to avoid 409 Conflicts in concurrent requests
       const randomSuffix = Math.random().toString(36).substring(2, 5).toUpperCase();

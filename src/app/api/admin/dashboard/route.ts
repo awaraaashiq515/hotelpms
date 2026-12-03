@@ -34,6 +34,7 @@ export async function GET(request: NextRequest) {
       // 1. Total Sales
       prisma.posOrder.aggregate({
         where: {
+          deletedAt: null,
           property: filter,
           status: { in: ['COMPLETED', 'SETTLED', 'SERVED'] }
         },
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest) {
 
       // 5. Recent Activity (Latest 5 orders)
       prisma.posOrder.findMany({
-        where: { property: filter },
+        where: { deletedAt: null, property: filter },
         take: 5,
         orderBy: {
           createdAt: 'desc'

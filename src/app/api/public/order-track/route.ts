@@ -9,8 +9,8 @@ export async function GET(request: NextRequest) {
 
     if (!orderId) return apiError(new Error('orderId is required'), 400);
 
-    const order = await prisma.posOrder.findUnique({
-      where: { id: orderId },
+    const order = await prisma.posOrder.findFirst({
+      where: { deletedAt: null, id: orderId },
       select: {
         id: true,
         orderNo: true,

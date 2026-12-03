@@ -73,6 +73,7 @@ export async function GET(request: NextRequest) {
 
       const activeReservations = await prisma.reservation.findMany({
         where: {
+          deletedAt: null,
           propertyId: propertyIdFilter,
           status: { in: ['CONFIRMED', 'CHECKED_IN'] },
         },
@@ -121,8 +122,8 @@ export async function GET(request: NextRequest) {
     }
 
     if (reservationId) {
-      const reservation = await prisma.reservation.findUnique({
-        where: { id: reservationId },
+      const reservation = await prisma.reservation.findFirst({
+        where: { deletedAt: null, id: reservationId },
         include: {
           guest: {
             include: {
@@ -307,8 +308,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (!guestId && reservationId) {
-      const res = await prisma.reservation.findUnique({
-        where: { id: reservationId },
+      const res = await prisma.reservation.findFirst({
+        where: { deletedAt: null, id: reservationId },
         select: { guestId: true }
       });
       if (res?.guestId) guestId = res.guestId;

@@ -20,8 +20,8 @@ export async function POST(request: NextRequest) {
   }
 
   const reservation = reservationId
-    ? await prisma.reservation.findUnique({ where: { id: reservationId }, select: { id: true, guestId: true, propertyId: true } })
-    : await prisma.reservation.findFirst({ where: { guestId }, orderBy: { createdAt: 'desc' }, select: { id: true, guestId: true, propertyId: true } });
+    ? await prisma.reservation.findFirst({ where: { deletedAt: null, id: reservationId }, select: { id: true, guestId: true, propertyId: true } })
+    : await prisma.reservation.findFirst({ where: { deletedAt: null, guestId }, orderBy: { createdAt: 'desc' }, select: { id: true, guestId: true, propertyId: true } });
 
   if (!reservation || (guestId && reservation.guestId !== guestId)) {
     return NextResponse.json({ success: false, message: 'Booking not found' }, { status: 404 });

@@ -26,6 +26,7 @@ export async function POST(request: NextRequest) {
       // Check if there is already an active order for this table
       const existingOrder = await (tx as any).posOrder.findFirst({
         where: {
+          deletedAt: null,
           restaurantTableId: tableId,
           status: { in: ['OPEN', 'PENDING'] },
           orderType: 'DINE_IN'

@@ -81,7 +81,7 @@ export async function GET(request: NextRequest) {
 
     // ─── POS ORDERS ───────────────────────────────────────────
     const allPosOrders = await prisma.posOrder.findMany({
-      where: { propertyId, status: { in: ['COMPLETED', 'PAID', 'SERVED'] }, createdAt: { gte: ytdStart, lte: ytdEnd } },
+      where: { deletedAt: null, propertyId, status: { in: ['COMPLETED', 'PAID', 'SERVED'] }, createdAt: { gte: ytdStart, lte: ytdEnd } },
       include: { outlet: { select: { name: true, type: true } } },
     }).catch(() => []);
 

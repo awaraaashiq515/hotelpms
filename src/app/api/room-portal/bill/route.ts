@@ -29,8 +29,8 @@ export async function GET(request: NextRequest) {
 
     const { reservationId } = payload;
 
-    const reservation = await prisma.reservation.findUnique({
-      where: { id: reservationId },
+    const reservation = await prisma.reservation.findFirst({
+      where: { deletedAt: null, id: reservationId },
       select: {
         id: true,
         bookingNo: true,

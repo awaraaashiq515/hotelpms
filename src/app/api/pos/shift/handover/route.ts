@@ -34,6 +34,7 @@ export async function POST(request: NextRequest) {
     // Find all cash sales during this shift
     const cashSalesResult = await prisma.posOrder.aggregate({
       where: {
+        deletedAt: null,
         propertyId: session.propertyId as string,
         servedById: session.id,
         createdAt: { gte: activeShift.openedAt },

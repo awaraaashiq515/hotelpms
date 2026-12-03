@@ -35,6 +35,7 @@ export async function GET(request: NextRequest) {
     const dbInvoices = await prisma.invoice.findMany({
       where: {
         ...propertyWhere,
+        deletedAt: null,
       },
       include: {
         property: true,
@@ -62,6 +63,7 @@ export async function GET(request: NextRequest) {
     // These are labeled strictly as PROFORMA / ESTIMATES (H7)
     const openFolios = await prisma.folio.findMany({
       where: {
+        deletedAt: null,
         status: 'OPEN',
         reservation: propertyWhere,
       },

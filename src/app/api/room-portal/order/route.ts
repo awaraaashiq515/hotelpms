@@ -51,8 +51,8 @@ export async function POST(request: NextRequest) {
     let activeReservation: any = null;
 
     if (reservationId) {
-      const reservation = await prisma.reservation.findUnique({
-        where: { id: reservationId },
+      const reservation = await prisma.reservation.findFirst({
+        where: { deletedAt: null, id: reservationId },
         include: { guest: true },
       });
 
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
         activeReservation = reservation;
         resolvedGuestId = resolvedGuestId || reservation.guestId;
         const openFolio = await prisma.folio.findFirst({
-          where: { reservationId: reservation.id, status: 'OPEN' },
+          where: { deletedAt: null, reservationId: reservation.id, status: 'OPEN' },
         });
 
         if (openFolio) {
@@ -290,8 +290,8 @@ export async function GET(request: NextRequest) {
     const orderNo = searchParams.get('orderNo');
 
     if (orderId) {
-      const order = await prisma.posOrder.findUnique({
-        where: { id: orderId },
+      const order = await prisma.posOrder.findFirst({
+        where: { deletedAt: null, id: orderId },
         include: {
           items: {
             include: { product: true },
@@ -304,8 +304,8 @@ export async function GET(request: NextRequest) {
     }
 
     if (orderNo) {
-      const order = await prisma.posOrder.findUnique({
-        where: { orderNo },
+      const order = await prisma.posOrder.findFirst({
+        where: { deletedAt: null, orderNo },
         include: {
           items: {
             include: { product: true },
@@ -333,6 +333,7 @@ export async function GET(request: NextRequest) {
 
     const order = await prisma.posOrder.findFirst({
       where: {
+        deletedAt: null,
         orderType: 'ROOM_SERVICE',
         OR: [
           ...(guestId ? [{ guestId }] : []),

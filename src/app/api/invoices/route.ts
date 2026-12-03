@@ -65,8 +65,8 @@ export async function POST(request: NextRequest) {
         data: sanitizedItems.map((item: any) => ({ ...item, invoiceId: invoice.id }))
       })
 
-      return await tx.invoice.findUnique({
-        where: { id: invoice.id },
+      return await tx.invoice.findFirst({
+        where: { deletedAt: null, id: invoice.id },
         include: { items: { include: { product: true } }, guest: true }
       })
     })
@@ -117,7 +117,7 @@ export async function GET(request: NextRequest) {
     }
 
     const invoices = await prisma.invoice.findMany({
-      where,
+      where: { ...where, deletedAt: null },
       include: {
         guest: { select: { firstName: true, lastName: true, mobile: true } },
         property: { select: { name: true, city: true } },

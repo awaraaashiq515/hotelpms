@@ -115,6 +115,7 @@ export async function GET(request: NextRequest) {
       // 3. Orders currently in progress
       prisma.posOrder.count({
         where: {
+          deletedAt: null,
           propertyId,
           status: { in: ['PENDING', 'PLACED', 'ACCEPTED', 'KOT_RUNNING', 'IN_KITCHEN', 'PREPARING', 'READY', 'READY_TO_SERVE', 'SERVED', 'BILL_PRINTED', 'HOLD'] },
         },
@@ -123,6 +124,7 @@ export async function GET(request: NextRequest) {
       // 4. Orders awaiting payment
       prisma.posOrder.count({
         where: {
+          deletedAt: null,
           propertyId,
           status: 'PAYMENT_AWAITING_APPROVAL',
         },
@@ -131,6 +133,7 @@ export async function GET(request: NextRequest) {
       // 5. Today's settled invoices — revenue
       prisma.invoice.aggregate({
         where: {
+          deletedAt: null,
           propertyId,
           invoiceDate: { gte: todayStart, lte: todayEnd },
           invoiceStatus: { not: 'CANCELLED' },
@@ -142,6 +145,7 @@ export async function GET(request: NextRequest) {
       // 6. Today's orders — count + guest count
       prisma.posOrder.aggregate({
         where: {
+          deletedAt: null,
           propertyId,
           createdAt: { gte: todayStart, lte: todayEnd },
           status: { notIn: ['CANCELLED'] },
@@ -154,6 +158,7 @@ export async function GET(request: NextRequest) {
       prisma.posOrder.groupBy({
         by: ['orderType'],
         where: {
+          deletedAt: null,
           propertyId,
           createdAt: { gte: todayStart, lte: todayEnd },
           status: { notIn: ['CANCELLED'] },
@@ -180,6 +185,7 @@ export async function GET(request: NextRequest) {
       // 9. Recent settled orders (last 5)
       prisma.posOrder.findMany({
         where: {
+          deletedAt: null,
           propertyId,
           status: { in: ['SETTLED', 'COMPLETED'] },
         },
@@ -203,6 +209,7 @@ export async function GET(request: NextRequest) {
       // 10. All-time customers (sum of guestCount for property)
       prisma.posOrder.aggregate({
         where: {
+          deletedAt: null,
           propertyId,
           status: { notIn: ['CANCELLED'] },
         },
@@ -212,6 +219,7 @@ export async function GET(request: NextRequest) {
       // 11. All-time revenue
       prisma.invoice.aggregate({
         where: {
+          deletedAt: null,
           propertyId,
           invoiceStatus: { not: 'CANCELLED' },
         },
@@ -221,6 +229,7 @@ export async function GET(request: NextRequest) {
       // 12. This month's invoices
       prisma.invoice.aggregate({
         where: {
+          deletedAt: null,
           propertyId,
           invoiceDate: { gte: monthStart, lte: todayEnd },
           invoiceStatus: { not: 'CANCELLED' },
@@ -232,6 +241,7 @@ export async function GET(request: NextRequest) {
       // 13. This year's invoices
       prisma.invoice.aggregate({
         where: {
+          deletedAt: null,
           propertyId,
           invoiceDate: { gte: yearStart, lte: todayEnd },
           invoiceStatus: { not: 'CANCELLED' },
@@ -290,6 +300,7 @@ export async function GET(request: NextRequest) {
       // 16. Active delivery orders
       prisma.posOrder.findMany({
         where: {
+          deletedAt: null,
           propertyId,
           orderType: 'DELIVERY',
           status: { notIn: ['SETTLED', 'CANCELLED', 'COMPLETED'] },
@@ -333,6 +344,7 @@ export async function GET(request: NextRequest) {
       // 19. Hotel active reservations
       prisma.reservation.findMany({
         where: {
+          deletedAt: null,
           propertyId,
           status: { in: ['CONFIRMED', 'CHECKED_IN'] },
         },
@@ -363,6 +375,7 @@ export async function GET(request: NextRequest) {
       // 22. Hotel folios / room revenue today
       prisma.folio.aggregate({
         where: {
+          deletedAt: null,
           reservation: { propertyId },
         },
         _sum: { totalCharges: true },

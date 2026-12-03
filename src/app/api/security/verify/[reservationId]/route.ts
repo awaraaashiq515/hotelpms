@@ -13,8 +13,8 @@ export async function GET(
       return NextResponse.json({ success: false, message: 'Reservation ID is required' }, { status: 400 });
     }
 
-    const reservation = await prisma.reservation.findUnique({
-      where: { id: reservationId },
+    const reservation = await prisma.reservation.findFirst({
+      where: { deletedAt: null, id: reservationId },
       include: {
         guest: {
           select: {

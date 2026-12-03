@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
 
     // 3. Fetch All Relevant Reservations
     const allReservations = await prisma.reservation.findMany({
-      where: { propertyId },
+      where: { deletedAt: null, propertyId },
       include: {
         guest: true,
         roomType: true,
