@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    let propertyQuery = searchParams.get('propertyId') || session.propertyId;
+    const propertyQuery = searchParams.get('propertyId') || session.propertyId;
 
     let property = null;
     if (propertyQuery) {

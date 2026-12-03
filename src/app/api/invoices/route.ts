@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
 
     let subtotal = 0
     let taxAmount = 0
-    let discountAmount = 0 // In full version, extracted from body if applied to invoice level
+    const discountAmount = 0 // In full version, extracted from body if applied to invoice level
 
     const sanitizedItems = items.map((item: any) => {
       const lineTotal = (item.qty * item.unitPrice) + item.taxAmount

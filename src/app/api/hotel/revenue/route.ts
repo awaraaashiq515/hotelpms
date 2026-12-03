@@ -350,7 +350,7 @@ export async function GET(request: NextRequest) {
       const typeRevpar = Math.round((typeAdr * typeOccupancyPct) / 100);
 
       // Evaluate active dynamic rules on this room type
-      let multiplier = 1.0;
+      const multiplier = 1.0;
       let totalAdj = 0;
       pricingRules.filter((r) => r.isActive).forEach((r) => {
         if (!r.roomTypeId || r.roomTypeId === rt.id) {

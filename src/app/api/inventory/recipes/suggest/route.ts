@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const dishName = searchParams.get('dishName');
-    let rawPropertyId = searchParams.get('propertyId') || searchParams.get('propertyCode') || session?.propertyId || staff?.propertyId;
+    const rawPropertyId = searchParams.get('propertyId') || searchParams.get('propertyCode') || session?.propertyId || staff?.propertyId;
     const prop = await resolvePropertyIdentifier(rawPropertyId, session);
     const propertyId = prop?.id;
 

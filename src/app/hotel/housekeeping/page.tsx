@@ -298,8 +298,8 @@ export default function HousekeepingInspectionPage() {
   const sortedItems = useMemo(() => {
     const list = [...filteredItems];
     list.sort((a: any, b: any) => {
-      let valA = a[sortField] ?? '';
-      let valB = b[sortField] ?? '';
+      const valA = a[sortField] ?? '';
+      const valB = b[sortField] ?? '';
 
       if (sortField === 'unitNumber') {
         return sortAsc

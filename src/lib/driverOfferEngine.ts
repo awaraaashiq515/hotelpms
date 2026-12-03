@@ -10,7 +10,7 @@ export async function processDriverReferral(driverId: string, incrementCount: nu
 
 async function processDriverAction(driverId: string, actionType: "rides" | "referrals", incrementCount: number = 1) {
   // Check if driver has an active offer progress
-  let progress = await prisma.driverOfferProgress.findFirst({
+  const progress = await prisma.driverOfferProgress.findFirst({
     where: { driverId, status: "ACTIVE" },
     include: { offer: true }
   });

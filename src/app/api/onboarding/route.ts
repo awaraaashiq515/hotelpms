@@ -154,7 +154,7 @@ export async function POST(request: NextRequest) {
 
       // 5. Create Categories
       const categoryMap = new Map<string, string>()
-      let hasCategories = parsedData.categories && parsedData.categories.length > 0
+      const hasCategories = parsedData.categories && parsedData.categories.length > 0
 
       if (hasCategories) {
         for (const cat of parsedData.categories!) {

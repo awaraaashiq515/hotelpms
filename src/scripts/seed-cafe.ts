@@ -159,7 +159,7 @@ async function main() {
 
       // Create/Update Products under this category
       for (const prodData of catData.products) {
-        let product = await prisma.product.findFirst({
+        const product = await prisma.product.findFirst({
           where: {
             name: prodData.name,
             categoryId: category.id,

@@ -178,7 +178,7 @@ export default function DeliveryFlyerPage() {
       const propData = await propRes.json();
       const floorData = await floorRes.json();
 
-      let activeTables = tableData.success ? tableData.data : [];
+      const activeTables = tableData.success ? tableData.data : [];
 
       // Auto-create "Home Delivery" virtual table if missing
       let homeDeliveryTable = activeTables.find((t: any) => t.name.toLowerCase() === 'home delivery');

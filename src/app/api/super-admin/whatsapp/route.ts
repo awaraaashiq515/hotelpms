@@ -106,7 +106,7 @@ export async function POST(req: NextRequest) {
     // Send official Meta test template 'hello_world' (Supported on all Meta Cloud API test numbers)
     console.log(`[Meta WhatsApp] Dispatching test to: ${cleanMobile} via PhoneID: ${phoneId}`);
 
-    let metaRes = await fetch(url, {
+    const metaRes = await fetch(url, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${token}`,
@@ -123,7 +123,7 @@ export async function POST(req: NextRequest) {
       }),
     });
 
-    let data = await metaRes.json();
+    const data = await metaRes.json();
     console.log('[Meta WhatsApp] Meta Response:', JSON.stringify(data));
 
     // If template succeeds or if we want to try text

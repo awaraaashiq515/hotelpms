@@ -343,7 +343,7 @@ export default function GstFilingPage() {
     const printWindow = window.open('', '', 'width=900,height=700');
     if (!printWindow) return;
     
-    let htmlContent = `
+    const htmlContent = `
       <html>
         <head>
           <title>GST Return - ${summary?.period}</title>

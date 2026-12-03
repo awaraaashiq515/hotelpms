@@ -18,7 +18,7 @@ const createSchema = z.object({
 // GET — fetch leave requests
 export async function GET(request: NextRequest) {
   try {
-    let session = await getSession();
+    const session = await getSession();
     let staffUser: any = null;
     if (!session) {
       staffUser = await getWTUserFromRequest(request as any);
@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
 // POST — create a new leave request
 export async function POST(request: NextRequest) {
   try {
-    let session = await getSession();
+    const session = await getSession();
     let staffUser: any = null;
     if (!session) {
       staffUser = await getWTUserFromRequest(request as any);
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const data = createSchema.parse(body);
 
-    let propertyId = body.propertyId || session?.propertyId || staffUser?.propertyId;
+    const propertyId = body.propertyId || session?.propertyId || staffUser?.propertyId;
     if (!propertyId) return apiError(new Error('Property ID required'), 400);
 
     let resolvedStaffId = data.staffId;

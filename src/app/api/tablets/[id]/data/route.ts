@@ -19,7 +19,7 @@ export async function GET(
 
     const propertyId = tablet.propertyId;
 
-    let tableWhere: any = { propertyId };
+    const tableWhere: any = { propertyId };
     if (tablet.floorId) {
       tableWhere.floorId = tablet.floorId;
     }

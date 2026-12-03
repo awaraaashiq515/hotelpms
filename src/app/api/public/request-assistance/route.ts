@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
       return apiError(new Error('Missing required fields'), 400);
     }
 
-    let title = type === 'BILL' ? 'Bill Request' : 'Assistance Requested';
+    const title = type === 'BILL' ? 'Bill Request' : 'Assistance Requested';
     let message = '';
     let metadata: any = { 
       propertyId, 

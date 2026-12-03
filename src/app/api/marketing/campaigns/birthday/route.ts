@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
         console.error('Failed to create birthday coupon:', cErr);
       }
 
-      let personalMessage = messageTemplate
+      const personalMessage = messageTemplate
         .replace(/{NAME}/g, `${guest.firstName} ${guest.lastName || ''}`.trim())
         .replace(/{COUPON}/g, personalCouponCode);
 

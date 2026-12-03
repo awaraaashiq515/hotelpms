@@ -174,7 +174,7 @@ export const PrinterModal: React.FC<PrinterModalProps> = ({
           manufacturer: 'Bluetooth'
         });
 
-        let allMapped = pairedList.map(mapDevice);
+        const allMapped = pairedList.map(mapDevice);
         setDetectedPorts(allMapped);
 
         // Smart Auto-fill printer port if the field is empty and we have paired devices

@@ -7,7 +7,7 @@ import { getSession } from '@/lib/session';
 export async function GET(request: NextRequest) {
   try {
     const session = await getSession();
-    let propertyId = session?.propertyId;
+    const propertyId = session?.propertyId;
 
     if (!propertyId) {
       // Find default hotel property

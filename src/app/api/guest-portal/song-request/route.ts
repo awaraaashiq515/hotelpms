@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
 
     // Try verifying Guest JWT to pre-fill or validate name
     let finalGuestName = guestName || 'Anonymous Guest';
-    let finalRoomNo = roomNo || null;
+    const finalRoomNo = roomNo || null;
 
     const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
     if (authHeader && authHeader.startsWith('Bearer ')) {

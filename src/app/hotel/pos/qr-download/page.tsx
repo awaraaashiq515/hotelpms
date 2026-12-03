@@ -66,7 +66,7 @@ export default function QRDownloadPage() {
       const floorData = await floorRes.json();
       const sessionData = sessionRes ? await sessionRes.json() : null;
 
-      let activeTables = tableData.success ? tableData.data : [];
+      const activeTables = tableData.success ? tableData.data : [];
 
       setTables(activeTables);
       if (propData.success && propData.data.length > 0) {
