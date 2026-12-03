@@ -229,7 +229,7 @@ export default function HotelAdminRevenuePage() {
             Payment Mode Distribution
           </h2>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div className="p-4 rounded-xl bg-purple-500/10 border border-purple-500/20 text-center">
               <CreditCard className="mx-auto text-purple-500 mb-1" size={20} />
               <p className="text-[10px] font-black uppercase text-purple-600 dark:text-purple-400">UPI / QR</p>

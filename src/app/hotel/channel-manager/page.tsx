@@ -345,7 +345,7 @@ export default function ChannelManagerPage() {
                   </div>
 
                   {/* Channel Metrics Grid */}
-                  <div className="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-800/40 border border-white/5 mb-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-800/40 border border-white/5 mb-4">
                     <div>
                       <p className="text-xs font-black text-white">
                         {c.roomMappings?.length || roomTypes.length || 5} Types

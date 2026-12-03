@@ -284,7 +284,7 @@ export default function DayClosingPage() {
             </div>
             <button onClick={() => setCloseResult(null)} className="ml-auto text-green-400 hover:text-green-600"><X size={18} /></button>
           </div>
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             {[
               { label: 'Total Sales', value: `₹${closeResult.totalSales.toFixed(2)}`, color: 'text-gray-900' },
               { label: 'Expected Cash', value: `₹${closeResult.expectedCash.toFixed(2)}`, color: 'text-blue-700' },

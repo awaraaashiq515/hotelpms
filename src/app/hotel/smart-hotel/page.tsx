@@ -208,7 +208,7 @@ export default function SmartHotelPage() {
               </div>
             ))}
           </div>
-          <div className="mt-5 pt-4 border-t border-white/5 grid grid-cols-3 gap-3">
+          <div className="mt-5 pt-4 border-t border-white/5 grid grid-cols-2 sm:grid-cols-3 gap-3">
             {[
               { label:'Carbon Saved', value:'48 kg CO₂', icon:'🌿' },
               { label:'Solar Input',  value:'122 kWh',   icon:'☀️' },

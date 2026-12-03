@@ -482,7 +482,7 @@ export function GuestRegistrationCardModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800 text-[11px]">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-800 text-[11px]">
             <div>
               <span className="text-slate-500 block font-semibold">Check-In:</span>
               <span className="font-bold text-slate-200">{arrDateStr}</span>

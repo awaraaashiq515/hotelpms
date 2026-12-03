@@ -1941,7 +1941,7 @@ function CheckoutDetailContent() {
                     <label className="block text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
                       Online Payment Sub-Method
                     </label>
-                    <div className="grid grid-cols-4 gap-1.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                       {[
                         { id: 'UPI', label: 'UPI' },
                         { id: 'CARD', label: 'Card' },

@@ -619,7 +619,7 @@ function SpaCard({
       </div>
 
       {/* Stats Row */}
-      <div className="grid grid-cols-3 divide-x divide-slate-700/50 border-t border-slate-700/50">
+      <div className="grid grid-cols-2 sm:grid-cols-3 divide-x divide-slate-700/50 border-t border-slate-700/50">
         <div className="px-4 py-3 text-center">
           <p className="text-lg font-black text-white">{spa._count?.services || 0}</p>
           <p className="text-[10px] text-slate-500 uppercase tracking-wider">Services</p>

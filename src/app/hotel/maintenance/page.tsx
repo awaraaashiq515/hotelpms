@@ -937,7 +937,8 @@ export default function MaintenancePage() {
             </div>
 
             <div className="rounded-2xl border border-slate-800 bg-[#0f172a]/60 overflow-hidden shadow-xl">
-              <table className="w-full table-fixed border-collapse text-left text-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full table-fixed border-collapse text-left text-xs min-w-[720px]">
                 <thead>
                   <tr className="border-b border-slate-800 bg-slate-900/80 text-[10px] font-black uppercase tracking-wider text-slate-400">
                     <th className="px-4 py-3 w-[15%]">Date & Time</th>
@@ -1005,6 +1006,7 @@ export default function MaintenancePage() {
                   )}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </div>
@@ -1127,7 +1129,8 @@ export default function MaintenancePage() {
             </div>
 
             <div className="rounded-2xl border border-slate-800 bg-[#0f172a]/60 overflow-hidden shadow-xl">
-              <table className="w-full table-fixed border-collapse text-left text-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full table-fixed border-collapse text-left text-xs min-w-[720px]">
                 <thead>
                   <tr className="border-b border-slate-800 bg-slate-900/80 text-[10px] font-black uppercase tracking-wider text-slate-400">
                     <th className="px-4 py-3 w-[15%]">PO Number & Date</th>
@@ -1211,6 +1214,7 @@ export default function MaintenancePage() {
                   )}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
 
@@ -1406,7 +1410,7 @@ export default function MaintenancePage() {
               </div>
 
               {/* Qty & Unit Cost */}
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <div>
                   <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Quantity</label>
                   <input
@@ -1536,7 +1540,7 @@ export default function MaintenancePage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <div>
                   <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Stock on Hand</label>
                   <input
@@ -1663,7 +1667,8 @@ export default function MaintenancePage() {
 
             {/* Itemized Table */}
             <div className="rounded-xl border border-slate-800 overflow-hidden text-xs">
-              <table className="w-full text-left">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left min-w-[480px]">
                 <thead className="bg-slate-900/80 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-800">
                   <tr>
                     <th className="px-4 py-2.5">Item Description</th>
@@ -1685,6 +1690,7 @@ export default function MaintenancePage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
 
             {/* Calculations & Total */}

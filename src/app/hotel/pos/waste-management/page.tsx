@@ -246,7 +246,7 @@ export default function WasteManagementPage() {
       </div>
 
       {/* Simple Stats Row */}
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card className="p-3 flex items-center gap-3 bg-gray-50/50 border-none">
           <div className="w-8 h-8 rounded-lg bg-red-100 flex items-center justify-center text-red-600"><TrendingDown size={16}/></div>
           <div>

@@ -701,7 +701,8 @@ export default function NightAuditPage() {
 
               <div>
                 <h4 className="font-bold text-sm mb-2 text-white">Audit Step Verification Status</h4>
-                <table>
+                <div className="overflow-x-auto">
+                  <table className="min-w-[480px]">
                   <thead>
                     <tr>
                       <th>Step</th>
@@ -721,11 +722,13 @@ export default function NightAuditPage() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
 
               <div>
                 <h4 className="font-bold text-sm mb-2 text-white">In-House Guest Folios Summary</h4>
-                <table>
+                <div className="overflow-x-auto">
+                  <table className="min-w-[600px]">
                   <thead>
                     <tr>
                       <th>Room</th>
@@ -747,6 +750,7 @@ export default function NightAuditPage() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
 
               <div className="footer">

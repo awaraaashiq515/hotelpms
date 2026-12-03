@@ -264,7 +264,7 @@ export default function OrdersPage() {
 
         {/* ── Bills Table ────────────────────────────────────── */}
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left border-collapse min-w-[1200px]">
             <thead>
               <tr className="bg-gray-50/80 dark:bg-slate-800/50 border-b border-gray-100 dark:border-slate-800">
                 <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-slate-400 w-8"></th>
@@ -390,7 +390,8 @@ export default function OrdersPage() {
                                   Order Items — {bill.orderNo}
                                 </span>
                               </div>
-                              <table className="w-full">
+                              <div className="overflow-x-auto">
+                                <table className="w-full min-w-[600px]">
                                 <thead>
                                   <tr className="border-b border-gray-100 dark:border-slate-800">
                                     <th className="px-4 py-2.5 text-[9px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 text-left">#</th>
@@ -412,6 +413,7 @@ export default function OrdersPage() {
                                   ))}
                                 </tbody>
                               </table>
+                              </div>
                             </div>
 
                             {/* Customer & Delivery Card */}

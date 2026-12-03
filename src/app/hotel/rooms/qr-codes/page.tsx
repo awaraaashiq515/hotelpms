@@ -798,7 +798,7 @@ export default function UniversalQRCodesPage() {
                   {portalMode === 'door-concierge' ? 'Outside Door' : portalMode === 'room-portal' ? 'In-Room TV' : 'Login'}
                 </span>
               </label>
-              <div className="grid grid-cols-3 gap-1 bg-black/40 p-1 rounded-xl border border-slate-800">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1 bg-black/40 p-1 rounded-xl border border-slate-800">
                 <button
                   type="button"
                   onClick={() => setPortalMode('door-concierge')}
@@ -1399,7 +1399,7 @@ export default function UniversalQRCodesPage() {
                 <label className="text-[11px] font-black uppercase tracking-wider text-slate-400">
                   Page Print Layout (Per A4 Sheet):
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setPrintLayout('2-per-page')}

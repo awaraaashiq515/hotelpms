@@ -482,7 +482,7 @@ export default function LiveOverviewPage() {
               ? <EmptyBox icon={<Coffee size={28} />} text="Kitchen is clear — no active orders" accent="#fbbf24" />
               : <div className="flex flex-col h-full gap-3">
                   {/* Status Group Tabs */}
-                  <div className="grid grid-cols-5 gap-1 p-1 bg-white/[0.03] rounded-xl border border-white/5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1 p-1 bg-white/[0.03] rounded-xl border border-white/5">
                     {([
                       { key: 'ALL', label: 'All', count: kitchenTables.length, color: '#fbbf24' },
                       { key: 'PLACED', label: 'Placed', count: countPlaced, color: '#a855f7' },
@@ -588,7 +588,7 @@ export default function LiveOverviewPage() {
                 </div>
             }
 
-            <div className="mt-3 pt-3 grid grid-cols-3 gap-2" style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+            <div className="mt-3 pt-3 grid grid-cols-2 sm:grid-cols-3 gap-2" style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
               {[['KOTs', live.activeKotCount, '#fbbf24'], ['Orders', live.inProgressOrderCount, '#22d3ee'], ['Pay Due', live.paymentPendingCount, '#f43f5e']].map(([l,v,c]) => (
                 <div key={String(l)} className="rounded-xl p-2 text-center" style={{ background: `${c}06`, border: `1px solid ${c}15` }}>
                   <p className="text-xl font-black" style={{ color: String(c) }}>{String(v)}</p>
@@ -771,7 +771,7 @@ export default function LiveOverviewPage() {
             badgeLabel="Present"
             subtitle={`${staff.notArrivedCount} not arrived · ${staff.attendanceToday.filter(r => !r.stillPresent).length} clocked out`}>
 
-            <div className="grid grid-cols-3 gap-1.5 mb-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 mb-2">
               {[
                 { label: 'Present', val: staff.presentNow, c: '#34d399', icon: '✅' },
                 { label: 'Left', val: staff.attendanceToday.filter(r => !r.stillPresent).length, c: '#fbbf24', icon: '🔄' },

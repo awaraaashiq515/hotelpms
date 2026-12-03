@@ -161,7 +161,7 @@ export default function ExpenseCategoriesPage() {
       )}
 
       {/* Stats Row */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
         {[
           { label: 'Total Categories', value: categories.length, color: 'text-gray-900 dark:text-white' },
           { label: 'Active', value: active.length, color: 'text-green-600' },
@@ -192,7 +192,8 @@ export default function ExpenseCategoriesPage() {
             <p className="text-[11px] text-gray-300 mt-1">Add your first expense category above</p>
           </div>
         ) : (
-          <table className="w-full">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[480px]">
             <thead>
               <tr className="border-b border-gray-50 dark:border-slate-700 bg-gray-50/50 dark:bg-slate-800/50">
                 {['Category Name', 'Expenses Used', 'Status', 'Actions'].map(h => (
@@ -248,6 +249,7 @@ export default function ExpenseCategoriesPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
     </div>

@@ -98,7 +98,7 @@ export function ReportCard({
       </div>
 
       {/* Action Buttons */}
-      <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-white/5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 pt-2 border-t border-white/5">
         <button
           onClick={() => onPreview(report.id)}
           disabled={generating}

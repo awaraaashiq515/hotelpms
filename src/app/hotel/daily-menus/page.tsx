@@ -844,7 +844,7 @@ export default function DailyMenusPage() {
               </div>
 
               {/* Compact Meal Pax Summary Bar */}
-              <div className="mt-2.5 border border-black grid grid-cols-5 divide-x divide-black text-center text-xs">
+              <div className="mt-2.5 border border-black grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-x divide-black text-center text-xs">
                 <div className="p-1.5">
                   <div className="text-[9px] font-bold uppercase text-slate-600">Total Staying</div>
                   <div className="text-xs font-black mt-0.5">{totalGuestsCount} Pax</div>

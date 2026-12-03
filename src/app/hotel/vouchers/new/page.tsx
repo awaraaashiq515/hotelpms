@@ -128,7 +128,7 @@ export default function NewVoucherPage() {
       )}
 
       {/* Voucher Type Selector */}
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {VOUCHER_TYPES.map(({ type, label, desc, color }) => (
           <button
             key={type}
@@ -146,7 +146,7 @@ export default function NewVoucherPage() {
       {/* Meta Fields */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 shadow-sm p-6">
         <div className="h-1 bg-gradient-to-r from-violet-500 to-purple-500 rounded-full mb-5" />
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
           <div>
             <label className={labelCls}>Voucher Date *</label>
             <input type="date" value={voucherDate} onChange={e => setVoucherDate(e.target.value)} className={inputCls} />

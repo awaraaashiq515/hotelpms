@@ -386,7 +386,7 @@ export function OccupiedRoomDetailModal({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-700/50 text-center">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-700/50 text-center">
                   <div className="p-2.5 rounded-lg bg-slate-900/60">
                     <span className="text-[10px] text-slate-400 block font-medium">
                       Total Bill

@@ -217,7 +217,8 @@ export default function DepartmentalSlipModal({
             {/* Content: POS Items */}
             {data.type === 'POS' && data.items && data.items.length > 0 && (
               <div className="py-2.5 border-b border-dashed border-slate-300">
-                <table className="w-full text-left">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left min-w-[480px]">
                   <thead>
                     <tr className="border-b border-slate-300 text-[10px] font-bold text-slate-500">
                       <th className="pb-1">ITEM</th>
@@ -244,6 +245,7 @@ export default function DepartmentalSlipModal({
                     ))}
                   </tbody>
                 </table>
+                </div>
               </div>
             )}
 

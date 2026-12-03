@@ -984,7 +984,8 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
             <div ref={printRef}>
               <div className="invoice-container">
                 {/* Header Section */}
-                <table className="header-table">
+                <div className="overflow-x-auto">
+                  <table className="header-table">
                   <tbody>
                     <tr>
                       <td>
@@ -1027,11 +1028,13 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                     </tr>
                   </tbody>
                 </table>
+                </div>
 
                 <div className="divider"></div>
 
                 {/* Info Block Section */}
-                <table className="info-table">
+                <div className="overflow-x-auto">
+                  <table className="info-table">
                   <tbody>
                     <tr>
                       {/* Left: Guest / Corporate Details */}
@@ -1119,10 +1122,12 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                     </tr>
                   </tbody>
                 </table>
+                </div>
 
                 {/* Folio Ledger / Room Charges */}
                 <div className="section-title">Room Charges & Services Ledger</div>
-                <table className="items-table">
+                <div className="overflow-x-auto">
+                  <table className="items-table min-w-[720px]">
                   <thead>
                     <tr>
                       <th style={{ width: '13%' }}>Date</th>
@@ -1185,6 +1190,7 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                     )}
                   </tbody>
                 </table>
+                </div>
 
                 {/* Linked POS/Food & Beverage Orders */}
                 {folio.posOrders && folio.posOrders.length > 0 && (
@@ -1200,7 +1206,8 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                             {fmtDateTime(order.createdAt)}
                           </span>
                         </div>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
+                        <div className="overflow-x-auto">
+                          <table className="min-w-[480px]" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
                           <thead>
                             <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '9px', textTransform: 'uppercase' }}>
                               <th style={{ padding: '6px 12px', textAlign: 'left', width: '50%' }}>Item Description</th>
@@ -1228,6 +1235,7 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                             ))}
                           </tbody>
                         </table>
+                        </div>
                         <div style={{ padding: '8px 12px', background: '#fafaf9', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', fontSize: '11px', fontWeight: 800 }}>
                           <span style={{ color: '#475569' }}>Order #{order.orderNo} Total (Incl. Taxes):</span>
                           <span style={{ color: '#0f172a' }}>{fmt(order.grandTotal)}</span>
@@ -1245,7 +1253,8 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                       Reverse Charge: No | Place of Supply: {gstDetails.placeOfSupply}
                     </span>
                   </div>
-                  <table className="gst-table">
+                  <div className="overflow-x-auto">
+                    <table className="gst-table min-w-[1200px]">
                     <thead>
                       <tr>
                         <th style={{ width: '10%' }}>SAC/HSN</th>
@@ -1323,6 +1332,7 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                       </tr>
                     </tbody>
                   </table>
+                  </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10px', color: '#475569', background: '#fffbeb', border: '1px dashed #fcd34d', padding: '6px 10px', borderRadius: '6px', marginTop: '4px' }}>
                     <span><strong>Total GST Tax (in Words):</strong> {gstDetails.taxInWords}</span>
                     <span style={{ fontWeight: 700, color: '#92400e' }}>
@@ -1346,7 +1356,8 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
 
                   return (
                     <div className="summary-table-container">
-                      <table className="summary-table" style={{ width: '400px' }}>
+                      <div className="overflow-x-auto">
+                        <table className="summary-table min-w-[1200px]" style={{ width: '400px' }}>
                         <tbody>
                           <tr>
                             <td>Room Stay Charges ({nights} Night{nights !== 1 ? 's' : ''}) [SAC 996311]</td>
@@ -1417,6 +1428,7 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                           </tr>
                         </tbody>
                       </table>
+                      </div>
                     </div>
                   );
                 })()}

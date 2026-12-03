@@ -586,7 +586,7 @@ export default function CounterPaymentsPage() {
               {/* Tip input */}
               <div>
                 <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2">💰 Add / Adjust Tip</p>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[10, 20, 50].map(t => (
                     <button key={t} onClick={() => setTipAmount(tipAmount === String(t) ? '' : String(t))}
                       className={`py-2 rounded-xl text-[10px] font-black border ${tipAmount === String(t) ? 'bg-orange-500 border-orange-500 text-white' : 'border-slate-200 dark:border-slate-800 hover:border-orange-500/50'}`}>
@@ -599,7 +599,7 @@ export default function CounterPaymentsPage() {
               </div>
 
               {/* Payment Methods */}
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {PAYMENT_METHODS.map(pm => {
                   const isSelected = payMethod === pm.key;
                   const isDisabled = selectedOrder.status === 'PAYMENT_AWAITING_APPROVAL' && pm.key !== 'UPI';

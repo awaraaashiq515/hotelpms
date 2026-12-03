@@ -308,7 +308,7 @@ export function QuickQueryModal({
             <label className="block text-xs font-semibold text-slate-300 mb-1">
               Current Query Status
             </label>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
                 { id: 'NEW', label: 'New', color: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' },
                 { id: 'IN_PROGRESS', label: 'Follow Up', color: 'bg-amber-500/20 text-amber-400 border-amber-500/40' },

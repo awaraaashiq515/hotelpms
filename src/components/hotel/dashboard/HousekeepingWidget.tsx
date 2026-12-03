@@ -19,7 +19,7 @@ export function HousekeepingWidget({ data }: HousekeepingWidgetProps) {
     >
       <div className="p-4 space-y-3">
         {/* Summary pills */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {[
             { label: 'Pending',     value: data.hkPending,    color: 'text-amber-300 bg-amber-500/10 border-amber-500/20' },
             { label: 'In Progress', value: data.hkInProgress, color: 'text-sky-300 bg-sky-500/10 border-sky-500/20' },

@@ -351,7 +351,7 @@ export function KycUploadModal({
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-6 flex-1 text-xs text-slate-300">
           {/* Mode Switcher Tabs */}
-          <div className="grid grid-cols-3 gap-2 bg-slate-900/60 p-1.5 rounded-2xl border border-slate-800">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 bg-slate-900/60 p-1.5 rounded-2xl border border-slate-800">
             <button
               type="button"
               onClick={() => {
