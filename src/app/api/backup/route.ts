@@ -2,21 +2,29 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
 import { prisma } from '@/lib/prisma';
 import { resolveAuthorizedPropertyId, PropertyAccessError } from '@/lib/property-access';
+import { actionApprovalRequest } from '@/server/services/discount.service';
 import {
-  BACKUP_KEEP, createPropertyBackup, deletePropertyBackup, listPropertyBackups,
+  BACKUP_KEEP, createPropertyBackup, deletePropertyBackup, listPropertyBackups, isValidBackupName,
 } from '@/lib/property-backup';
 
 /**
  * Hotel Admin → Backup.
  * Rewritten for PostgreSQL (the old version read a SQLite file that the live server
  * does not have, so every backup failed). Owners/admins only, own property only.
+ *
+ * HOTEL_RECEPTIONIST gets a separate, narrower allowance (VIEW_ROLES): they can see
+ * backup history and file a restore *request* (an ApprovalRequest an admin reviews),
+ * but cannot create a manual backup, delete one, or download the raw export — those
+ * stay gated to BACKUP_ROLES below (and the /api/backup/download route independently
+ * re-checks BACKUP_ROLES itself regardless of anything returned from here).
  */
 const BACKUP_ROLES = ['SUPER_ADMIN', 'HOTEL_ADMIN', 'RESTAURANTS_ADMIN', 'ADMIN', 'OWNER'];
+const VIEW_ROLES = [...BACKUP_ROLES, 'HOTEL_RECEPTIONIST'];
 
-async function authorize(req: NextRequest, bodyCode?: string) {
+async function authorize(req: NextRequest, bodyCode?: string, allowedRoles: string[] = BACKUP_ROLES) {
   const session: any = await getSession();
   if (!session) return { error: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }) };
-  if (!BACKUP_ROLES.includes(session.role)) {
+  if (!allowedRoles.includes(session.role)) {
     return { error: NextResponse.json({ success: false, error: 'Only the hotel owner or admin can manage backups' }, { status: 403 }) };
   }
   const propertyCode = bodyCode || req.nextUrl.searchParams.get('propertyCode') || undefined;
@@ -33,11 +41,54 @@ async function authorize(req: NextRequest, bodyCode?: string) {
   }
 }
 
+// Restore requests are filed as generic ApprovalRequest rows (same model the
+// Discount Approvals feature's lower-level cousin uses) so this needs no schema
+// migration: type 'BACKUP_RESTORE', refModule 'BACKUP', refId = backup name.
+interface RestoreRequestRow {
+  id: string;
+  refId: string | null;
+  status: string;
+  reason: string;
+  requestedBy: string;
+  approvedBy: string | null;
+  rejectedBy: string | null;
+  createdAt: Date;
+  actionedAt: Date | null;
+}
+
+async function listRestoreRequests(propertyId: string, requestedBy?: string) {
+  const requests: RestoreRequestRow[] = await prisma.approvalRequest.findMany({
+    // requestedBy undefined = no filter (admins see all); set = only that user's own requests
+    where: { propertyId, type: 'BACKUP_RESTORE', requestedBy: requestedBy || undefined },
+    orderBy: { createdAt: 'desc' },
+    take: 25,
+  });
+  const userIds = Array.from(new Set(
+    requests.flatMap((r) => [r.requestedBy, r.approvedBy, r.rejectedBy].filter(Boolean) as string[])
+  ));
+  const users: { id: string; fullName: string | null }[] = userIds.length
+    ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true } })
+    : [];
+  const nameOf = (id: string | null) => (id ? users.find((u) => u.id === id)?.fullName || id : null);
+  return requests.map((r) => ({
+    id: r.id,
+    backupName: r.refId,
+    status: r.status,
+    reason: r.reason,
+    requestedBy: nameOf(r.requestedBy),
+    approvedBy: nameOf(r.approvedBy),
+    rejectedBy: nameOf(r.rejectedBy),
+    createdAt: r.createdAt,
+    actionedAt: r.actionedAt,
+  }));
+}
+
 // ── GET → status + list ───────────────────────────────────────────────────────
 export async function GET(req: NextRequest) {
-  const auth = await authorize(req);
+  const auth = await authorize(req, undefined, VIEW_ROLES);
   if ('error' in auth) return auth.error;
-  const { property } = auth;
+  const { property, session } = auth;
+  const canManage = BACKUP_ROLES.includes(session.role);
 
   const backups = listPropertyBackups(property.code);
   const latest = backups[0] || null;
@@ -46,9 +97,20 @@ export async function GET(req: NextRequest) {
   const lastBackupAt = lastOk?.completedAt || latest?.timestamp || null;
   const needsBackupAlert = !lastBackupAt || Date.now() - new Date(lastBackupAt).getTime() > 26 * 60 * 60 * 1000;
   const runs = await prisma.backupRun.findMany({ where: { propertyId: property.id }, orderBy: { startedAt: 'desc' }, take: 10 }) as any[];
+  // An admin sees every restore request for the property; a receptionist sees only their own.
+  const restoreRequests = await listRestoreRequests(property.id, canManage ? undefined : session.id);
 
   return NextResponse.json({
     property: { code: property.code, name: property.name, city: property.city || '' },
+    permissions: {
+      role: session.role,
+      canCreateBackup: canManage,
+      canDownload: canManage,
+      canDelete: canManage,
+      canRequestRestore: true,
+      canActionRestoreRequest: canManage,
+    },
+    restoreRequests,
     status: {
       backupFormat: 'JSON',
       storage: 'server',
@@ -76,13 +138,81 @@ export async function GET(req: NextRequest) {
   });
 }
 
-// ── POST → create backup (restore is not available from the web yet) ──────────
+// ── POST → create backup, or file / action a restore request ───────────────────
+// action 'request-restore'  → VIEW_ROLES  (receptionist included): files a PENDING request
+// action 'approve-restore' / 'reject-restore' → BACKUP_ROLES only
+// action 'restore'          → still switched off for everyone (unchanged)
+// no action                 → BACKUP_ROLES only: creates a real backup (unchanged)
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({} as any));
+  const action = body.action as string | undefined;
+
+  if (action === 'request-restore') {
+    const auth = await authorize(req, body.propertyCode, VIEW_ROLES);
+    if ('error' in auth) return auth.error;
+    const backupName = String(body.backupName || '');
+    if (!isValidBackupName(backupName)) {
+      return NextResponse.json({ success: false, error: 'A valid backup must be selected' }, { status: 400 });
+    }
+    if (!listPropertyBackups(auth.property.code).some((b) => b.name === backupName)) {
+      return NextResponse.json({ success: false, error: 'Backup not found' }, { status: 404 });
+    }
+    const reason = String(body.reason || '').trim().slice(0, 500);
+    if (!reason) {
+      return NextResponse.json({ success: false, error: 'Please say why this backup needs to be restored' }, { status: 400 });
+    }
+    const already = await prisma.approvalRequest.findFirst({
+      where: { propertyId: auth.property.id, type: 'BACKUP_RESTORE', status: 'PENDING', refId: backupName, requestedBy: auth.session.id },
+    });
+    if (already) {
+      return NextResponse.json({ success: false, error: 'You already have a pending request for this backup' }, { status: 409 });
+    }
+    await prisma.approvalRequest.create({
+      data: {
+        propertyId: auth.property.id,
+        type: 'BACKUP_RESTORE',
+        status: 'PENDING',
+        requestedBy: auth.session.id,
+        refModule: 'BACKUP',
+        refId: backupName,
+        reason,
+        pinVerified: false,
+      },
+    });
+    return NextResponse.json({
+      success: true,
+      message: 'Restore request sent to the hotel owner or admin for review.',
+    });
+  }
+
+  if (action === 'approve-restore' || action === 'reject-restore') {
+    const auth = await authorize(req, body.propertyCode);
+    if ('error' in auth) return auth.error;
+    const requestId = String(body.requestId || '');
+    if (!requestId) return NextResponse.json({ success: false, error: 'requestId required' }, { status: 400 });
+    const existing = await prisma.approvalRequest.findUnique({ where: { id: requestId } });
+    // Scope guard: never action a request belonging to another property.
+    if (!existing || existing.propertyId !== auth.property.id || existing.type !== 'BACKUP_RESTORE') {
+      return NextResponse.json({ success: false, error: 'Restore request not found' }, { status: 404 });
+    }
+    if (existing.status !== 'PENDING') {
+      return NextResponse.json({ success: false, error: `This request was already ${existing.status.toLowerCase()}` }, { status: 409 });
+    }
+    await actionApprovalRequest(requestId, action === 'approve-restore' ? 'APPROVE' : 'REJECT', auth.session.id);
+    return NextResponse.json({
+      success: true,
+      // Approving records the decision; it does not run a restore. Restores are
+      // still done by GuestFlow support from a downloaded backup (see restoreNotAvailable).
+      message: action === 'approve-restore'
+        ? 'Request approved and logged. Download the backup and contact GuestFlow support to carry out the restore.'
+        : 'Request rejected and logged.',
+    });
+  }
+
   const auth = await authorize(req, body.propertyCode);
   if ('error' in auth) return auth.error;
 
-  if (body.action === 'restore') return restoreNotAvailable();
+  if (action === 'restore') return restoreNotAvailable();
 
   const result = await createPropertyBackup(auth.property.id, 'MANUAL');
   return NextResponse.json(result, { status: result.success ? 200 : 500 });

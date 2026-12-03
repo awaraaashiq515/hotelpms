@@ -401,9 +401,16 @@ export const HotelSidebar: React.FC = () => {
     // exact role name HOTEL_RECEPTIONIST was limited, so other staff roles saw payroll etc.)
     const MANAGEMENT = ['SUPER_ADMIN', 'RESTAURANTS_ADMIN', 'HOTEL_ADMIN', 'ADMIN', 'OWNER', 'HOTEL_MANAGER', 'MANAGER', 'GM'];
     if (userRole && !MANAGEMENT.includes(userRole)) {
+      // Reception keeps one Settings entry — the read-only Backup & Restore screen,
+      // where they can see backup history and ask an admin to restore one. Every other
+      // Settings entry, and the whole group for all other non-management roles, stays hidden.
+      const keepsBackup = userRole === 'HOTEL_RECEPTIONIST';
       return base
-        .filter((g) => g.label !== 'Settings') // Completely hide Settings for front-desk staff
+        .filter((g) => g.label !== 'Settings' || keepsBackup)
         .map((g) => {
+          if (g.label === 'Settings') {
+            return { ...g, items: g.items.filter((item) => item.path === '/hotel/backup') };
+          }
           if (g.label === 'Finance & Accounting') {
             return {
               ...g,

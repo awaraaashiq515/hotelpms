@@ -54,6 +54,19 @@ interface LogEntry {
   gdriveEmail:  string | null;
 }
 
+// Restore requests filed by reception staff, awaiting an owner/admin decision.
+interface RestoreRequest {
+  id:          string;
+  backupName:  string | null;
+  status:      string;
+  reason:      string;
+  requestedBy: string | null;
+  approvedBy:  string | null;
+  rejectedBy:  string | null;
+  createdAt:   string;
+  actionedAt:  string | null;
+}
+
 // ── Page ──────────────────────────────────────────────────────────────────────
 export default function BackupPage() {
   const params = useParams();
@@ -64,6 +77,8 @@ export default function BackupPage() {
   const [status,   setStatus]   = useState<BackupStatus | null>(null);
   const [backups,  setBackups]  = useState<BackupItem[]>([]);
   const [logs,     setLogs]     = useState<LogEntry[]>([]);
+  const [restoreRequests, setRestoreRequests] = useState<RestoreRequest[]>([]);
+  const [actioning, setActioning] = useState<string | null>(null);
   const [loading,  setLoading]  = useState(true);
   const [backing,  setBacking]  = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
@@ -83,6 +98,7 @@ export default function BackupPage() {
       setStatus(data.status);
       setBackups(data.backups || []);
       setLogs(data.recentLogs || []);
+      setRestoreRequests(data.restoreRequests || []);
     } catch {
       showToast('Failed to load backup data', 'error');
     } finally {
@@ -140,6 +156,33 @@ export default function BackupPage() {
       showToast('Network error', 'error');
     } finally {
       setRestoring(null);
+    }
+  };
+
+  // Approve/reject a restore request from reception. Approving records the
+  // decision and logs who made it — it does not itself run a restore, which
+  // is still carried out by GuestFlow support from a downloaded backup.
+  const handleRestoreRequest = async (requestId: string, decision: 'approve' | 'reject') => {
+    if (decision === 'approve'
+      && !confirm('Approve this restore request? This records your approval and notes who asked. The restore itself is still done by GuestFlow support from the downloaded backup.')) return;
+    setActioning(requestId);
+    try {
+      const res = await fetch('/api/backup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: decision === 'approve' ? 'approve-restore' : 'reject-restore', requestId, propertyCode }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        showToast(data.message || 'Request updated', decision === 'approve' ? 'info' : 'success');
+        await fetchData();
+      } else {
+        showToast(data.error || 'Could not update the request', 'error');
+      }
+    } catch {
+      showToast('Network error', 'error');
+    } finally {
+      setActioning(null);
     }
   };
 
@@ -383,6 +426,8 @@ export default function BackupPage() {
         .bk-badge-json    { background: rgba(16,185,129,.2);  color: #34d399; }
         .bk-badge-desktop { background: rgba(99,102,241,.2);  color: #818cf8; }
         .bk-badge-drive   { background: rgba(56,189,248,.2);  color: #38bdf8; }
+        .bk-badge-pending  { background: rgba(245,158,11,.2); color: #fbbf24; }
+        .bk-badge-rejected { background: rgba(239,68,68,.2);  color: #f87171; }
         .bk-item-actions { display: flex; gap: 8px; flex-shrink: 0; }
         .bk-icon-btn {
           width: 32px; height: 32px; border-radius: 8px;
@@ -576,6 +621,60 @@ export default function BackupPage() {
               Auto-backup: Run <code style={{ background: 'rgba(0,0,0,.3)', padding: '2px 6px', borderRadius: 4, color: '#818cf8' }}>npm run backup:start</code> in terminal for hourly auto-backup
             </div>
           </div>
+
+          {/* Restore Requests from reception staff */}
+          {restoreRequests.length > 0 && (
+            <div className="bk-section">
+              <div className="bk-section-title">
+                <Shield size={18} />
+                Restore Requests ({restoreRequests.filter((r) => r.status === 'PENDING').length} pending)
+              </div>
+              <div className="bk-list">
+                {restoreRequests.map((rq) => (
+                  <div key={rq.id} className="bk-item">
+                    <div className="bk-item-idx">
+                      {rq.status === 'PENDING' ? <Clock size={14} /> : rq.status === 'APPROVED' ? <CheckCircle size={14} /> : <XCircle size={14} />}
+                    </div>
+                    <div className="bk-item-info">
+                      <div className="bk-item-name">{rq.backupName || '—'}</div>
+                      <div className="bk-item-meta">
+                        <span>Asked by {rq.requestedBy || 'staff'}</span>
+                        <span>{new Date(rq.createdAt).toLocaleString()}</span>
+                        {rq.status === 'APPROVED' && rq.approvedBy && <span>Approved by {rq.approvedBy}</span>}
+                        {rq.status === 'REJECTED' && rq.rejectedBy && <span>Rejected by {rq.rejectedBy}</span>}
+                      </div>
+                      <div className="bk-item-meta" style={{ marginTop: 4, color: '#94a3b8' }}>
+                        <span>&ldquo;{rq.reason}&rdquo;</span>
+                      </div>
+                    </div>
+                    <div className="bk-item-badges">
+                      <span className={`bk-badge ${rq.status === 'APPROVED' ? 'bk-badge-json' : rq.status === 'REJECTED' ? 'bk-badge-rejected' : 'bk-badge-pending'}`}>
+                        {rq.status}
+                      </span>
+                    </div>
+                    {rq.status === 'PENDING' && (
+                      <div className="bk-item-actions">
+                        <button
+                          className="bk-icon-btn"
+                          title="Approve request"
+                          disabled={actioning === rq.id}
+                          onClick={() => handleRestoreRequest(rq.id, 'approve')}>
+                          {actioning === rq.id ? <Loader2 size={15} className="spin" /> : <CheckCircle size={15} />}
+                        </button>
+                        <button
+                          className="bk-icon-btn danger"
+                          title="Reject request"
+                          disabled={actioning === rq.id}
+                          onClick={() => handleRestoreRequest(rq.id, 'reject')}>
+                          <XCircle size={15} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Backup List */}
           <div className="bk-section">
