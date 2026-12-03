@@ -380,6 +380,7 @@ async function processSessionWorkflow(session: any, aiResult: any, productsList:
       // Fetch the last completed order items and set them to active cart
       const lastOrder = await prisma.posOrder.findFirst({
         where: {
+          deletedAt: null,
           deliveryPhone: session.phone,
           status: { not: 'CANCELLED' }
         },
@@ -460,7 +461,7 @@ async function processSessionWorkflow(session: any, aiResult: any, productsList:
 
   else if (aiResult.intent === 'TRACK_ORDER') {
     const lastOrder = await prisma.posOrder.findFirst({
-      where: { deliveryPhone: session.phone, propertyId },
+      where: { deletedAt: null, deliveryPhone: session.phone, propertyId },
       orderBy: { createdAt: 'desc' }
     });
 
@@ -489,7 +490,7 @@ async function processSessionWorkflow(session: any, aiResult: any, productsList:
 
   else if (aiResult.intent === 'REORDER') {
     const lastOrder = await prisma.posOrder.findFirst({
-      where: { deliveryPhone: session.phone, propertyId, status: { not: 'CANCELLED' } },
+      where: { deletedAt: null, deliveryPhone: session.phone, propertyId, status: { not: 'CANCELLED' } },
       orderBy: { createdAt: 'desc' },
       include: { items: { include: { product: true } } }
     });

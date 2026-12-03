@@ -189,7 +189,7 @@ export async function GET(request: NextRequest) {
     }
 
     const orders = await prisma.posOrder.findMany({
-      where: { guestId: payload.guestId as string },
+      where: { deletedAt: null, guestId: payload.guestId as string },
       include: { items: { include: { product: { select: { name: true } } } } },
       orderBy: { createdAt: 'desc' },
       take: 20,

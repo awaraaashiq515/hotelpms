@@ -24,6 +24,7 @@ export async function GET(request: NextRequest) {
         ...where,
         orderType: { in: ['PARKING', 'TAKEAWAY'] },
         status: { in: ['OPEN', 'PENDING', 'PLACED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'PAYMENT_AWAITING_APPROVAL'] },
+        deletedAt: null,
       },
       include: { items: true, kotTickets: true },
     });

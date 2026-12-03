@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
       return apiError(new Error('Selected room not found.'), 404);
     }
     if (reservationId) {
-      const r = await prisma.reservation.findUnique({ where: { id: reservationId }, select: { propertyId: true } });
+      const r = await prisma.reservation.findFirst({ where: { deletedAt: null, id: reservationId }, select: { propertyId: true } });
       if (!r || r.propertyId !== propertyId) return apiError(new Error('Reservation not found.'), 404);
     }
     // C14: the room must not be booked by another guest for these nights
@@ -219,8 +219,8 @@ export async function POST(request: NextRequest) {
 
     // Create Folio (Billing Ledger) - Mandatory for every check-in (H3)
     const folioNo = `FOL-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
-    const currentRes = await prisma.reservation.findUnique({
-      where: { id: finalReservationId },
+    const currentRes = await prisma.reservation.findFirst({
+      where: { deletedAt: null, id: finalReservationId },
       select: {
         extraAdults: true,
         extraAdultCharge: true,

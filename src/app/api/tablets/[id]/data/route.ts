@@ -61,6 +61,7 @@ export async function GET(
       }),
       prisma.posOrder.findMany({
         where: {
+          deletedAt: null,
           propertyId,
           status: { in: ['KOT_RUNNING', 'IN_KITCHEN', 'READY', 'PAYMENT_AWAITING_APPROVAL', 'HOLD', 'SERVED', 'BILL_PRINTED'] }
         },

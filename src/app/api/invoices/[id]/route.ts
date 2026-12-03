@@ -2,7 +2,12 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
-import { renumberInvoices } from '@/lib/invoice-utils';
+import { archiveRecords } from '@/server/services/archive.service';
+
+// Archiving a financial record is a management action — see /api/hotel/archive.
+const ARCHIVE_ROLES = [
+  'SUPER_ADMIN', 'HOTEL_ADMIN', 'RESTAURANTS_ADMIN', 'ADMIN', 'OWNER', 'HOTEL_MANAGER',
+];
 
 export async function GET(
   request: NextRequest,
@@ -15,8 +20,8 @@ export async function GET(
       return apiError(new Error('Unauthorized'), 401);
     }
 
-    const invoice = await prisma.invoice.findUnique({
-      where: { id },
+    const invoice = await prisma.invoice.findFirst({
+      where: { deletedAt: null, id },
       include: {
         items: {
           include: {
@@ -99,44 +104,30 @@ export async function DELETE(
       return apiError(new Error('Unauthorized'), 401);
     }
 
+    if (!ARCHIVE_ROLES.includes((session as { role?: string }).role || '')) {
+      return apiError(new Error('Only a hotel owner, admin or manager can archive invoices'), 403);
+    }
+
     const body = await request.json().catch(() => ({}));
     const { reason } = body;
 
-    const result = await prisma.$transaction(async (tx: any) => {
-      const invoice = await tx.invoice.findUnique({
-        where: { id: id as string, propertyId: session.propertyId as string }
-      });
+    // Archive rather than delete. This used to remove the invoice along with its
+    // items and settlements and then renumber the property's remaining invoices,
+    // which rewrote numbers already issued to guests and could not be undone.
+    // The invoice now keeps its number and can be restored from Deleted Records.
+    const result = await archiveRecords(
+      'invoice',
+      [id as string],
+      session.propertyId as string,
+      session.id,
+      String(reason || '').trim() || 'Archived from Invoices',
+    );
 
-      if (!invoice) throw new Error('Invoice not found');
+    if (!result.archived) {
+      return apiError(new Error('Invoice not found, or it is already archived'), 404);
+    }
 
-      // 1. Delete dependent records
-      await tx.invoiceItem.deleteMany({ where: { invoiceId: id } });
-      await tx.settlement.deleteMany({ where: { sourceId: id, sourceType: 'INVOICE' } });
-      
-      // 2. Delete the invoice itself
-      const deletedInvoice = await tx.invoice.delete({
-        where: { id: id as string }
-      });
-
-      // 3. Create Audit Log
-      await tx.auditLog.create({
-        data: {
-          propertyId: session.propertyId as string,
-          userId: session.id,
-          moduleName: 'INVOICE',
-          actionType: 'DELETE',
-          recordId: id as string,
-          newData: JSON.stringify({ invoiceNo: deletedInvoice.invoiceNo, reason }),
-        }
-      });
-
-      // 4. AUTOMATICALLY RENUMBER remaining invoices
-      await renumberInvoices(session.propertyId as string, tx);
-
-      return deletedInvoice;
-    }, { timeout: 60000 });
-
-    return apiResponse(result, 'Invoice deleted and sequence updated successfully');
+    return apiResponse(result, 'Invoice archived. Its number is unchanged and it can be restored from Deleted Records.');
   } catch (error) {
     return apiError(error);
   }
@@ -155,8 +146,8 @@ export async function PATCH(
     const { paymentStatus, invoiceStatus } = body;
 
     const result = await prisma.$transaction(async (tx: any) => {
-      const invoice = await tx.invoice.findUnique({
-        where: { id, propertyId: session.propertyId! }
+      const invoice = await tx.invoice.findFirst({
+        where: { deletedAt: null, id, propertyId: session.propertyId! }
       });
       if (!invoice) throw new Error('Invoice not found');
 

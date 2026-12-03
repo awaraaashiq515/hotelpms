@@ -67,6 +67,7 @@ export async function GET(request: NextRequest) {
         status: { in: ['CHECKED_IN', 'CONFIRMED'] },
         arrivalDate: { lte: todayEnd },
         departureDate: { gte: todayStart },
+        deletedAt: null,
       },
       include: {
         guest: true,
@@ -99,6 +100,7 @@ export async function GET(request: NextRequest) {
         ...propertyWhere,
         orderType: 'ROOM_SERVICE',
         status: { in: ['PENDING', 'PREPARING', 'READY'] },
+        deletedAt: null,
       },
       include: {
         items: {

@@ -53,6 +53,7 @@ export async function checkRoomAvailability({
       ...(excludeReservationId ? { id: { not: excludeReservationId } } : {}),
       arrivalDate: { lt: checkOutDate },
       departureDate: { gt: checkInDate },
+      deletedAt: null,
     },
     select: { id: true, bookingNo: true, status: true },
   });
@@ -108,6 +109,7 @@ export async function getRoomTypeAvailability(
   // Booked rooms
   const bookedReservations = await prisma.reservation.findMany({
     where: {
+      deletedAt: null,
       propertyId,
       roomTypeId,
       status: { in: ['CONFIRMED', 'CHECKED_IN', 'RESERVED'] },

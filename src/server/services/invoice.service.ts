@@ -37,8 +37,8 @@ export async function getNextInvoiceNumber(propertyId: string, prefix: string = 
  * Invoices in ISSUED status are immutable under GST law; any modification requires a Credit Note.
  */
 export async function assertInvoiceMutable(invoiceId: string) {
-  const invoice = await prisma.invoice.findUnique({
-    where: { id: invoiceId },
+  const invoice = await prisma.invoice.findFirst({
+    where: { deletedAt: null, id: invoiceId },
     select: { invoiceStatus: true, invoiceNo: true },
   });
 

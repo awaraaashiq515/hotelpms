@@ -47,6 +47,7 @@ export async function POST(request: NextRequest) {
       // Find or create an active order for this table
       let order = await tx.posOrder.findFirst({
         where: {
+          deletedAt: null,
           restaurantTableId: tableId,
           status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] },
           orderType: 'DINE_IN',

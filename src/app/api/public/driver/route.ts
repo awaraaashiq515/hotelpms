@@ -77,6 +77,7 @@ export async function GET(request: NextRequest) {
 
       const assignedOrders = await prisma.posOrder.findMany({
         where: {
+          deletedAt: null,
           deliveryRiderId: driverId,
           status: {
             in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'PAYMENT_AWAITING_APPROVAL', 'OUT_FOR_DELIVERY']
@@ -103,6 +104,7 @@ export async function GET(request: NextRequest) {
         // Tied to property -> only get unassigned orders from this branch
         unassignedOrders = await prisma.posOrder.findMany({
           where: {
+            deletedAt: null,
             orderType: 'DELIVERY',
             deliveryRiderId: null,
             propertyId: driverUser.propertyId,
@@ -128,6 +130,7 @@ export async function GET(request: NextRequest) {
         // Not tied to branch -> filter by Google Maps location and radius
         const allUnassigned = await prisma.posOrder.findMany({
           where: {
+            deletedAt: null,
             orderType: 'DELIVERY',
             deliveryRiderId: null,
             status: {
@@ -190,6 +193,7 @@ export async function GET(request: NextRequest) {
 
       const history = await prisma.posOrder.findMany({
         where: {
+          deletedAt: null,
           deliveryRiderId: driverId,
           status: { in: ['SETTLED', 'COMPLETED', 'DELIVERED'] }
         },
@@ -423,7 +427,7 @@ export async function POST(request: NextRequest) {
         return apiError(new Error('orderId and driverId are required to accept'), 400);
       }
 
-      const order = await prisma.posOrder.findUnique({ where: { id: orderId } });
+      const order = await prisma.posOrder.findFirst({ where: { deletedAt: null, id: orderId } });
       if (!order) return apiError(new Error('Order not found'), 404);
       if (order.deliveryRiderId) return apiError(new Error('Order already claimed by another rider'), 400);
 
@@ -445,7 +449,7 @@ export async function POST(request: NextRequest) {
         return apiError(new Error('orderId, driverId and issueType are required'), 400);
       }
 
-      const order = await prisma.posOrder.findUnique({ where: { id: orderId } });
+      const order = await prisma.posOrder.findFirst({ where: { deletedAt: null, id: orderId } });
       if (order && order.propertyId) {
         try {
           await (prisma as any).notification.create({
@@ -469,7 +473,7 @@ export async function POST(request: NextRequest) {
         return apiError(new Error('orderId and driverId are required'), 400);
       }
 
-      const order = await prisma.posOrder.findUnique({ where: { id: orderId } });
+      const order = await prisma.posOrder.findFirst({ where: { deletedAt: null, id: orderId } });
       if (!order) return apiError(new Error('Order not found'), 404);
 
       const isCOD = !order.isPrepaid;
@@ -495,8 +499,8 @@ export async function POST(request: NextRequest) {
         return apiError(new Error('orderId and driverId are required to claim'), 400);
       }
 
-      const order = await prisma.posOrder.findUnique({
-        where: { id: orderId }
+      const order = await prisma.posOrder.findFirst({
+        where: { deletedAt: null, id: orderId }
       });
 
       if (!order) {
@@ -576,7 +580,7 @@ export async function POST(request: NextRequest) {
         return apiError(new Error('orderId and driverId are required'), 400);
       }
 
-      const order = await prisma.posOrder.findUnique({ where: { id: orderId } });
+      const order = await prisma.posOrder.findFirst({ where: { deletedAt: null, id: orderId } });
       if (!order) return apiError(new Error('Order not found'), 404);
       if (order.deliveryRiderId !== driverId) {
         return apiError(new Error('This order is not assigned to this rider'), 400);
@@ -614,6 +618,7 @@ export async function POST(request: NextRequest) {
 
       const completedToday = await prisma.posOrder.findMany({
         where: {
+          deletedAt: null,
           deliveryRiderId: driverId,
           status: 'SETTLED',
           updatedAt: { gte: todayStart }
@@ -706,7 +711,7 @@ export async function POST(request: NextRequest) {
         return apiError(new Error('orderId and driverId are required'), 400);
       }
 
-      const order = await prisma.posOrder.findUnique({ where: { id: orderId } });
+      const order = await prisma.posOrder.findFirst({ where: { deletedAt: null, id: orderId } });
       if (!order) return apiError(new Error('Order not found'), 404);
       if (order.deliveryRiderId !== driverId) {
         return apiError(new Error('This order is not assigned to this rider'), 400);
@@ -757,6 +762,7 @@ export async function POST(request: NextRequest) {
       // Fetch outstanding COD orders (only cash collections)
       const outstandingOrders = await prisma.posOrder.findMany({
         where: {
+          deletedAt: null,
           deliveryRiderId: driverId,
           codCollected: true,
           deliveryPaymentMethod: { not: 'UPI' },
@@ -814,6 +820,7 @@ export async function POST(request: NextRequest) {
 
       const order = await prisma.posOrder.findFirst({
         where: {
+          deletedAt: null,
           OR: [
             { id: orderId },
             { orderNo: orderId }
@@ -840,8 +847,8 @@ export async function POST(request: NextRequest) {
     }
 
     // 1. Fetch order details
-    const order = await prisma.posOrder.findUnique({
-      where: { id: orderId }
+    const order = await prisma.posOrder.findFirst({
+      where: { deletedAt: null, id: orderId }
     });
 
     if (!order) {

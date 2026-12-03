@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
       prisma.room.findMany({ where, include: { roomType: true } }).catch(() => []),
       prisma.roomType.findMany({ where }).catch(() => []),
       prisma.reservation.findMany({
-        where,
+        where: { ...where, deletedAt: null },
         include: { guest: true, roomType: true },
         orderBy: { arrivalDate: 'desc' },
       }).catch(() => []),
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
         orderBy: { paymentDate: 'desc' },
       }).catch(() => []),
       prisma.posOrder.findMany({
-        where,
+        where: { ...where, deletedAt: null },
         select: { id: true, grandTotal: true, createdAt: true, orderNo: true, orderType: true },
       }).catch(() => []),
       prisma.housekeepingTask.findMany({
@@ -259,7 +259,7 @@ export async function POST(request: NextRequest) {
         // the final settled balance written at checkout, so it's used as-is.
         const openFolios = candidates.some((r) => r.status === 'CHECKED_IN')
           ? await prisma.folio.findMany({
-              where: { reservationId: { in: candidates.filter((r: ReportReservation) => r.status === 'CHECKED_IN').map((r: ReportReservation) => r.id) }, status: 'OPEN' },
+              where: { deletedAt: null, reservationId: { in: candidates.filter((r: ReportReservation) => r.status === 'CHECKED_IN').map((r: ReportReservation) => r.id) }, status: 'OPEN' },
               include: {
                 transactions: { orderBy: { txnDate: 'asc' } },
                 reservation: {

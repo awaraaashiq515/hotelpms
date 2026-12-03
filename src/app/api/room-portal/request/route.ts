@@ -66,14 +66,14 @@ export async function POST(request: NextRequest) {
       let resolvedGuestId: string | null = guestId || null;
 
       if (reservationId) {
-        const reservation = await prisma.reservation.findUnique({
-          where: { id: reservationId },
+        const reservation = await prisma.reservation.findFirst({
+          where: { deletedAt: null, id: reservationId },
           include: { guest: true },
         });
         if (reservation) {
           resolvedGuestId = resolvedGuestId || reservation.guestId;
           const openFolio = await prisma.folio.findFirst({
-            where: { reservationId: reservation.id, status: 'OPEN' },
+            where: { deletedAt: null, reservationId: reservation.id, status: 'OPEN' },
           });
           if (openFolio) {
             folioId = openFolio.id;

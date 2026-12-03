@@ -116,6 +116,7 @@ export async function GET(request: NextRequest) {
     const [reservations, checkIns, agentBookings] = await Promise.all([
       prisma.reservation.findMany({
         where: {
+          deletedAt: null,
           propertyId,
           status: { notIn: ['CANCELLED', 'NO_SHOW'] },
           arrivalDate: { lte: endRange },

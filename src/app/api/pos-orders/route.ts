@@ -146,13 +146,14 @@ export async function POST(request: NextRequest) {
       // 1. Find or create the PosOrder
       let order = null;
       if (parsedData.orderId) {
-        order = await (tx as any).posOrder.findUnique({
-          where: { id: parsedData.orderId },
+        order = await (tx as any).posOrder.findFirst({
+          where: { deletedAt: null, id: parsedData.orderId },
           include: { items: true }
         });
       } else if (orderData.restaurantTableId) {
         order = await (tx as any).posOrder.findFirst({
-          where: { 
+          where: {
+            deletedAt: null, 
             restaurantTableId: orderData.restaurantTableId,
             status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] },
             orderType: 'DINE_IN'
@@ -161,7 +162,8 @@ export async function POST(request: NextRequest) {
         });
       } else if (orderData.parkingSlotId) {
         order = await (tx as any).posOrder.findFirst({
-          where: { 
+          where: {
+            deletedAt: null, 
             parkingSlotId: orderData.parkingSlotId,
             status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] },
             orderType: 'PARKING'
@@ -170,7 +172,8 @@ export async function POST(request: NextRequest) {
         });
       } else if (orderData.roomId && orderData.orderType === 'ROOM_SERVICE') {
         order = await (tx as any).posOrder.findFirst({
-          where: { 
+          where: {
+            deletedAt: null, 
             roomId: orderData.roomId,
             status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] },
             orderType: 'ROOM_SERVICE'
@@ -470,8 +473,8 @@ export async function POST(request: NextRequest) {
       }
       }
 
-      return await (tx as any).posOrder.findUnique({
-        where: { id: order.id },
+      return await (tx as any).posOrder.findFirst({
+        where: { deletedAt: null, id: order.id },
         include: { 
           items: { include: { product: true } },
           table: { include: { floor: true } },
@@ -666,8 +669,8 @@ export async function GET(request: NextRequest) {
       }
       if (bookingId) {
         try {
-          const res = await prisma.reservation.findUnique({
-            where: { id: bookingId },
+          const res = await prisma.reservation.findFirst({
+            where: { deletedAt: null, id: bookingId },
             include: { folios: true, checkIns: true }
           });
           if (res?.folios?.length) {
@@ -705,7 +708,7 @@ export async function GET(request: NextRequest) {
     console.log('[API GET /api/pos-orders] finalWhere:', finalWhere);
 
     const orders = await prisma.posOrder.findMany({
-      where: finalWhere,
+      where: { ...(finalWhere), deletedAt: null },
       include: {
         items: {
           include: { product: true }

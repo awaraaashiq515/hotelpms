@@ -70,6 +70,7 @@ export async function getCanonicalHotelStatus(propertyId: string): Promise<Canon
     prisma.roomType.findMany({ where: { propertyId } }),
     prisma.reservation.findMany({
       where: {
+        deletedAt: null,
         propertyId,
         status: { in: ['CHECKED_IN', 'CONFIRMED', 'PENDING'] },
       },

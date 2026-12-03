@@ -52,6 +52,7 @@ export async function POST(request: NextRequest) {
         status: { in: ['CONFIRMED', 'CHECKED_IN'] },
         arrivalDate: { lte: targetDayEnd },
         departureDate: { gte: targetDayStart },
+        deletedAt: null,
       },
     });
 

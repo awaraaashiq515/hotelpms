@@ -83,6 +83,7 @@ export async function GET(
     if (guestPhone) {
       activeOrders = await prisma.posOrder.findMany({
         where: {
+          deletedAt: null,
           propertyId: property.id,
           OR: [
             { deliveryPhone: guestPhone, orderType: { in: ['DELIVERY', 'TAKEAWAY'] } },

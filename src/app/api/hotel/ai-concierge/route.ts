@@ -350,6 +350,7 @@ export async function GET(request: NextRequest) {
     try {
       const activeReservations = await prisma.reservation.findMany({
         where: {
+          deletedAt: null,
           status: { in: ['CHECKED_IN', 'CONFIRMED'] }
         },
         include: {
@@ -614,6 +615,7 @@ export async function POST(request: NextRequest) {
         if (!targetRoomId || !targetReservationId) {
           const activeReservation = await prisma.reservation.findFirst({
             where: {
+              deletedAt: null,
               rooms: { some: { room: { roomNumber: String(roomNumber) } } },
               status: { in: ['CHECKED_IN', 'CONFIRMED'] },
             },

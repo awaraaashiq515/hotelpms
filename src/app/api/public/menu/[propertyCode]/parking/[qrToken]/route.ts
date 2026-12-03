@@ -86,6 +86,7 @@ export async function GET(
     // Active parking orders for this slot
     const activeOrders = await (prisma as any).posOrder.findMany({
       where: {
+        deletedAt: null,
         parkingSlotId: slot.id,
         orderType: { in: ['PARKING', 'TAKEAWAY'] },
         status: {

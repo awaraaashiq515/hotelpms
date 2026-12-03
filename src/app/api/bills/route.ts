@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
     }
 
     const orders = await prisma.posOrder.findMany({
-      where,
+      where: { ...where, deletedAt: null },
       include: {
         property: { select: { name: true, city: true } },
         items: {

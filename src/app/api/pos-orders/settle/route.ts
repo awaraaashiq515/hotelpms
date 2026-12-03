@@ -51,6 +51,7 @@ export async function POST(request: NextRequest) {
     if (orderData.restaurantTableId) {
       existingOrder = await prisma.posOrder.findFirst({
         where: {
+          deletedAt: null,
           restaurantTableId: orderData.restaurantTableId,
           status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] },
         },

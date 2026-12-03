@@ -79,7 +79,7 @@ export async function DELETE(
 
     // Check for active orders
     const activeOrder = await (prisma as any).posOrder.findFirst({
-      where: { parkingSlotId: id, status: { notIn: ['SETTLED', 'CANCELLED'] } },
+      where: { deletedAt: null, parkingSlotId: id, status: { notIn: ['SETTLED', 'CANCELLED'] } },
     });
     if (activeOrder) {
       return NextResponse.json(

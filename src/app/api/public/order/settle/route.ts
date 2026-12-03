@@ -13,8 +13,8 @@ export async function POST(request: NextRequest) {
 
     const result = await prisma.$transaction(async (tx: any) => {
       // 1. Fetch Order
-      const order = await tx.posOrder.findUnique({
-        where: { id: orderId },
+      const order = await tx.posOrder.findFirst({
+        where: { deletedAt: null, id: orderId },
         include: { guest: true }
       });
 
@@ -142,8 +142,8 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      const orderWithItems = await tx.posOrder.findUnique({
-        where: { id: order.id },
+      const orderWithItems = await tx.posOrder.findFirst({
+        where: { deletedAt: null, id: order.id },
         include: { items: { include: { product: true } } }
       });
 

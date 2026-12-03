@@ -64,7 +64,7 @@ export async function GET(request: NextRequest) {
     }
 
     const reservations = await prisma.reservation.findMany({
-      where: targetPropertyId ? { propertyId: targetPropertyId } : getMultiTenantWhere(session, propertyIdParam),
+      where: { ...(targetPropertyId ? { propertyId: targetPropertyId } : getMultiTenantWhere(session, propertyIdParam)), deletedAt: null },
       include: {
         guest: {
           include: {
@@ -424,6 +424,7 @@ export async function POST(request: NextRequest) {
       if (totalRoomsOfType > 0) {
         const overlappingCount = await prisma.reservation.count({
           where: {
+            deletedAt: null,
             propertyId,
             roomTypeId: targetRoomTypeId,
             status: { notIn: ['CANCELLED', 'CHECKED_OUT'] },
@@ -761,8 +762,8 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Fetch existing reservation for reference & auditing
-    const existingRes = await prisma.reservation.findUnique({
-      where: { id },
+    const existingRes = await prisma.reservation.findFirst({
+      where: { deletedAt: null, id },
       include: {
         rooms: { include: { room: true } },
         roomType: true,
@@ -884,7 +885,7 @@ export async function PATCH(request: NextRequest) {
 
       // Record in Folio
       const openFolio = existingRes.folios?.[0] || await prisma.folio.findFirst({
-        where: { reservationId: id }
+        where: { deletedAt: null, reservationId: id }
       });
 
       if (openFolio) {
@@ -924,8 +925,8 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Also update guest details if provided in PATCH
-    const targetRes = await prisma.reservation.findUnique({
-      where: { id },
+    const targetRes = await prisma.reservation.findFirst({
+      where: { deletedAt: null, id },
       select: { guestId: true }
     });
 
@@ -1028,7 +1029,7 @@ export async function PATCH(request: NextRequest) {
 
         if (upgradeCharge && Number(upgradeCharge) > 0) {
           const openFolio = await prisma.folio.findFirst({
-            where: { reservationId: id, status: 'OPEN' }
+            where: { deletedAt: null, reservationId: id, status: 'OPEN' }
           });
           if (openFolio) {
             const upgradeStaffTag = upgradedBy ? ` (By: ${upgradedBy})` : '';
@@ -1087,7 +1088,7 @@ export async function PATCH(request: NextRequest) {
 
           // Create open Folio if not exists
           const existingFolio = await prisma.folio.findFirst({
-            where: { reservationId: id, status: 'OPEN' }
+            where: { deletedAt: null, reservationId: id, status: 'OPEN' }
           });
           if (!existingFolio) {
             const folioNo = `FOL-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;

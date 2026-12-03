@@ -6,7 +6,7 @@ import { canAccessProperty } from '@/lib/property-access';
 import { previewFolio, refreshStoredTotals } from '@/lib/hotel/folio-service';
 
 async function folioPropertyId(folioId: string): Promise<string | null> {
-  const f = await prisma.folio.findUnique({ where: { id: folioId }, select: { reservation: { select: { propertyId: true } } } });
+  const f = await prisma.folio.findFirst({ where: { deletedAt: null, id: folioId }, select: { reservation: { select: { propertyId: true } } } });
   return (f as any)?.reservation?.propertyId || null;
 }
 
@@ -28,8 +28,8 @@ export async function GET(request: NextRequest) {
     const propertyIdParam = searchParams.get('propertyId');
 
     if (reservationId) {
-      const reservation = await prisma.reservation.findUnique({
-        where: { id: reservationId },
+      const reservation = await prisma.reservation.findFirst({
+        where: { deletedAt: null, id: reservationId },
         include: {
           guest: true,
           roomType: true,
@@ -66,6 +66,7 @@ export async function GET(request: NextRequest) {
 
       const additionalOrders = await prisma.posOrder.findMany({
         where: {
+          deletedAt: null,
           OR: [
             ...(folioIds.length > 0 ? [{ folioId: { in: folioIds } }] : []),
             ...(assignedRoomId ? [{ roomId: assignedRoomId }] : []),
@@ -116,8 +117,8 @@ export async function GET(request: NextRequest) {
     }
 
     if (folioId) {
-      const folio = await prisma.folio.findUnique({
-        where: { id: folioId },
+      const folio = await prisma.folio.findFirst({
+        where: { deletedAt: null, id: folioId },
         include: {
           guest: true,
           reservation: {
@@ -173,6 +174,7 @@ export async function GET(request: NextRequest) {
               ...(assignedRoomId ? [{ roomId: assignedRoomId }] : []),
               ...(folio.guestId ? [{ guestId: folio.guestId, ...(arrival ? { createdAt: { gte: arrival } } : {}) }] : []),
             ],
+            deletedAt: null,
           },
           include: {
             outlet: { select: { name: true, type: true } },
@@ -277,6 +279,7 @@ export async function GET(request: NextRequest) {
     const propertyWhere = getMultiTenantWhere(session, propertyIdParam);
     const openFolios = await prisma.folio.findMany({
       where: {
+        deletedAt: null,
         status: 'OPEN',
         reservation: propertyWhere,
       },
@@ -336,8 +339,8 @@ export async function POST(request: NextRequest) {
     // For debits, netAmount is positive. For credits, netAmount is negative.
     const net = debit - credit;
 
-    const folio = await prisma.folio.findUnique({
-      where: { id: folioId }
+    const folio = await prisma.folio.findFirst({
+      where: { deletedAt: null, id: folioId }
     });
 
     if (!folio) {
@@ -400,7 +403,7 @@ export async function PATCH(request: NextRequest) {
     let targetReservationId = reservationId;
 
     if (reservationId) {
-      const r = await prisma.reservation.findUnique({ where: { id: reservationId }, select: { propertyId: true } });
+      const r = await prisma.reservation.findFirst({ where: { deletedAt: null, id: reservationId }, select: { propertyId: true } });
       if (!r || !(await canAccessProperty(session, r.propertyId, prisma))) return apiError(new Error('Reservation not found'), 404);
     }
     if (guestId && !folioId && !reservationId) {
@@ -412,7 +415,7 @@ export async function PATCH(request: NextRequest) {
 
     if (folioId) {
       try { await assertFolioAccess(session, folioId); } catch (e: any) { return apiError(e, e.status || 404); }
-      const folio = await prisma.folio.findUnique({ where: { id: folioId } });
+      const folio = await prisma.folio.findFirst({ where: { deletedAt: null, id: folioId } });
       if (folio) {
         targetGuestId = targetGuestId || folio.guestId;
         targetReservationId = targetReservationId || folio.reservationId;
@@ -460,8 +463,8 @@ export async function DELETE(request: NextRequest) {
     if (!folioId) return apiError(new Error('folioId is required'), 400);
     try { await assertFolioAccess(session, folioId); } catch (e: any) { return apiError(e, e.status || 404); }
 
-    const folio = await prisma.folio.findUnique({
-      where: { id: folioId },
+    const folio = await prisma.folio.findFirst({
+      where: { deletedAt: null, id: folioId },
       include: { transactions: true }
     });
     if (!folio) return apiError(new Error('Folio not found'), 404);

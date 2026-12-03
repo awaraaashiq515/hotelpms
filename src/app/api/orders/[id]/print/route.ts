@@ -7,8 +7,8 @@ export async function GET(
 ) {
   try {
     const { id: orderId } = await params;
-    const order = await prisma.posOrder.findUnique({
-      where: { id: orderId },
+    const order = await prisma.posOrder.findFirst({
+      where: { deletedAt: null, id: orderId },
       include: {
         items: {
           include: { product: true }

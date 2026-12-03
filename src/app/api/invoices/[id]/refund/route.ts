@@ -17,8 +17,8 @@ export async function POST(
     const { reason } = body;
 
     const result = await prisma.$transaction(async (tx: any) => {
-      const invoice = await tx.invoice.findUnique({
-        where: { id, propertyId: session.propertyId! }
+      const invoice = await tx.invoice.findFirst({
+        where: { deletedAt: null, id, propertyId: session.propertyId! }
       });
 
       if (!invoice) throw new Error('Invoice not found');

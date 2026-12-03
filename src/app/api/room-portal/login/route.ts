@@ -106,6 +106,7 @@ export async function POST(request: NextRequest) {
     // Find active check-in or confirmed reservation for this room
     let candidateReservations = await prisma.reservation.findMany({
       where: {
+        deletedAt: null,
         status: { in: ['CHECKED_IN', 'CONFIRMED'] },
         OR: [
           { rooms: { some: { roomId: { in: roomIds } } } },

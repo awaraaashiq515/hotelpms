@@ -20,12 +20,12 @@ export async function POST(request: NextRequest) {
       return apiError(new Error('Folio ID and POS Order ID are required.'), 400);
     }
 
-    const folio = await prisma.folio.findUnique({ where: { id: folioId } });
+    const folio = await prisma.folio.findFirst({ where: { deletedAt: null, id: folioId } });
     if (!folio) return apiError(new Error('Folio not found.'), 404);
     if (folio.status !== 'OPEN') return apiError(new Error('Folio is already closed.'), 400);
 
-    const order = await prisma.posOrder.findUnique({
-      where: { id: posOrderId },
+    const order = await prisma.posOrder.findFirst({
+      where: { deletedAt: null, id: posOrderId },
       include: {
         outlet: { select: { name: true, type: true } },
         items: { select: { quantity: true, unitPrice: true, totalAmount: true, product: { select: { name: true } } } }
@@ -83,7 +83,7 @@ export async function GET(request: NextRequest) {
     if (!guestId) return apiError(new Error('Guest ID is required.'), 400);
 
     const unlinkedOrders = await prisma.posOrder.findMany({
-      where: { guestId, folioId: null, status: { in: ['PAID', 'COMPLETED', 'CLOSED'] } },
+      where: { deletedAt: null, guestId, folioId: null, status: { in: ['PAID', 'COMPLETED', 'CLOSED'] } },
       include: {
         outlet: { select: { name: true, type: true } },
         items: { select: { quantity: true, unitPrice: true, totalAmount: true, product: { select: { name: true } } } }

@@ -14,8 +14,8 @@ export async function POST(request: NextRequest) {
     if (!orderId) return apiError(new Error('orderId is required'), 400);
 
     const result = await prisma.$transaction(async (tx: any) => {
-      const order = await tx.posOrder.findUnique({
-        where: { id: orderId },
+      const order = await tx.posOrder.findFirst({
+        where: { deletedAt: null, id: orderId },
         include: { guest: true },
       });
 

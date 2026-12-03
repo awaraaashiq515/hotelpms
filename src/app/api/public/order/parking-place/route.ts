@@ -39,6 +39,7 @@ export async function POST(request: NextRequest) {
       // Find or create active order for this slot
       let order = await tx.posOrder.findFirst({
         where: {
+          deletedAt: null,
           parkingSlotId: slotId,
           status: { in: ['OPEN', 'PENDING', 'PLACED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'PAYMENT_AWAITING_APPROVAL'] },
           orderType: { in: ['PARKING', 'TAKEAWAY'] },

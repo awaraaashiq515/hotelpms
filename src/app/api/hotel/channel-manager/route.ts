@@ -194,7 +194,7 @@ export async function GET(request: NextRequest) {
         include: { rooms: true },
       }),
       prisma.reservation.findMany({
-        where: { propertyId },
+        where: { deletedAt: null, propertyId },
         select: { id: true, totalAmount: true, status: true, arrivalDate: true, companyName: true, addOnNotes: true },
       }).catch(() => []),
       prisma.room.findMany({

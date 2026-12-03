@@ -81,7 +81,7 @@ export async function GET(request: NextRequest) {
     ] = await Promise.all([
       getCanonicalHotelStatus(propertyId),
       prisma.reservation.findMany({
-        where: { propertyId },
+        where: { deletedAt: null, propertyId },
         include: {
           guest: true,
           roomType: true,
@@ -96,7 +96,7 @@ export async function GET(request: NextRequest) {
         },
       }).catch(() => []),
       prisma.posOrder.findMany({
-        where: { propertyId, status: { notIn: ['CANCELLED', 'VOID'] } },
+        where: { deletedAt: null, propertyId, status: { notIn: ['CANCELLED', 'VOID'] } },
         select: { id: true, grandTotal: true, createdAt: true, orderType: true },
       }).catch(() => []),
       prisma.housekeepingTask.findMany({

@@ -34,6 +34,7 @@ export async function POST(
     // --- Compute sales totals from invoices in this shift period ---
     const invoices = await prisma.invoice.findMany({
       where: {
+        deletedAt: null,
         propertyId: session.propertyId,
         invoiceDate: { gte: startOfShift, lte: now },
         invoiceStatus: { not: 'CANCELLED' },

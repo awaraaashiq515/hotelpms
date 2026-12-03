@@ -20,7 +20,8 @@ export async function POST(request: NextRequest) {
 
     // 1. Find the active order for this table
     const activeOrder = await (prisma as any).posOrder.findFirst({
-      where: { 
+      where: {
+        deletedAt: null, 
         restaurantTableId, 
         status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL', 'BILL_PRINTED'] } 
       }

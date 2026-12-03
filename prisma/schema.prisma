@@ -489,12 +489,20 @@ model Reservation {
   ownerName           String?
   ownerBillingType    String?           @default("COMPLIMENTARY")
   waiveBill           Boolean           @default(false)
+  // Soft delete / archive. A booking is never hard-deleted: archiving sets deletedAt
+  // so it drops out of every active list and report, and clearing it restores the
+  // record exactly as it was (status and all children are left untouched).
+  deletedAt           DateTime?
+  deletedBy           String?
+  deleteReason        String?
   checkIns            CheckIn[]
   folios              Folio[]
   roomType            RoomType          @relation(fields: [roomTypeId], references: [id])
   guest               Guest             @relation(fields: [guestId], references: [id])
   property            Property          @relation(fields: [propertyId], references: [id])
   rooms               ReservationRoom[]
+
+  @@index([propertyId, deletedAt])
 }
 
 model ReservationRoom {
@@ -546,6 +554,13 @@ model Folio {
   transactions   FolioTransaction[]
   invoices       Invoice[]
   posOrders      PosOrder[]
+  // Soft delete / archive — see Reservation.deletedAt. Folio has no propertyId of
+  // its own (it is scoped through reservation), so the index is on deletedAt alone.
+  deletedAt      DateTime?
+  deletedBy      String?
+  deleteReason   String?
+
+  @@index([deletedAt])
 }
 
 model FolioTransaction {
@@ -755,9 +770,14 @@ model PosOrder {
   tipAmount              Float              @default(0)
   riderHandoverId        String?
   riderHandover          RiderCashHandover? @relation("HandoverOrders", fields: [riderHandoverId], references: [id])
+  // Soft delete / archive — see Reservation.deletedAt.
+  deletedAt              DateTime?
+  deletedBy              String?
+  deleteReason           String?
 
   @@index([propertyId])
   @@index([status])
+  @@index([propertyId, deletedAt])
 }
 
 model PosOrderItem {
@@ -862,9 +882,15 @@ model Invoice {
   guest              Guest?          @relation(fields: [guestId], references: [id])
   folio              Folio?          @relation(fields: [folioId], references: [id])
   items              InvoiceItem[]
+  // Soft delete / archive — see Reservation.deletedAt. Invoices are financial
+  // records: archiving hides them from active lists, it never removes them.
+  deletedAt          DateTime?
+  deletedBy          String?
+  deleteReason       String?
 
   @@unique([propertyId, invoiceNo])
   @@index([invoiceNo])
+  @@index([propertyId, deletedAt])
 }
 
 model InvoiceItem {

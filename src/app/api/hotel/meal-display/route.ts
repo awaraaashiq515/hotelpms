@@ -59,6 +59,7 @@ export async function GET(request: NextRequest) {
     const todayRoomOrders: any[] = roomIds.length
       ? await (prisma as any).posOrder.findMany({
           where: {
+            deletedAt: null,
             propertyId,
             roomId: { in: roomIds },
             createdAt: { gte: todayStart, lte: todayEnd },

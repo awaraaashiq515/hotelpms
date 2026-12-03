@@ -40,6 +40,7 @@ async function authenticateWiFi(roomNumber: string, password: string, propertyCo
       wifiPassword: cleanPass,
       ...roomCondition,
       ...propertyCondition,
+      deletedAt: null,
     },
     include: {
       guest: true,
@@ -74,6 +75,7 @@ async function authenticateWiFi(roomNumber: string, password: string, propertyCo
         { status: 'CHECKED_OUT' },
         { wifiStatus: 'EXPIRED' },
       ],
+      deletedAt: null,
     },
   });
 

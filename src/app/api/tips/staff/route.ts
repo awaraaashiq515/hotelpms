@@ -111,6 +111,7 @@ export async function GET(req: NextRequest) {
         try {
           const roomOrders = await prisma.posOrder.findMany({
             where: {
+              deletedAt: null,
               propertyId: propertyId || undefined,
               OR: [
                 { guestId: guest.id },

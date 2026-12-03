@@ -52,6 +52,7 @@ export async function POST(request: NextRequest) {
 
     const propertyReservations = await prisma.reservation.findMany({
       where: {
+        deletedAt: null,
         propertyId,
         status: { not: 'CANCELLED' },
       },

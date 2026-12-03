@@ -30,7 +30,8 @@ export async function GET(request: NextRequest) {
           { status: { in: ['OPEN', 'PENDING', 'PLACED', 'IN_KITCHEN', 'PREPARING', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'PAYMENT_AWAITING_APPROVAL'] } },
           { paymentRequested: true }
         ],
-        status: { not: 'SETTLED' }
+        status: { not: 'SETTLED' },
+        deletedAt: null
       },
       include: {
         items: { 

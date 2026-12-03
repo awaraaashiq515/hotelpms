@@ -54,7 +54,8 @@ export async function POST(request: NextRequest) {
     const result = await prisma.$transaction(async (tx: any) => {
       // 1. Find or create the PosOrder
       let order = await tx.posOrder.findFirst({
-        where: { 
+        where: {
+          deletedAt: null, 
           restaurantTableId: restaurantTableId,
           status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] },
           orderType: 'DINE_IN'

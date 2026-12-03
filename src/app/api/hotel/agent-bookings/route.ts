@@ -81,7 +81,7 @@ export async function GET(request: NextRequest) {
 
     if (reservationIds.length > 0) {
       const linkedReservations = await prisma.reservation.findMany({
-        where: { id: { in: reservationIds } },
+        where: { deletedAt: null, id: { in: reservationIds } },
         select: {
           id: true,
           bookingNo: true,
@@ -216,6 +216,7 @@ export async function POST(request: NextRequest) {
     if (totalInventory > 0) {
       const activeOverlap = await prisma.reservation.count({
         where: {
+          deletedAt: null,
           propertyId: targetPropertyId,
           status: { notIn: ['CANCELLED', 'CHECKED_OUT'] },
           AND: [
@@ -442,6 +443,7 @@ export async function PATCH(request: NextRequest) {
       // Check overlapping reservations for any of these rooms
       const conflictRes = await prisma.reservation.findFirst({
         where: {
+          deletedAt: null,
           propertyId: booking.propertyId,
           id: booking.reservationId ? { not: booking.reservationId } : undefined,
           status: { notIn: ['CANCELLED', 'CHECKED_OUT'] },
@@ -610,8 +612,8 @@ export async function PATCH(request: NextRequest) {
           ? allottedRoomNumsMatch[1].split(',').map((s) => s.trim()).filter(Boolean)
           : [];
         const resRecord = updated.reservationId
-          ? await prisma.reservation.findUnique({
-              where: { id: updated.reservationId },
+          ? await prisma.reservation.findFirst({
+              where: { deletedAt: null, id: updated.reservationId },
               select: { bookingNo: true },
             })
           : null;

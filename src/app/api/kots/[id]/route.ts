@@ -133,10 +133,10 @@ export async function PATCH(
       // N13: when every KOT of an order is cancelled, the order is cancelled too,
       // and any charge it put on a guest's open folio is taken off again.
       const allCancelled = kotsForStatus.length > 0 && activeKots.length === 0
-      const order = await tx.posOrder.findUnique({ where: { id: oldKot.orderId }, select: { id: true, folioId: true, status: true } })
+      const order = await tx.posOrder.findFirst({ where: { deletedAt: null, id: oldKot.orderId }, select: { id: true, folioId: true, status: true } })
       if (allCancelled && order && !['PAID', 'CLOSED', 'COMPLETED'].includes(order.status)) {
         if (order.folioId) {
-          const folio = await tx.folio.findUnique({ where: { id: order.folioId }, select: { id: true, status: true } })
+          const folio = await tx.folio.findFirst({ where: { deletedAt: null, id: order.folioId }, select: { id: true, status: true } })
           if (folio?.status === 'OPEN') {
             await tx.folioTransaction.deleteMany({ where: { folioId: folio.id, sourceRefId: order.id, creditAmount: 0 } })
             voidedFolioId = folio.id

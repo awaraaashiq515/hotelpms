@@ -28,8 +28,8 @@ export async function POST(request: NextRequest) {
 
     const result = await prisma.$transaction(async (tx: any) => {
       // 1. Fetch Invoice to verify amounts
-      const invoice = await tx.invoice.findUnique({
-        where: { id: parsedData.sourceId },
+      const invoice = await tx.invoice.findFirst({
+        where: { deletedAt: null, id: parsedData.sourceId },
         include: { guest: true }
       });
 
@@ -143,8 +143,8 @@ export async function GET(request: NextRequest) {
     // Enhance with Source details (Invoice, Order, or Folio)
     const enhancedSettlements = await Promise.all(settlements.map(async (s: any) => {
       if (s.sourceType === 'INVOICE') {
-        const invoice = await prisma.invoice.findUnique({
-          where: { id: s.sourceId },
+        const invoice = await prisma.invoice.findFirst({
+          where: { deletedAt: null, id: s.sourceId },
           select: { 
             invoiceNo: true, 
             guest: { select: { firstName: true, lastName: true } } 
@@ -158,8 +158,8 @@ export async function GET(request: NextRequest) {
       }
 
       if (s.sourceType === 'POS_ORDER') {
-        const order = await prisma.posOrder.findUnique({
-          where: { id: s.sourceId },
+        const order = await prisma.posOrder.findFirst({
+          where: { deletedAt: null, id: s.sourceId },
           include: { guest: true, table: true }
         });
         return {
@@ -171,8 +171,8 @@ export async function GET(request: NextRequest) {
       }
 
       if (s.sourceType === 'FOLIO') {
-        const folio = await prisma.folio.findUnique({
-          where: { id: s.sourceId },
+        const folio = await prisma.folio.findFirst({
+          where: { deletedAt: null, id: s.sourceId },
           include: { guest: true }
         });
         return {

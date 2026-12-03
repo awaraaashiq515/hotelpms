@@ -102,6 +102,7 @@ export async function GET(request: NextRequest) {
         status: 'CONFIRMED',
         arrivalDate: { lt: todayStart },
         checkIns: { none: { status: 'ACTIVE' } },
+        deletedAt: null,
       },
       include: { guest: true, roomType: true },
     });

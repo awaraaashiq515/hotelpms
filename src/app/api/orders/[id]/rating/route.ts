@@ -26,7 +26,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // Notify about new rating
     try {
       // Need propertyId, we can get it from order
-      const order = await prisma.posOrder.findUnique({ where: { id: (await params).id } });
+      const order = await prisma.posOrder.findFirst({ where: { deletedAt: null, id: (await params).id } });
       if (order) {
         await createNotification({
           propertyId: order.propertyId,

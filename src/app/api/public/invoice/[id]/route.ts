@@ -27,6 +27,7 @@ export async function GET(
     // 1. Search in Invoice model
     const invoice = await prisma.invoice.findFirst({
       where: {
+        deletedAt: null,
         OR: [
           { invoiceNo: rawId },
           { id: rawId },
@@ -159,6 +160,7 @@ export async function GET(
     // 2. Search in PosOrder model
     const posOrder = await prisma.posOrder.findFirst({
       where: {
+        deletedAt: null,
         OR: [
           { orderNo: rawId },
           { id: rawId },
@@ -235,6 +237,7 @@ export async function GET(
     // 3. Fallback: Search in Folio
     const folio = await prisma.folio.findFirst({
       where: {
+        deletedAt: null,
         OR: [
           { folioNo: rawId },
           { id: rawId },

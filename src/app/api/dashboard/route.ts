@@ -20,6 +20,7 @@ export async function GET(request: NextRequest) {
     // 1. Today's Revenue (from Invoices created today)
     const todaysInvoices = await prisma.invoice.aggregate({
       where: {
+        deletedAt: null,
         propertyId,
         invoiceDate: { gte: todayStart, lte: todayEnd },
       },
@@ -30,6 +31,7 @@ export async function GET(request: NextRequest) {
     // 2. Open Orders (Not invoiced / Unsettled)
     const openOrdersCount = await prisma.posOrder.count({
       where: {
+        deletedAt: null,
         propertyId,
         status: 'PENDING'
       }
@@ -48,6 +50,7 @@ export async function GET(request: NextRequest) {
     // 4. Receivables (Unpaid Invoices)
     const unpaidInvoices = await prisma.invoice.aggregate({
       where: {
+        deletedAt: null,
         propertyId,
         paymentStatus: { in: ['UNPAID', 'PARTIAL'] }
       },

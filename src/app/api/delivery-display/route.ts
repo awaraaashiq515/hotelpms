@@ -32,6 +32,7 @@ export async function GET(request: NextRequest) {
     // Fetch today's delivery orders (from QR delivery page — they have deliveryCustomerName set)
     const orders = await prisma.posOrder.findMany({
       where: {
+        deletedAt: null,
         propertyId,
         orderType: { in: ['DELIVERY', 'TAKEAWAY'] },
         // Only QR-origin orders have deliveryCustomerName populated
@@ -134,7 +135,7 @@ export async function PATCH(request: NextRequest) {
 
     // Ensure the order belongs to this property
     const order = await prisma.posOrder.findFirst({
-      where: { id: orderId, propertyId: session.propertyId },
+      where: { deletedAt: null, id: orderId, propertyId: session.propertyId },
     });
 
     if (!order) {

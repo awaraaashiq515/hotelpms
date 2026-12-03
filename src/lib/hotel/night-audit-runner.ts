@@ -147,6 +147,7 @@ async function runSteps(propertyId: string, action: string | undefined, stepKey:
         status: 'CONFIRMED',
         arrivalDate: { lt: todayStart },
         checkIns: { none: { status: 'ACTIVE' } },
+        deletedAt: null,
       },
     });
 

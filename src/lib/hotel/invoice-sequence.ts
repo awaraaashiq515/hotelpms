@@ -12,6 +12,7 @@ export async function getNextInvoiceNumber(propertyId: string, tx: any = prisma)
 
   const latestInvoice = await tx.invoice.findFirst({
     where: {
+      deletedAt: null,
       propertyId,
       invoiceNo: { startsWith: prefix },
     },
