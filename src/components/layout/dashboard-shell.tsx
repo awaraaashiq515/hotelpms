@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Sidebar } from '@/components/layout/sidebar';
 import { TopNavbar } from '@/components/layout/top-navbar';
 import { DashboardAdminSidebar } from '@/components/layout/dashboard-admin-sidebar';
@@ -17,7 +17,8 @@ interface DashboardShellProps {
 
 export const DashboardShell: React.FC<DashboardShellProps> = ({ children, session }) => {
   const pathname = usePathname();
-  
+  const router = useRouter();
+
   // Extract relative path without property code prefix (if present)
   // e.g., /ashoka-dhaba/kitchen-display -> /kitchen-display
   const segments = pathname.split('/').filter(Boolean);
@@ -28,6 +29,27 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({ children, sessio
 
   // Normal logic: Admins get Admin Hub, others get POS
   const isAdminRole = session.role === 'RESTAURANTS_ADMIN' || session.role === 'SUPER_ADMIN' || session.role === 'HOTEL_ADMIN';
+
+  // The /hoteladmin/* route tree (HotelAdminSidebar, admin-only pages like Property
+  // Settings and the full Backup & Restore console) is for hotel owners/admins only.
+  // isHotelAdminRoute used to be purely path-based with no role check at all, so a
+  // HOTEL_RECEPTIONIST who navigated straight to a /hoteladmin/* URL (e.g. by typing
+  // /[propertyCode]/hoteladmin/backup) would get the full HotelAdminSidebar and admin
+  // page chrome rendered before any API-level 403 ever fired. Send them to the
+  // equivalent page in the role-filtered /hotel/* tree instead, which already shows
+  // the correct, permission-scoped sidebar for their role.
+  const isReceptionistInAdminArea = isHotelAdminRoute && session.role === 'HOTEL_RECEPTIONIST';
+
+  useEffect(() => {
+    if (!isReceptionistInAdminArea) return;
+    const target = relativePath.startsWith('/hoteladmin/backup') ? '/hotel/backup' : '/hotel';
+    router.replace(target);
+  }, [isReceptionistInAdminArea, relativePath, router]);
+
+  if (isReceptionistInAdminArea) {
+    // Render nothing (not the admin shell) while the redirect above takes effect.
+    return null;
+  }
   
   // SPECIAL OVERRIDE: Kitchen Display / Bar Display always uses POS Layout
   const isKitchenDisplay = relativePath.startsWith('/kitchen-display') || pathname.includes('/kitchen-display') ||
