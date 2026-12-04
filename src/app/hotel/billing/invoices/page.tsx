@@ -2,13 +2,13 @@
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Receipt, Search, Download, Printer, CheckCircle2,
   Clock, AlertCircle, RefreshCw, IndianRupee,
   User, Building2, Smartphone, Banknote,
   Globe, Tag, ArrowUpRight, Bed, Percent,
-  Layers, Check, Sparkles, HelpCircle, CalendarDays,
+  Layers, Check, Sparkles, HelpCircle, CalendarDays, Utensils,
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import ReceiptModal, { FolioDetail } from '@/components/hotel/checkout/ReceiptModal';
@@ -49,6 +49,21 @@ interface HotelInvoiceRecord {
   cashPaid: number;
   onlinePaid: number;
   folioStatus: 'OPEN' | 'CLOSED';
+  sourceType?: 'HOTEL' | 'RESTAURANT';
+  sourceLabel?: string;
+  orderType?: string | null;
+  tableNo?: string | null;
+  posOrderId?: string | null;
+  propertyName?: string | null;
+  propertyTaxDetails?: string | null;
+  items?: Array<{
+    id: string;
+    name: string;
+    qty: number;
+    unitPrice: number;
+    taxAmount: number;
+    totalAmount: number;
+  }>;
   rawFolio: FolioDetail;
 }
 
@@ -112,10 +127,44 @@ function getSafeFolio(inv: HotelInvoiceRecord): FolioDetail {
   if (inv.rawFolio && inv.rawFolio.reservation) {
     return inv.rawFolio;
   }
+  const isRestaurant = inv.sourceType === 'RESTAURANT';
+  const restaurantItems = inv.items && inv.items.length > 0 ? inv.items : null;
+  const debitTransactions = isRestaurant && restaurantItems
+    ? restaurantItems.map((it, idx) => ({
+        id: it.id || `item-${idx}`,
+        txnType: 'DEBIT' as const,
+        sourceModule: 'POS',
+        description: `${it.name} x${it.qty}`,
+        debitAmount: it.totalAmount || it.qty * it.unitPrice,
+        creditAmount: 0,
+        taxAmount: it.taxAmount || 0,
+        netAmount: (it.totalAmount || it.qty * it.unitPrice) + (it.taxAmount || 0),
+        txnDate: inv.invoiceDate,
+      }))
+    : [
+        {
+          id: 'txn-1',
+          txnType: 'DEBIT' as const,
+          sourceModule: isRestaurant ? 'POS' : 'HMS',
+          description: isRestaurant
+            ? `Restaurant Order (${inv.sourceLabel || 'POS'})`
+            : `Room Stay & Accommodation - Room ${inv.roomNumber || '101'}`,
+          debitAmount: inv.subtotal || inv.taxableAmount || Math.max(0, (inv.totalAmount || 0) - (inv.totalTax || 0)),
+          creditAmount: 0,
+          taxAmount: inv.totalTax || 0,
+          netAmount: inv.totalAmount || 0,
+          txnDate: inv.invoiceDate,
+        },
+      ];
+
   return {
     id: inv.folioId || inv.id,
     folioNo: inv.folioNo || inv.invoiceNo,
     status: inv.folioStatus || 'CLOSED',
+    isRestaurant,
+    orderType: inv.orderType || null,
+    tableNo: inv.tableNo || null,
+    sourceLabel: inv.sourceLabel || null,
     openingBalance: 0,
     totalCharges: inv.totalAmount || 0,
     totalPayments: inv.totalPaid || 0,
@@ -133,6 +182,10 @@ function getSafeFolio(inv: HotelInvoiceRecord): FolioDetail {
     reservation: {
       id: inv.folioId || inv.id,
       bookingNo: inv.bookingNo || '—',
+      isRestaurant,
+      orderType: inv.orderType || null,
+      tableNo: inv.tableNo || null,
+      sourceLabel: inv.sourceLabel || null,
       arrivalDate: inv.arrivalDate,
       departureDate: inv.departureDate,
       totalAmount: inv.totalAmount || 0,
@@ -142,37 +195,29 @@ function getSafeFolio(inv: HotelInvoiceRecord): FolioDetail {
       children: 0,
       checkIns: [],
       property: {
-        name: 'OrderMint Hotel & Resort',
+        name: inv.propertyName || 'OrderMint Hotel & Resort',
         state: 'Himachal Pradesh',
-        taxDetails: '02BMAPG7310Q2Z6',
+        taxDetails: inv.propertyTaxDetails || '02BMAPG7310Q2Z6',
       } as any,
       roomType: {
-        name: inv.roomTypeName || 'Standard Room',
+        name: inv.roomTypeName || (isRestaurant ? 'Restaurant POS' : 'Standard Room'),
       } as any,
-      rooms: [
-        {
-          room: {
-            roomNumber: inv.roomNumber || '101',
-          } as any,
-        }
-      ] as any,
+      rooms: isRestaurant
+        ? []
+        : ([
+            {
+              room: {
+                roomNumber: inv.roomNumber || '101',
+              } as any,
+            },
+          ] as any),
     },
     transactions: [
-      {
-        id: 'txn-1',
-        txnType: 'DEBIT',
-        sourceModule: 'HMS',
-        description: `Room Stay & Accommodation - Room ${inv.roomNumber || '101'}`,
-        debitAmount: inv.subtotal || inv.taxableAmount || Math.max(0, (inv.totalAmount || 0) - (inv.totalTax || 0)),
-        creditAmount: 0,
-        taxAmount: inv.totalTax || 0,
-        netAmount: inv.totalAmount || 0,
-        txnDate: inv.invoiceDate,
-      },
+      ...debitTransactions,
       ...(inv.totalPaid > 0 ? [{
         id: 'txn-2',
         txnType: 'CREDIT' as const,
-        sourceModule: 'HMS',
+        sourceModule: isRestaurant ? 'POS' : 'HMS',
         description: `Settlement Payment (${inv.paymentMode || 'Paid'})`,
         debitAmount: 0,
         creditAmount: inv.totalPaid,
@@ -188,11 +233,16 @@ function getSafeFolio(inv: HotelInvoiceRecord): FolioDetail {
 
 export default function HotelInvoicesPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [invoices, setInvoices] = useState<HotelInvoiceRecord[]>([]);
   const [summary, setSummary] = useState<SummaryData | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Modular Independent Filters
+  const initialSource = searchParams.get('source')?.toUpperCase();
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'HOTEL' | 'RESTAURANT'>(
+    initialSource === 'RESTAURANT' ? 'RESTAURANT' : 'ALL'
+  );
   const [gstFilter, setGstFilter] = useState<'ALL' | 'WITH_GST' | 'WITHOUT_GST'>('ALL');
   const [paymentFilter, setPaymentFilter] = useState<'ALL' | 'CASH' | 'ONLINE' | 'SPLIT' | 'UNPAID'>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PAID' | 'PARTIAL' | 'DUE'>('ALL');
@@ -288,6 +338,7 @@ export default function HotelInvoicesPage() {
   };
 
   const resetAllFilters = () => {
+    setSourceFilter('ALL');
     setGstFilter('ALL');
     setPaymentFilter('ALL');
     setStatusFilter('ALL');
@@ -298,6 +349,7 @@ export default function HotelInvoicesPage() {
   };
 
   const isAnyFilterActive =
+    sourceFilter !== 'ALL' ||
     gstFilter !== 'ALL' ||
     paymentFilter !== 'ALL' ||
     statusFilter !== 'ALL' ||
@@ -307,6 +359,10 @@ export default function HotelInvoicesPage() {
   // Client-side filtering in clear terms
   const filteredInvoices = useMemo(() => {
     return invoices.filter((inv) => {
+      // 0. Source Filter (Hotel vs Restaurant)
+      if (sourceFilter === 'HOTEL' && inv.sourceType === 'RESTAURANT') return false;
+      if (sourceFilter === 'RESTAURANT' && inv.sourceType !== 'RESTAURANT') return false;
+
       // 1. GST Filter (Separate & Independent)
       if (gstFilter === 'WITH_GST' && !inv.isB2B) return false;
       if (gstFilter === 'WITHOUT_GST' && inv.isB2B) return false;
@@ -331,18 +387,21 @@ export default function HotelInvoicesPage() {
           inv.guestMobile.toLowerCase().includes(q) ||
           (inv.companyName && inv.companyName.toLowerCase().includes(q)) ||
           (inv.gstNumber && inv.gstNumber.toLowerCase().includes(q)) ||
+          (inv.sourceLabel && inv.sourceLabel.toLowerCase().includes(q)) ||
           inv.roomNumber.toLowerCase().includes(q);
         if (!match) return false;
       }
 
       return true;
     });
-  }, [invoices, gstFilter, paymentFilter, statusFilter, search]);
+  }, [invoices, sourceFilter, gstFilter, paymentFilter, statusFilter, search]);
 
   // Counts for simple badges
   const counts = useMemo(() => {
     return {
       all: invoices.length,
+      hotel: invoices.filter((i) => i.sourceType !== 'RESTAURANT').length,
+      restaurant: invoices.filter((i) => i.sourceType === 'RESTAURANT').length,
       cashNormal: invoices.filter((i) => !i.isB2B && i.cashPaid > 0).length,
       cashGst: invoices.filter((i) => i.isB2B && i.cashPaid > 0).length,
       onlineNormal: invoices.filter((i) => !i.isB2B && i.onlinePaid > 0).length,
@@ -707,10 +766,45 @@ export default function HotelInvoicesPage() {
 
       {/* ── Filter Bills Bar (Simple, Direct & Clean) ───────────────────────── */}
       <div className="p-3.5 rounded-2xl bg-slate-900/70 border border-slate-800/80 space-y-3 shadow-lg">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Layers size={13} className="text-orange-400" />
             <span className="text-xs font-black uppercase tracking-wider text-slate-300">Filter Bills:</span>
+            <div className="flex items-center gap-1.5 ml-2">
+              <button
+                type="button"
+                onClick={() => setSourceFilter('ALL')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all border ${
+                  sourceFilter === 'ALL'
+                    ? 'bg-orange-500/20 border-orange-500/50 text-orange-300'
+                    : 'bg-slate-800/60 border-slate-700/40 text-slate-400 hover:text-white'
+                }`}
+              >
+                All ({counts.all})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceFilter('HOTEL')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all border flex items-center gap-1 ${
+                  sourceFilter === 'HOTEL'
+                    ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-300'
+                    : 'bg-slate-800/60 border-slate-700/40 text-slate-400 hover:text-white'
+                }`}
+              >
+                <Bed size={11} /> Hotel ({counts.hotel})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSourceFilter('RESTAURANT')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all border flex items-center gap-1 ${
+                  sourceFilter === 'RESTAURANT'
+                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                    : 'bg-slate-800/60 border-slate-700/40 text-slate-400 hover:text-white'
+                }`}
+              >
+                <Utensils size={11} /> Restaurant ({counts.restaurant})
+              </button>
+            </div>
           </div>
 
           {isAnyFilterActive && (
@@ -973,7 +1067,7 @@ export default function HotelInvoicesPage() {
                 <tr className="border-b border-slate-800/80 bg-slate-950/40 text-[10px] font-black text-slate-400 uppercase tracking-wider">
                   <th className="py-3 px-4 whitespace-nowrap min-w-[200px]"># / Bill No.</th>
                   <th className="py-3 px-4 whitespace-nowrap min-w-[180px]">Guest Details</th>
-                  <th className="py-3 px-4 whitespace-nowrap min-w-[160px]">Room & Stay</th>
+                  <th className="py-3 px-4 whitespace-nowrap min-w-[160px]">Room / Source</th>
                   <th className="py-3 px-4 whitespace-nowrap min-w-[130px]">Bill Type</th>
                   <th className="py-3 px-4 whitespace-nowrap min-w-[160px]">Payment Method</th>
                   <th className="py-3 px-4 text-right whitespace-nowrap min-w-[120px]">Total Amount</th>
@@ -1030,21 +1124,40 @@ export default function HotelInvoicesPage() {
                       ) : null}
                     </td>
 
-                    {/* Room & Stay Details */}
+                    {/* Room & Stay / Restaurant Source Details */}
                     <td className="py-3.5 px-4 align-top">
-                      <div className="flex items-center gap-1.5 font-bold text-white">
-                        <Bed size={13} className="text-orange-400" />
-                        <span>Room {inv.roomNumber}</span>
-                        <span className="text-[10px] text-slate-400 font-normal">
-                          ({inv.roomTypeName})
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-slate-400 font-medium mt-1">
-                        {nightsBetween(inv.arrivalDate, inv.departureDate)} Night(s) Stay
-                      </div>
-                      <div className="text-[9px] text-slate-500 font-semibold mt-0.5">
-                        {fmtDate(inv.arrivalDate)} to {fmtDate(inv.departureDate)}
-                      </div>
+                      {inv.sourceType === 'RESTAURANT' ? (
+                        <div>
+                          <div className="flex items-center gap-1.5 font-bold text-emerald-300">
+                            <Utensils size={13} className="text-emerald-400" />
+                            <span>{inv.sourceLabel || 'Restaurant POS'}</span>
+                          </div>
+                          <div className="text-[10px] text-slate-400 font-medium mt-1">
+                            Restaurant Bill • {inv.items?.length || 0} Item(s)
+                          </div>
+                          {inv.bookingNo && inv.bookingNo !== '—' && (
+                            <div className="text-[9px] text-slate-500 font-semibold mt-0.5">
+                              Order #{inv.bookingNo}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div>
+                          <div className="flex items-center gap-1.5 font-bold text-white">
+                            <Bed size={13} className="text-orange-400" />
+                            <span>Room {inv.roomNumber}</span>
+                            <span className="text-[10px] text-slate-400 font-normal">
+                              ({inv.roomTypeName})
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-slate-400 font-medium mt-1">
+                            {nightsBetween(inv.arrivalDate, inv.departureDate)} Night(s) Stay
+                          </div>
+                          <div className="text-[9px] text-slate-500 font-semibold mt-0.5">
+                            {fmtDate(inv.arrivalDate)} to {fmtDate(inv.departureDate)}
+                          </div>
+                        </div>
+                      )}
                     </td>
 
                     {/* Bill Type (GST Bill vs Normal Bill) */}
@@ -1175,11 +1288,15 @@ export default function HotelInvoicesPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            const checkInId = inv.rawFolio?.reservation?.checkIns?.[0]?.id || `folio-${inv.folioId}`;
-                            router.push(`/hotel/checkout/${checkInId}?folioId=${inv.folioId}`);
+                            if (inv.sourceType === 'RESTAURANT') {
+                              router.push('/hotel/pos/orders');
+                            } else {
+                              const checkInId = inv.rawFolio?.reservation?.checkIns?.[0]?.id || `folio-${inv.folioId}`;
+                              router.push(`/hotel/checkout/${checkInId}?folioId=${inv.folioId}`);
+                            }
                           }}
                           className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-all"
-                          title="Open Folio / Checkout"
+                          title={inv.sourceType === 'RESTAURANT' ? 'Open Restaurant Orders' : 'Open Folio / Checkout'}
                         >
                           <ArrowUpRight size={13} />
                         </button>

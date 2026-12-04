@@ -376,17 +376,20 @@ export default function RestaurantPosView({
 
   useEffect(() => {
     const type = searchParams.get('type');
-    if (type === 'DELIVERY') setOrderType('DELIVERY');
-    if (type === 'PICKUP') setOrderType('PICKUP');
-    if (type === 'DINE_IN') setOrderType('DINE_IN');
-    if (type === 'ROOM_SERVICE') setOrderType('ROOM_SERVICE');
     const roomNo = searchParams.get('room') || searchParams.get('roomNo');
-    if (roomNo) setRoomServiceRoomNo(roomNo);
     const rId = searchParams.get('roomId');
+    if (type === 'DELIVERY') setOrderType('DELIVERY');
+    else if (type === 'PICKUP' || type === 'TAKEAWAY') setOrderType('PICKUP');
+    else if (type === 'DINE_IN') setOrderType('DINE_IN');
+    else if (type === 'ROOM_SERVICE') setOrderType('ROOM_SERVICE');
+    else if (!tableId && !parkingSlotId && !roomNo && !rId && !preSelectedBookingId) {
+      setOrderType('PICKUP');
+    }
+    if (roomNo) setRoomServiceRoomNo(roomNo);
     if (rId) setRoomServiceRoomId(rId);
     const gName = searchParams.get('guestName');
     if (gName) setSelectedGuestName(gName);
-  }, [searchParams]);
+  }, [searchParams, tableId, parkingSlotId, preSelectedBookingId]);
 
   // Auto-fetch room folio details when bookingId is pre-selected from tables page
   useEffect(() => {
@@ -3889,6 +3892,25 @@ Total Amount: ₹${grandTotal.toFixed(2)}
         onApproved={(app) => {
           setApprovedDiscountId(app.id);
           addToast('success', 'Discount approved by Admin! Ready to settle.');
+        }}
+      />
+
+      {/* ── Select Room Modal (Room Service / Post to Room) ── */}
+      <SelectRoomOrderModal
+        isOpen={isRoomModalOpen}
+        onClose={() => setIsRoomModalOpen(false)}
+        onSelectRoom={(room) => {
+          setOrderType('ROOM_SERVICE');
+          setRoomServiceRoomNo(room.roomNumber);
+          setRoomServiceRoomId(room.id);
+          if (room.activeGuest?.guestId) {
+            setSelectedGuestId(room.activeGuest.guestId);
+          }
+          if (room.activeGuest?.guestName) {
+            setSelectedGuestName(room.activeGuest.guestName);
+          }
+          setShowRoomDropdown(false);
+          setIsRoomModalOpen(false);
         }}
       />
     </div>

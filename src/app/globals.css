@@ -32,6 +32,7 @@ html {
 }
 
 .dark {
+  color-scheme: dark;
   --background: #090d16;
   --foreground: #f8fafc;
   --pos-sidebar: #080d1a;

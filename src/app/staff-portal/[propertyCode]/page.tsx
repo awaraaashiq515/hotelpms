@@ -1528,8 +1528,12 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
       fetch('/api/auth/staff-logout', { method: 'POST' }),
       fetch('/api/auth/logout', { method: 'POST' }),
     ])
-    // Redirect to main login page
-    window.location.href = '/login'
+    // Redirect to Staff App login if opened from OrderMint Staff App, else main login
+    const isStaffApp =
+      typeof document !== 'undefined' &&
+      (document.cookie.includes('ordermint_staff_app=1') ||
+        navigator.userAgent.includes('OrderMintStaffApp'))
+    window.location.href = isStaffApp ? '/staff-app' : '/login'
   }
 
 

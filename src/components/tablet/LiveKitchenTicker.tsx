@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { resolveOrderSource } from '@/lib/order-source';
 
 interface LiveKitchenTickerProps {
   activeOrders: any[];
@@ -29,7 +30,16 @@ export function LiveKitchenTicker({ activeOrders }: LiveKitchenTickerProps) {
           <span className="text-slate-500 font-semibold tracking-normal normal-case">All orders served. Kitchen is clear.</span>
         ) : (
           activeOrders.map(order => {
-            const tableName = order.table?.name || `Table ${order.tableNo || '?'}`;
+            const sourceInfo = resolveOrderSource({
+              orderType: order.orderType,
+              tableNo: order.tableNo,
+              roomId: order.roomId,
+              room: order.room,
+              table: order.table,
+              parkingSlotId: order.parkingSlotId,
+              parkingSlot: order.parkingSlot,
+            });
+            const tableName = sourceInfo.label;
             const isReady = order.status === 'READY';
             const isAwaiting = order.status === 'PAYMENT_AWAITING_APPROVAL';
 

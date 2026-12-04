@@ -147,7 +147,12 @@ function getLocationBadgeInfo(kot: KotTicket) {
     };
   }
 
-  const isTakeaway = orderType === 'TAKEAWAY' || rawTable.toUpperCase().includes('TAKEAWAY');
+  const isTakeaway =
+    orderType === 'TAKEAWAY' ||
+    orderType === 'PICKUP' ||
+    rawTable.toUpperCase().includes('TAKEAWAY') ||
+    rawTable.toUpperCase().includes('PICKUP') ||
+    (!rawTable && !(kot as any).table?.name && !rawRoom && orderType !== 'DELIVERY');
   if (isTakeaway) {
     return {
       type: 'TAKEAWAY' as const,

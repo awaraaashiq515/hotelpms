@@ -567,18 +567,44 @@ export async function POST(request: NextRequest) {
 
     // 8. Create Notification
     try {
+      const { resolveOrderSource } = await import('@/lib/order-source');
+      const sourceInfo = resolveOrderSource({
+        orderType: newOrder.orderType,
+        tableNo: newOrder.tableNo,
+        roomId: newOrder.roomId,
+        table: newOrder.table,
+        parkingSlotId: newOrder.parkingSlotId,
+        parkingSlot: newOrder.parkingSlot,
+      });
+
+      const notifTitle =
+        sourceInfo.category === 'ROOM_SERVICE'
+          ? `Room Service Order – ${sourceInfo.label}`
+          : sourceInfo.category === 'TAKEAWAY'
+          ? 'New Takeaway Order Received'
+          : sourceInfo.category === 'DELIVERY'
+          ? 'New Delivery Order Received'
+          : sourceInfo.category === 'PARKING'
+          ? `New Parking Order – ${sourceInfo.label}`
+          : `New Table Order – ${sourceInfo.label}`;
+
       await createNotification({
         propertyId: orderData.propertyId,
-        title: newOrder.roomId ? `Room Service Order – Room ${newOrder.tableNo || ''}` : 'New Order Received',
-        message: `Order ${newOrder.orderNo} created for ${newOrder.table?.name || newOrder.parkingSlot?.name || 'Room ' + (newOrder.tableNo || newOrder.roomId) || 'Table ' + newOrder.tableNo}`,
-        type: 'ORDER',
+        title: notifTitle,
+        message: `Order ${newOrder.orderNo} created for ${sourceInfo.label}`,
+        type: sourceInfo.category === 'ROOM_SERVICE' ? 'ROOM_SERVICE_ORDER' : 'ORDER',
         priority: 'HIGH',
+        tableId: newOrder.restaurantTableId || null,
         metadata: {
           orderId: newOrder.id,
           orderNo: newOrder.orderNo,
+          orderType: newOrder.orderType,
+          roomId: newOrder.roomId || null,
           tableNo: newOrder.tableNo,
+          tableName: sourceInfo.category === 'DINE_IN' ? (newOrder.table?.name || sourceInfo.identifier) : null,
+          locationLabel: sourceInfo.label,
           grandTotal: newOrder.grandTotal,
-          link: `/billing?orderId=${newOrder.id}`
+          link: sourceInfo.category === 'ROOM_SERVICE' ? '/hotel/room-service' : `/billing?orderId=${newOrder.id}`
         }
       });
     } catch (notifError) {

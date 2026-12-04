@@ -71,7 +71,11 @@ export async function PATCH(
     }
 
     const oldKot = await prisma.kotTicket.findUnique({
-      where: { id }
+      where: { id },
+      include: {
+        order: { select: { orderType: true, tableNo: true, roomId: true, parkingSlotId: true } },
+        table: { select: { name: true } },
+      }
     })
 
     if (!oldKot || !(await canAccessProperty(session, oldKot.propertyId, prisma))) {
@@ -218,19 +222,32 @@ export async function PATCH(
     // ─── CREATE NOTIFICATION FOR KITCHEN STATUS (OUTSIDE TX) ──────────────
     try {
       if (['PREPARING', 'READY', 'SERVED'].includes(status)) {
+        const { resolveOrderSource } = await import('@/lib/order-source');
+        const sourceInfo = resolveOrderSource({
+          orderType: (oldKot as any).order?.orderType,
+          tableNo: oldKot.tableNo || (oldKot as any).order?.tableNo,
+          roomId: (oldKot as any).roomId || (oldKot as any).order?.roomId,
+          table: (oldKot as any).table,
+          parkingSlotId: (oldKot as any).parkingSlotId || (oldKot as any).order?.parkingSlotId,
+        });
+
         await createNotification({
           propertyId: oldKot.propertyId,
-          title: `Kitchen: ${status.charAt(0) + status.slice(1).toLowerCase()}`,
-          message: `Order #${oldKot.tableNo || ''} KOT ${oldKot.kotNo} is now ${status.toLowerCase()}`,
+          title: `Kitchen: ${status.charAt(0) + status.slice(1).toLowerCase()} – ${sourceInfo.label}`,
+          message: `${sourceInfo.label} KOT ${oldKot.kotNo} is now ${status.toLowerCase()}`,
           type: 'KITCHEN',
           priority: status === 'READY' ? 'HIGH' : 'MEDIUM',
+          tableId: oldKot.restaurantTableId || null,
           metadata: {
             kotId: id,
             orderId: oldKot.orderId,
+            orderType: (oldKot as any).order?.orderType || null,
+            tableName: sourceInfo.category === 'DINE_IN' ? sourceInfo.identifier : null,
+            locationLabel: sourceInfo.label,
             status,
             hasBarItems,
             hasKitchenItems,
-            link: `/operations/tables`
+            link: sourceInfo.category === 'ROOM_SERVICE' ? '/hotel/room-service' : '/operations/tables'
           }
         });
       }

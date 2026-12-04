@@ -11,6 +11,7 @@ import { useToast } from '@/components/ui/Toast';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useSidebar } from '@/context/sidebar-context';
+import { resolveOrderSource } from '@/lib/order-source';
 
 // ─── CONFIG ───────────────────────────────────────────────────────────────────
 const POLL_INTERVAL = 10; // seconds
@@ -866,13 +867,14 @@ export default function BarDisplayPage() {
                     const activeItems = kot.items.filter((i) => i.status !== 'CANCELLED');
                     const readyItems = activeItems.filter((i) => i.status === 'READY' || i.status === 'SERVED');
                     const allReady = activeItems.length > 0 && readyItems.length === activeItems.length;
-                    const source = kot.tableNo
-                      ? `Table ${kot.tableNo}`
-                      : kot.order?.tableNo
-                      ? `Table ${kot.order.tableNo}`
-                      : kot.roomId
-                      ? `Room ${kot.roomId}`
-                      : kot.order?.orderType || 'Takeaway';
+                    const sourceInfo = resolveOrderSource({
+                      orderType: kot.order?.orderType,
+                      tableNo: kot.tableNo || kot.order?.tableNo,
+                      roomId: kot.roomId || (kot as any).order?.roomId,
+                      room: (kot as any).room || (kot as any).order?.room,
+                      table: (kot as any).table,
+                    });
+                    const source = sourceInfo.label;
 
                     const prepLimit = kot.order?.preparationTime || 15;
                     const isLate = kot.status === 'PREPARING' && waitMin >= prepLimit;
@@ -914,14 +916,21 @@ export default function BarDisplayPage() {
                               )}
                             </div>
                             <div className="flex items-center gap-2 mt-1 flex-wrap">
-                              <span className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                              <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded border ${
+                                sourceInfo.category === 'ROOM_SERVICE'
+                                  ? 'bg-indigo-600/30 text-indigo-200 border-indigo-500/50'
+                                  : sourceInfo.category === 'TAKEAWAY'
+                                  ? 'bg-amber-600/30 text-amber-200 border-amber-500/50'
+                                  : sourceInfo.category === 'DELIVERY'
+                                  ? 'bg-sky-600/30 text-sky-200 border-sky-500/50'
+                                  : 'bg-emerald-600/20 text-emerald-200 border-emerald-500/40'
+                              }`}>
+                                {sourceInfo.category === 'ROOM_SERVICE' ? '🛏️ ' : sourceInfo.category === 'TAKEAWAY' ? '🛍️ ' : sourceInfo.category === 'DELIVERY' ? '🛵 ' : '🍽️ '}
                                 {source}
                               </span>
-                              {kot.order?.orderType && (
-                                <span className="text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 bg-slate-700 text-slate-400 rounded">
-                                  {kot.order.orderType}
-                                </span>
-                              )}
+                              <span className="text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 bg-slate-700 text-slate-300 rounded">
+                                {sourceInfo.shortType}
+                              </span>
                             </div>
                           </div>
                           {/* Wait time badge */}

@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { kotsApi, KotTicket } from '@/lib/api/kots';
 import { format } from 'date-fns';
+import { resolveOrderSource } from '@/lib/order-source';
 import { PageHeader } from '@/components/shared/page-header';
 import { useToast } from '@/components/ui/Toast';
 
@@ -298,7 +299,13 @@ export default function KotsPage() {
                           <Layers size={14} />
                         </div>
                          <span className="text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-tight">
-                            {row.tableNo ? `Table: ${row.tableNo}` : row.roomId ? `Room: ${row.roomId}` : 'Takeaway'}
+                            {resolveOrderSource({
+                              orderType: row.order?.orderType,
+                              tableNo: row.tableNo || row.order?.tableNo,
+                              roomId: row.roomId || (row as any).order?.roomId,
+                              room: (row as any).room,
+                              table: row.table,
+                            }).label}
                          </span>
                       </div>
                     </td>

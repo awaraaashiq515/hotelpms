@@ -274,11 +274,7 @@ export function KotSlipModal({ kot, onClose }: KotSlipModalProps) {
     doBrowserPrint();
   };
 
-  const source = kot.tableNo
-    ? `Table: ${kot.tableNo}`
-    : kot.roomId
-      ? `Room: ${kot.roomId}`
-      : 'Takeaway';
+  const source = destTitle;
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center">

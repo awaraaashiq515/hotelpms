@@ -48,8 +48,8 @@ export default function MasterDisplayClient({
   const [propertyName, setPropertyName] = useState(initialPropertyName);
   const [resolvedPropertyCode, setResolvedPropertyCode] = useState(propertyCode);
 
-  // View & Filter States (Default to DUAL_SPLIT as requested: "2 bar chalne chahiye aadhe aadhe: Room + Staff")
-  const [viewMode, setViewMode] = useState<ViewMode>('DUAL_SPLIT');
+  // View & Filter States (Default to SPLIT: Room Service | Restaurant Dining | Bar | Takeaway)
+  const [viewMode, setViewMode] = useState<ViewMode>('SPLIT');
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | SourceCategory>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'ALL' | 'NEW' | 'PREPARING' | 'READY' | 'SERVED'>('ACTIVE');
   const [searchTerm, setSearchTerm] = useState('');
@@ -405,7 +405,13 @@ export default function MasterDisplayClient({
       {/* Filter and Stats Bar */}
       <MasterDisplayFilterBar
         categoryFilter={categoryFilter}
-        onSelectCategory={setCategoryFilter}
+        onSelectCategory={(cat) => {
+          setCategoryFilter(cat);
+          if (cat !== 'ALL' && cat !== 'ROOM_SERVICE' && viewMode === 'DUAL_SPLIT') {
+            setViewMode('SPLIT');
+            localStorage.setItem('master_display_view', 'SPLIT');
+          }
+        }}
         statusFilter={statusFilter}
         onSelectStatus={setStatusFilter}
         stats={stats}
@@ -425,10 +431,11 @@ export default function MasterDisplayClient({
           </div>
         ) : (
           <>
-            {/* 1. DUAL 50/50 SPLIT: ROOM ORDERS + STAFF DISPATCH TRACKER (User Requested Primary View) */}
+            {/* 1. DUAL 50/50 SPLIT: ALL/ROOM ORDERS + STAFF DISPATCH TRACKER */}
             {viewMode === 'DUAL_SPLIT' && (
               <DualSplitView
                 tickets={tickets}
+                categoryFilter={categoryFilter}
                 staffMembers={staffMembers}
                 dispatchLogs={dispatchLogs}
                 checkedItems={checkedItems}

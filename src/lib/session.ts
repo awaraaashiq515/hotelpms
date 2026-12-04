@@ -22,6 +22,7 @@ export type SessionPayload = {
   email: string
   roleId: string
   role: string
+  designation?: string | null
   organizationId: string
   organizationName?: string | null  // human-readable org name
   organizationSlug?: string | null  // URL-safe slug for branded routing

@@ -100,12 +100,31 @@ export async function GET(request: NextRequest) {
       })).filter((kot: any) => kot.items.length > 0);
     }
 
+    // Lookup room numbers for any orders with roomId
+    const roomIds = Array.from(
+      new Set(
+        filteredKots
+          .map((k: any) => k.roomId || k.order?.roomId)
+          .filter(Boolean) as string[]
+      )
+    );
+    const roomMap = new Map<string, { roomNumber: string; floor?: string | null }>();
+    if (roomIds.length > 0) {
+      const rooms = await prisma.room.findMany({
+        where: { id: { in: roomIds } },
+        select: { id: true, roomNumber: true, floor: true },
+      });
+      rooms.forEach((r) => roomMap.set(r.id, { roomNumber: r.roomNumber, floor: r.floor }));
+    }
+
     // N13: tickets left open for hours are flagged so the kitchen can clear them
     const staleMinutes = Math.max(15, parseInt(process.env.KOT_STALE_MINUTES || '120', 10) || 120)
     const now = Date.now()
     filteredKots = filteredKots.map((kot: any) => {
       const ageMinutes = Math.max(0, Math.floor((now - new Date(kot.createdAt).getTime()) / 60000))
-      return { ...kot, ageMinutes, isStale: ageMinutes >= staleMinutes }
+      const rId = kot.roomId || kot.order?.roomId;
+      const room = rId ? roomMap.get(rId) || null : null;
+      return { ...kot, room, ageMinutes, isStale: ageMinutes >= staleMinutes }
     })
 
     return apiResponse(filteredKots, 'KOTs fetched successfully')

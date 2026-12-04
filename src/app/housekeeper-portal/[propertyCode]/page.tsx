@@ -571,7 +571,11 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
       fetch('/api/auth/staff-logout', { method: 'POST' }),
       fetch('/api/auth/logout', { method: 'POST' }),
     ])
-    window.location.href = '/login'
+    const isStaffApp =
+      typeof document !== 'undefined' &&
+      (document.cookie.includes('ordermint_staff_app=1') ||
+        navigator.userAgent.includes('OrderMintStaffApp'))
+    window.location.href = isStaffApp ? '/staff-app' : '/login'
   }
 
   /* Fetch rooms */
@@ -1530,7 +1534,10 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
   /* ══════════ REDIRECT IF NOT LOGGED IN ══════════ */
   if (!user) {
     if (typeof window !== 'undefined') {
-      window.location.href = '/login'
+      const isStaffApp =
+        document.cookie.includes('ordermint_staff_app=1') ||
+        navigator.userAgent.includes('OrderMintStaffApp')
+      window.location.href = isStaffApp ? '/staff-app' : '/login'
     }
     return (
       <div style={{ minHeight: '100dvh', background: '#060810', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: '"Inter",-apple-system,sans-serif', color: '#64748b', fontSize: 13 }}>

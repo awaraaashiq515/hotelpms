@@ -1,0 +1,26 @@
+{
+  "id": "/staff-app",
+  "name": "OrderMint Staff",
+  "short_name": "OrderMint Staff",
+  "description": "Dedicated Staff App for Waiters, Housekeeping, Kitchen, Riders & Security",
+  "start_url": "/staff-app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#060913",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "/ordermint-staff-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/ordermint-staff-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

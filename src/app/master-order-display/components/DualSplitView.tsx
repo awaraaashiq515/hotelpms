@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import {
-  BedDouble, User, Users, CheckCircle2, Clock, Phone,
+  BedDouble, Utensils, Wine, ShoppingBag, User, Users, CheckCircle2, Clock, Phone,
   ChevronRight, ArrowRight, Flame, Bell, UserCheck, UserX,
   AlertTriangle, RefreshCw, Printer, Shield, Sparkles, Filter
 } from 'lucide-react';
@@ -11,6 +11,7 @@ import { MasterOrderCard } from './MasterOrderCard';
 
 interface DualSplitViewProps {
   tickets: MasterTicket[];
+  categoryFilter?: string;
   staffMembers: StaffSummary[];
   dispatchLogs: DispatchLogItem[];
   checkedItems: Record<string, boolean>;
@@ -23,6 +24,7 @@ interface DualSplitViewProps {
 
 export const DualSplitView: React.FC<DualSplitViewProps> = ({
   tickets,
+  categoryFilter = 'ALL',
   staffMembers,
   dispatchLogs,
   checkedItems,
@@ -32,18 +34,23 @@ export const DualSplitView: React.FC<DualSplitViewProps> = ({
   onAssignStaff,
   onPrintTicket,
 }) => {
-  // Left Panel: Room Orders Filter
+  // Left Panel: Desk Mode ('ALL_ORDERS' vs 'ROOMS_ONLY') & Status Filter
+  const [deskMode, setDeskMode] = useState<'ALL_ORDERS' | 'ROOMS_ONLY'>('ALL_ORDERS');
   const [roomFilter, setRoomFilter] = useState<'ALL' | 'NEW' | 'PREPARING' | 'READY' | 'SERVED'>('ALL');
 
   // Right Panel: Staff View Sub-tab ('WORKLOAD' vs 'TIMELINE')
   const [staffTab, setStaffTab] = useState<'WORKLOAD' | 'TIMELINE'>('WORKLOAD');
 
-  // Filter Room Orders
+  // Room tickets vs All tickets
   const allRoomTickets = tickets.filter(
     (t) => t.sourceCategory === 'ROOM_SERVICE' || Boolean(t.roomNumber)
   );
+  const baseTickets =
+    categoryFilter === 'ROOM_SERVICE' || deskMode === 'ROOMS_ONLY'
+      ? allRoomTickets
+      : tickets;
 
-  const filteredRoomTickets = allRoomTickets.filter((t) => {
+  const filteredRoomTickets = baseTickets.filter((t) => {
     if (roomFilter === 'ALL') return ['NEW', 'PREPARING', 'READY'].includes(t.status);
     return t.status === roomFilter;
   });
@@ -71,20 +78,46 @@ export const DualSplitView: React.FC<DualSplitViewProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-black text-white tracking-tight uppercase">
-                  Room Orders Live Desk
+                  {categoryFilter === 'ROOM_SERVICE' || deskMode === 'ROOMS_ONLY'
+                    ? 'Room Orders Live Desk'
+                    : 'All Orders Live Desk'}
                 </h2>
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
               </div>
               <p className="text-[11px] text-indigo-300/80 font-medium">
-                Hotel Guest Rooms & In-Room Dining Service
+                {categoryFilter === 'ROOM_SERVICE' || deskMode === 'ROOMS_ONLY'
+                  ? 'Hotel Guest Rooms & In-Room Dining Service'
+                  : 'Room Service, Restaurant Tables, Bar & Takeaway'}
               </p>
             </div>
           </div>
 
-          {/* Room Order Counters */}
+          {/* Desk Mode Toggle + Order Counters */}
           <div className="flex items-center gap-2">
+            {categoryFilter !== 'ROOM_SERVICE' && (
+              <div className="flex items-center bg-slate-900/90 border border-slate-700/60 rounded-xl p-0.5 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setDeskMode('ALL_ORDERS')}
+                  className={`px-2.5 py-1 rounded-lg transition ${
+                    deskMode === 'ALL_ORDERS' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  All ({tickets.filter((t) => ['NEW', 'PREPARING', 'READY'].includes(t.status)).length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeskMode('ROOMS_ONLY')}
+                  className={`px-2.5 py-1 rounded-lg transition ${
+                    deskMode === 'ROOMS_ONLY' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Rooms ({allRoomTickets.filter((t) => ['NEW', 'PREPARING', 'READY'].includes(t.status)).length})
+                </button>
+              </div>
+            )}
             <span className="px-3 py-1 rounded-full bg-indigo-600 text-white text-xs font-black shadow-md shadow-indigo-600/30">
-              {filteredRoomTickets.length} Active {filteredRoomTickets.length === 1 ? 'Room' : 'Rooms'}
+              {filteredRoomTickets.length} Active
             </span>
           </div>
         </div>
@@ -94,8 +127,8 @@ export const DualSplitView: React.FC<DualSplitViewProps> = ({
           {(['ALL', 'NEW', 'PREPARING', 'READY', 'SERVED'] as const).map((filter) => {
             const count =
               filter === 'ALL'
-                ? allRoomTickets.filter((t) => ['NEW', 'PREPARING', 'READY'].includes(t.status)).length
-                : allRoomTickets.filter((t) => t.status === filter).length;
+                ? baseTickets.filter((t) => ['NEW', 'PREPARING', 'READY'].includes(t.status)).length
+                : baseTickets.filter((t) => t.status === filter).length;
 
             return (
               <button
@@ -107,7 +140,7 @@ export const DualSplitView: React.FC<DualSplitViewProps> = ({
                     : 'bg-slate-900/60 hover:bg-slate-800 text-slate-400 hover:text-white border border-slate-800'
                 }`}
               >
-                <span>{filter === 'ALL' ? 'Active Rooms' : filter}</span>
+                <span>{filter === 'ALL' ? 'Active Orders' : filter}</span>
                 <span className="px-1.5 py-0.2 rounded bg-black/40 text-[10px] font-black">
                   {count}
                 </span>
@@ -131,18 +164,43 @@ export const DualSplitView: React.FC<DualSplitViewProps> = ({
           ) : (
             filteredRoomTickets.map((ticket) => {
               const isAssigned = Boolean(ticket.assignedStaffName || ticket.serverName);
+              const isRoomOrder = ticket.sourceCategory === 'ROOM_SERVICE';
+              const isBarOrder = ticket.sourceCategory === 'BAR';
+              const isTakeawayOrder = ticket.sourceCategory === 'TAKEAWAY';
+              const SourceIcon = isRoomOrder ? BedDouble : isBarOrder ? Wine : isTakeawayOrder ? ShoppingBag : Utensils;
+              const badgeClass = isRoomOrder
+                ? 'bg-indigo-600 text-white'
+                : isBarOrder
+                ? 'bg-gradient-to-r from-amber-600 to-rose-600 text-white'
+                : isTakeawayOrder
+                ? 'bg-cyan-600 text-white'
+                : 'bg-emerald-600 text-white';
+              const cardBorderClass = isRoomOrder
+                ? 'border-indigo-500/30 hover:border-indigo-400'
+                : isBarOrder
+                ? 'border-amber-500/30 hover:border-amber-400'
+                : isTakeawayOrder
+                ? 'border-cyan-500/30 hover:border-cyan-400'
+                : 'border-emerald-500/30 hover:border-emerald-400';
+              const headerGradClass = isRoomOrder
+                ? 'from-indigo-950/90 via-indigo-900/40 to-slate-900 border-indigo-500/20'
+                : isBarOrder
+                ? 'from-amber-950/90 via-rose-900/40 to-slate-900 border-amber-500/20'
+                : isTakeawayOrder
+                ? 'from-cyan-950/90 via-sky-900/40 to-slate-900 border-cyan-500/20'
+                : 'from-emerald-950/90 via-teal-900/40 to-slate-900 border-emerald-500/20';
 
               return (
                 <div
                   key={ticket.id}
-                  className="bg-[#0b101e] rounded-2xl border border-indigo-500/30 overflow-hidden shadow-xl transition hover:border-indigo-400"
+                  className={`bg-[#0b101e] rounded-2xl border overflow-hidden shadow-xl transition ${cardBorderClass}`}
                 >
                   {/* Card Top Strip */}
-                  <div className="p-3.5 bg-gradient-to-r from-indigo-950/90 via-indigo-900/40 to-slate-900 border-b border-indigo-500/20 flex items-start justify-between gap-2">
+                  <div className={`p-3.5 bg-gradient-to-r ${headerGradClass} border-b flex items-start justify-between gap-2`}>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 mb-1">
-                        <span className="px-2.5 py-0.5 rounded-lg bg-indigo-600 text-white text-xs font-black flex items-center gap-1">
-                          <BedDouble size={13} />
+                        <span className={`px-2.5 py-0.5 rounded-lg text-xs font-black flex items-center gap-1 ${badgeClass}`}>
+                          <SourceIcon size={13} />
                           {ticket.sourceBadge}
                         </span>
                         <span className="text-xs font-bold text-indigo-200 bg-black/40 px-2 py-0.5 rounded">
@@ -334,7 +392,13 @@ export const DualSplitView: React.FC<DualSplitViewProps> = ({
                         className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs shadow-md shadow-emerald-600/30 flex items-center justify-center gap-1.5 transition active:scale-95 disabled:opacity-50"
                       >
                         <Bell size={14} />
-                        Mark Ready for Room Delivery
+                        {isRoomOrder
+                          ? 'Mark Ready for Room Delivery'
+                          : isTakeawayOrder
+                          ? 'Mark Ready for Pickup'
+                          : isBarOrder
+                          ? 'Mark Drinks Ready'
+                          : 'Mark Ready to Serve'}
                       </button>
                     )}
 
@@ -345,7 +409,11 @@ export const DualSplitView: React.FC<DualSplitViewProps> = ({
                         className="flex-1 py-2 px-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-black text-xs shadow-md shadow-blue-600/30 flex items-center justify-center gap-1.5 transition active:scale-95 disabled:opacity-50"
                       >
                         <CheckCircle2 size={14} />
-                        Mark Delivered to Room
+                        {isRoomOrder
+                          ? 'Mark Delivered to Room'
+                          : isTakeawayOrder
+                          ? 'Mark Handed Over'
+                          : 'Mark Served to Table'}
                       </button>
                     )}
 

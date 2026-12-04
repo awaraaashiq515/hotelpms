@@ -256,14 +256,23 @@ export async function PUT(
 
         // 5. Existing notification for BILL_PRINTED / PENDING
         if (status === 'BILL_PRINTED' || status === 'PENDING') {
+          const { resolveOrderSource } = await import('@/lib/order-source');
+          const sourceInfo = resolveOrderSource({
+            orderType: order.orderType,
+            tableNo: order.tableNo,
+            roomId: order.roomId,
+            parkingSlotId: order.parkingSlotId,
+          });
           await createNotification({
             propertyId: order.propertyId,
-            title: status === 'BILL_PRINTED' ? 'Payment Requested' : 'Order Pending',
-            message: `Action required for Order ${orderNo} at ${order.tableNo ? 'Table ' + order.tableNo : 'POS'}`,
+            title: status === 'BILL_PRINTED' ? `Payment Requested – ${sourceInfo.label}` : `Order Pending – ${sourceInfo.label}`,
+            message: `Action required for Order ${orderNo} (${sourceInfo.label})`,
             type: 'PAYMENT',
             priority: 'HIGH',
             metadata: {
               orderId: order.id,
+              orderType: order.orderType,
+              locationLabel: sourceInfo.label,
               status,
               link: `/billing?orderId=${order.id}`
             }
@@ -276,14 +285,23 @@ export async function PUT(
       // Non-delivery order — keep original notification logic
       try {
         if (status === 'BILL_PRINTED' || status === 'PENDING') {
+          const { resolveOrderSource } = await import('@/lib/order-source');
+          const sourceInfo = resolveOrderSource({
+            orderType: order.orderType,
+            tableNo: order.tableNo,
+            roomId: order.roomId,
+            parkingSlotId: order.parkingSlotId,
+          });
           await createNotification({
             propertyId: order.propertyId,
-            title: status === 'BILL_PRINTED' ? 'Payment Requested' : 'Order Pending',
-            message: `Action required for Order ${order.orderNo} at ${order.tableNo ? 'Table ' + order.tableNo : 'POS'}`,
+            title: status === 'BILL_PRINTED' ? `Payment Requested – ${sourceInfo.label}` : `Order Pending – ${sourceInfo.label}`,
+            message: `Action required for Order ${order.orderNo} (${sourceInfo.label})`,
             type: 'PAYMENT',
             priority: 'HIGH',
             metadata: {
               orderId: order.id,
+              orderType: order.orderType,
+              locationLabel: sourceInfo.label,
               status,
               link: `/billing?orderId=${order.id}`
             }

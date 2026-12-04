@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolvePropertyIdentifier } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { resolveOrderSource } from '@/lib/order-source';
 
 export const dynamic = 'force-dynamic';
 
@@ -237,7 +238,6 @@ export async function GET(request: NextRequest) {
 
       const rId = kot.roomId || kot.order?.roomId;
       const room = rId ? roomMap.get(rId) : null;
-      const roomNumber = room?.roomNumber || kot.order?.tableNo || kot.roomId || null;
 
       // Determine category (Room Service, Restaurant, Bar, Takeaway)
       const orderType = (kot.order?.orderType || '').toUpperCase();
@@ -260,10 +260,15 @@ export async function GET(request: NextRequest) {
         orderType === 'ROOM_SERVICE' ||
         (kot.order?.tableNo || '').toUpperCase().startsWith('ROOM');
 
+      const roomNumber = isRoom
+        ? (room?.roomNumber || (kot.order?.tableNo || '').replace(/^room\s+/i, '').trim() || kot.roomId || null)
+        : null;
+
       const isTakeaway =
         orderType === 'TAKEAWAY' ||
         orderType === 'DELIVERY' ||
-        orderType === 'PICKUP';
+        orderType === 'PICKUP' ||
+        orderType === 'PARKING';
 
       let sourceCategory: 'ROOM_SERVICE' | 'RESTAURANT' | 'BAR' | 'TAKEAWAY' = 'RESTAURANT';
       let sourceBadge = '';
@@ -275,6 +280,21 @@ export async function GET(request: NextRequest) {
         sourceBadge = `Room ${cleanRoom}`;
         sourceLocation = room?.floor ? `${room.floor} Floor` : 'Guest Room Service';
         roomServiceCount++;
+      } else if (isTakeaway) {
+        sourceCategory = 'TAKEAWAY';
+        sourceBadge =
+          orderType === 'DELIVERY'
+            ? 'Home Delivery'
+            : orderType === 'PARKING'
+            ? `Parking ${(kot.tableNo || '').replace(/^park(?:ing)?\s*:?\s*/i, '').trim() || 'Order'}`
+            : 'Takeaway / Pickup';
+        sourceLocation =
+          kot.order?.guest?.firstName
+            ? `${kot.order.guest.firstName} ${kot.order.guest.lastName || ''}`.trim()
+            : orderType === 'PARKING'
+            ? 'Parking Service'
+            : 'Counter Pickup';
+        takeawayCount++;
       } else if (
         allBarItems ||
         kot.kitchenStation?.toUpperCase() === 'BAR' ||
@@ -287,14 +307,6 @@ export async function GET(request: NextRequest) {
         sourceBadge = cleanTable ? `Table ${cleanTable} (Bar)` : 'Bar Lounge Counter';
         sourceLocation = kot.table?.floor?.name || 'Bar & Lounge';
         barCount++;
-      } else if (isTakeaway) {
-        sourceCategory = 'TAKEAWAY';
-        sourceBadge = orderType === 'DELIVERY' ? 'Home Delivery' : 'Takeaway / Pickup';
-        sourceLocation =
-          kot.order?.guest?.firstName
-            ? `${kot.order.guest.firstName} ${kot.order.guest.lastName || ''}`.trim()
-            : 'Counter Pickup';
-        takeawayCount++;
       } else {
         sourceCategory = 'RESTAURANT';
         const rawTable = kot.table?.name || kot.tableNo || '';
@@ -447,11 +459,17 @@ export async function GET(request: NextRequest) {
           hour: '2-digit',
           minute: '2-digit',
         });
+        const logRoom = log.kot?.roomId ? roomMap.get(log.kot.roomId) : null;
+        const logSource = resolveOrderSource({
+          tableNo: log.kot?.tableNo,
+          roomId: log.kot?.roomId,
+          room: logRoom,
+        });
         return {
           id: log.id,
           time,
           staffName: log.changedBy || 'Staff Member',
-          roomOrTable: log.kot?.roomId ? `Room ${log.kot.roomId}` : (log.kot?.tableNo ? `Table ${log.kot.tableNo}` : 'Order'),
+          roomOrTable: logSource.label,
           action: log.remarks || `Status changed: ${log.oldStatus} -> ${log.newStatus}`,
           status: log.newStatus,
         };

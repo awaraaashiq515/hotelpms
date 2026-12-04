@@ -290,22 +290,32 @@ export async function POST(request: NextRequest) {
         const hasBarItems = addedProducts.some((i: any) => i.product?.menuType === 'BAR');
         const hasKitchenItems = addedProducts.some((i: any) => i.product?.menuType !== 'BAR' && i.product?.menuType !== 'CAFE');
 
+        const { resolveOrderSource } = await import('@/lib/order-source');
+        const sourceInfo = resolveOrderSource({
+          orderType: order.orderType,
+          tableNo: order.tableNo,
+          roomId: order.roomId,
+          parkingSlotId: order.parkingSlotId,
+        });
+
         await createNotification({
           propertyId: targetPropertyId,
-          title: 'New KOT Generated',
-          message: `New KOT ${kotNo} generated for Table ${order.tableNo || ''}`,
+          title: `New KOT Generated – ${sourceInfo.label}`,
+          message: `New KOT ${kotNo} generated for ${sourceInfo.label}`,
           type: 'KITCHEN',
           priority: 'HIGH',
           tableId: order.restaurantTableId || null,
           metadata: {
             kotId: kotTicket.id,
             orderId: order.id,
+            orderType: order.orderType,
             tableId: order.restaurantTableId || null,
-            tableName: order.tableNo || null,
+            tableName: sourceInfo.category === 'DINE_IN' ? sourceInfo.identifier : null,
+            locationLabel: sourceInfo.label,
             kotNo: kotTicket.kotNo,
             hasBarItems,
             hasKitchenItems,
-            link: `/operations/tables`
+            link: sourceInfo.category === 'ROOM_SERVICE' ? '/hotel/room-service' : '/operations/tables'
           }
         }, tx);
       }

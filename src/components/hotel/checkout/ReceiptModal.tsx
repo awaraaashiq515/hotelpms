@@ -560,19 +560,32 @@ export function computeGstBreakdown(folio: FolioDetail | any, nights: number = 1
     };
   }
 
+  const isRestaurantOrder = Boolean(
+    folio?.isRestaurant ||
+    folio?.reservation?.isRestaurant ||
+    (folio?.folioNo && String(folio.folioNo).startsWith('POS-')) ||
+    (folio?.reservation?.bookingNo && String(folio.reservation.bookingNo).startsWith('POS-'))
+  );
+
   const stayTxns = folio.transactions?.filter(
-    (t) => t.debitAmount > 0 && t.sourceModule !== 'POS' && t.sourceModule !== 'ROOM_SERVICE' && t.sourceModule !== 'GST'
+    (t: any) => t.debitAmount > 0 && t.sourceModule !== 'POS' && t.sourceModule !== 'ROOM_SERVICE' && t.sourceModule !== 'GST'
   ) || [];
-  const roomStayTotal = stayTxns.reduce((sum, t) => sum + t.debitAmount, 0) || Number(folio.reservation?.totalAmount || 0);
+  const roomStayTotal = isRestaurantOrder
+    ? 0
+    : (stayTxns.reduce((sum: number, t: any) => sum + t.debitAmount, 0) || Number(folio.reservation?.totalAmount || 0));
 
   const posTxns = folio.transactions?.filter(
-    (t) => t.debitAmount > 0 && (t.sourceModule === 'POS' || t.sourceModule === 'ROOM_SERVICE')
+    (t: any) => t.debitAmount > 0 && (t.sourceModule === 'POS' || t.sourceModule === 'ROOM_SERVICE')
   ) || [];
-  const fnbTotal = folio.posOrders?.reduce((sum, o) => sum + Number(o.grandTotal || 0), 0) ||
-    posTxns.reduce((sum, t) => sum + t.debitAmount, 0);
+  const hasPosOrders = Boolean(folio.posOrders && folio.posOrders.length > 0);
+  const fnbTxnTaxable = posTxns.reduce((sum: number, t: any) => sum + Number(t.debitAmount || 0), 0);
+  const fnbTxnTax = posTxns.reduce((sum: number, t: any) => sum + Number(t.taxAmount || 0), 0);
+  const fnbTotal = hasPosOrders
+    ? folio.posOrders.reduce((sum: number, o: any) => sum + Number(o.grandTotal || 0), 0)
+    : (fnbTxnTaxable + fnbTxnTax);
 
-  const gstTxns = folio.transactions?.filter((t) => t.sourceModule === 'GST') || [];
-  const totalRoomGst = gstTxns.reduce((sum, t) => sum + t.debitAmount, 0);
+  const gstTxns = folio.transactions?.filter((t: any) => t.sourceModule === 'GST') || [];
+  const totalRoomGst = isRestaurantOrder ? 0 : gstTxns.reduce((sum: number, t: any) => sum + t.debitAmount, 0);
 
   const propertyStateCode = folio.reservation?.property?.stateCode || '02';
   const guestGstin = folio.reservation?.gstNumber || folio.guest?.gstNumber || '';
@@ -617,8 +630,12 @@ export function computeGstBreakdown(folio: FolioDetail | any, nights: number = 1
 
   // 2. Restaurant & Food Service / Room Service (SAC 996331)
   if (fnbTotal > 0) {
-    const posTax = folio.posOrders?.reduce((sum, o) => sum + Number(o.taxAmount || 0), 0) || 0;
-    const fnbTaxable = posTax > 0 ? (fnbTotal - posTax) : fnbTotal;
+    const posTax = hasPosOrders
+      ? folio.posOrders.reduce((sum: number, o: any) => sum + Number(o.taxAmount || 0), 0)
+      : fnbTxnTax;
+    const fnbTaxable = hasPosOrders
+      ? (posTax > 0 ? (fnbTotal - posTax) : fnbTotal)
+      : fnbTxnTaxable;
     const fnbGstRate = posTax > 0 && fnbTaxable > 0 ? Math.round((posTax / fnbTaxable) * 100) : (posTax > 0 ? 5 : 0);
 
     const cgstRate = isInterState ? 0 : fnbGstRate / 2;
@@ -631,7 +648,7 @@ export function computeGstBreakdown(folio: FolioDetail | any, nights: number = 1
 
     rows.push({
       sac: '996331',
-      category: 'Restaurant & Room Service Food Orders',
+      category: isRestaurantOrder ? 'Restaurant Food & Beverage Orders' : 'Restaurant & Room Service Food Orders',
       taxableAmount: fnbTaxable,
       gstRate: fnbGstRate,
       cgstRate,
@@ -719,18 +736,30 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
   const guestGstin = folio?.reservation?.gstNumber || folio?.guest?.gstNumber || '';
   const isB2B = Boolean(guestGstin || folio?.reservation?.companyName || folio?.guest?.companyName);
 
+  const isRestaurantOrder = Boolean(
+    (folio as any)?.isRestaurant ||
+    (folio?.reservation as any)?.isRestaurant ||
+    (folio?.folioNo && String(folio.folioNo).startsWith('POS-')) ||
+    (folio?.reservation?.bookingNo && String(folio.reservation.bookingNo).startsWith('POS-'))
+  );
+
+  const tableNo = (folio as any)?.tableNo || (folio?.reservation as any)?.tableNo || null;
+  const sourceLabel = (folio as any)?.sourceLabel || (folio?.reservation as any)?.sourceLabel || null;
+
   // Safe resolution of Room Number and details
-  const roomNumber =
+  const rawRoomNumber =
     folio?.reservation?.rooms?.[0]?.room?.roomNumber ||
     (folio?.reservation as any)?.checkIns?.[0]?.room?.roomNumber ||
     (folio as any)?.room?.roomNumber ||
     (folio?.reservation as any)?.assignedRoom?.roomNumber ||
-    '101';
+    null;
+
+  const roomNumber = rawRoomNumber || (isRestaurantOrder ? '' : '101');
 
   const roomTypeName =
     folio.reservation?.roomType?.name ||
     (folio.reservation as any)?.checkIns?.[0]?.room?.roomType?.name ||
-    'Standard Room';
+    (isRestaurantOrder ? 'Dine-In' : 'Standard Room');
 
   const mealPlan = (folio.reservation as any)?.mealPlan || 'EP';
 
@@ -780,19 +809,19 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
       // Build comprehensive itemized list for thermal receipt printer
       const itemsForPrinter: any[] = [];
 
-      // 1. Room Stay & Accommodation charges
+      // 1. Room Stay & Accommodation charges (skip for standalone restaurant orders)
       const stayTxns = folio.transactions?.filter(
         (t) => t.debitAmount > 0 && t.sourceModule !== 'POS' && t.sourceModule !== 'ROOM_SERVICE' && t.sourceModule !== 'GST'
       ) || [];
       if (stayTxns.length > 0) {
         stayTxns.forEach((t) => {
           itemsForPrinter.push({
-            description: t.description || `Room ${roomNumber} Stay`,
+            description: t.description || (roomNumber ? `Room ${roomNumber} Stay` : 'Service Charge'),
             quantity: 1,
             amount: t.debitAmount,
           });
         });
-      } else {
+      } else if (!isRestaurantOrder) {
         itemsForPrinter.push({
           description: `Room ${roomNumber} Stay`,
           quantity: nights || 1,
@@ -868,7 +897,9 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
         guestCompany: folio.reservation?.companyName || folio.guest?.companyName || undefined,
         hotelGstin: propertyGstin,
         placeOfSupply: gstDetails.placeOfSupply,
-        roomNumber: `Room ${roomNumber}`,
+        roomNumber: isRestaurantOrder
+          ? (tableNo ? `Table ${tableNo}` : (sourceLabel || roomTypeName))
+          : `Room ${roomNumber}`,
         checkIn: folio.reservation?.arrivalDate ? new Date(folio.reservation.arrivalDate).toLocaleDateString('en-GB') : '',
         checkOut: folio.reservation?.departureDate ? new Date(folio.reservation.departureDate).toLocaleDateString('en-GB') : '',
         subtotal: gstDetails.totalTaxable || (folio.totalCharges - gstDetails.grandTax),
@@ -946,7 +977,9 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
         <div className="flex items-center justify-between px-6 py-4.5 border-b border-slate-800/80 bg-slate-900/40">
           <div className="flex items-center gap-2">
             <CheckCircle2 size={18} className="text-emerald-400" />
-            <span className="font-black text-white text-sm tracking-wide">Checkout Bill / Tax Invoice</span>
+            <span className="font-black text-white text-sm tracking-wide">
+              {isRestaurantOrder ? 'Restaurant Bill / Tax Invoice' : 'Checkout Bill / Tax Invoice'}
+            </span>
             <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-400 font-bold uppercase">
               {folio.folioNo}
             </span>
@@ -986,48 +1019,48 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                 {/* Header Section */}
                 <div className="overflow-x-auto">
                   <table className="header-table">
-                  <tbody>
-                    <tr>
-                      <td>
-                        <div className="hotel-logo">
-                          🏨 {property?.name || 'Hotel Property'}
-                        </div>
-                        {property?.brandName && (
-                          <div className="hotel-subtitle">{property.brandName}</div>
-                        )}
-                        <div className="hotel-details">
-                          {property?.address && <p>{property.address}</p>}
-                          <p>
-                            {[property?.city, property?.state || 'Himachal Pradesh', property?.country, property?.pinCode]
-                              .filter(Boolean)
-                              .join(', ')}
-                          </p>
-                          {property?.phone && <p>Tel: {property.phone}</p>}
-                          <p style={{ marginTop: '4px', fontWeight: 800, color: '#0f172a' }}>
-                            Hotel GSTIN: {hotelGstin}
-                          </p>
-                          <p style={{ fontSize: '10px', color: '#64748b' }}>
-                            State: {property?.state || 'Himachal Pradesh'} (Code: {property?.stateCode || '02'}) | Place of Supply: {gstDetails.placeOfSupply}
-                          </p>
-                        </div>
-                      </td>
-                      <td className="invoice-title-sec">
-                        <div className="invoice-title">
-                          {isB2B ? 'TAX INVOICE (B2B)' : 'TAX INVOICE (B2C)'}
-                        </div>
-                        <div className="invoice-meta">
-                          <p style={{ fontWeight: 800, color: '#0f172a' }}>
-                            Invoice No: {displayInvoiceNo}
-                          </p>
-                          <p>Folio No: {folio.folioNo}</p>
-                          <p>Booking No: #{folio.reservation.bookingNo}</p>
-                          <p>Date: {fmtDate(new Date().toISOString())}</p>
-                          <p>Status: <span style={{ color: folio.closingBalance <= 0 ? '#166534' : '#b91c1c' }}>{folio.status}</span></p>
-                        </div>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                    <tbody>
+                      <tr>
+                        <td>
+                          <div className="hotel-logo">
+                            🏨 {property?.name || 'Hotel Property'}
+                          </div>
+                          {property?.brandName && (
+                            <div className="hotel-subtitle">{property.brandName}</div>
+                          )}
+                          <div className="hotel-details">
+                            {property?.address && <p>{property.address}</p>}
+                            <p>
+                              {[property?.city, property?.state || 'Himachal Pradesh', property?.country, property?.pinCode]
+                                .filter(Boolean)
+                                .join(', ')}
+                            </p>
+                            {property?.phone && <p>Tel: {property.phone}</p>}
+                            <p style={{ marginTop: '4px', fontWeight: 800, color: '#0f172a' }}>
+                              Hotel GSTIN: {hotelGstin}
+                            </p>
+                            <p style={{ fontSize: '10px', color: '#64748b' }}>
+                              State: {property?.state || 'Himachal Pradesh'} (Code: {property?.stateCode || '02'}) | Place of Supply: {gstDetails.placeOfSupply}
+                            </p>
+                          </div>
+                        </td>
+                        <td className="invoice-title-sec">
+                          <div className="invoice-title">
+                            {isB2B ? 'TAX INVOICE (B2B)' : 'TAX INVOICE (B2C)'}
+                          </div>
+                          <div className="invoice-meta">
+                            <p style={{ fontWeight: 800, color: '#0f172a' }}>
+                              Invoice No: {displayInvoiceNo}
+                            </p>
+                            <p>Folio No: {folio.folioNo}</p>
+                            <p>Booking No: #{folio.reservation.bookingNo}</p>
+                            <p>Date: {fmtDate(new Date().toISOString())}</p>
+                            <p>Status: <span style={{ color: folio.closingBalance <= 0 ? '#166534' : '#b91c1c' }}>{folio.status}</span></p>
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
 
                 <div className="divider"></div>
@@ -1035,161 +1068,205 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                 {/* Info Block Section */}
                 <div className="overflow-x-auto">
                   <table className="info-table">
-                  <tbody>
-                    <tr>
-                      {/* Left: Guest / Corporate Details */}
-                      <td>
-                        <div className="section-title">
-                          {isB2B ? 'Bill To (Recipient / B2B GST Details)' : 'Bill To (Guest Details)'}
-                        </div>
-                        {(folio.reservation?.companyName || folio.guest?.companyName) && (
-                          <div style={{ fontSize: '14px', fontWeight: 900, color: '#0f172a', marginBottom: '2px' }}>
-                            🏢 {folio.reservation?.companyName || folio.guest?.companyName}
+                    <tbody>
+                      <tr>
+                        {/* Left: Guest / Corporate Details */}
+                        <td>
+                          <div className="section-title">
+                            {isB2B ? 'Bill To (Recipient / B2B GST Details)' : 'Bill To (Guest Details)'}
                           </div>
-                        )}
-                        <div className="guest-name" style={{ fontSize: isB2B ? '12px' : '14px', color: isB2B ? '#475569' : '#0f172a' }}>
-                          {isB2B ? 'Guest / Rep: ' : ''}{folio.guest.firstName} {folio.guest.lastName || ''}
-                        </div>
-
-                        {guestGstin && (
-                          <div style={{ margin: '4px 0 6px 0', padding: '4px 8px', background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: '4px', display: 'inline-block' }}>
-                            <strong style={{ color: '#92400e', fontSize: '11px' }}>
-                              Recipient GSTIN: {guestGstin}
-                            </strong>
-                            <span style={{ fontSize: '10px', color: '#b45309', marginLeft: '6px' }}>
-                              (B2B Tax Invoice)
-                            </span>
+                          {(folio.reservation?.companyName || folio.guest?.companyName) && (
+                            <div style={{ fontSize: '14px', fontWeight: 900, color: '#0f172a', marginBottom: '2px' }}>
+                              🏢 {folio.reservation?.companyName || folio.guest?.companyName}
+                            </div>
+                          )}
+                          <div className="guest-name" style={{ fontSize: isB2B ? '12px' : '14px', color: isB2B ? '#475569' : '#0f172a' }}>
+                            {isB2B ? 'Guest / Rep: ' : ''}{folio.guest.firstName} {folio.guest.lastName || ''}
                           </div>
-                        )}
 
-                        <div className="guest-details">
-                          {folio.guest.mobile && <p><strong>Mobile:</strong> {folio.guest.mobile}</p>}
-                          {folio.guest.email && <p><strong>Email:</strong> {folio.guest.email}</p>}
-                          {(folio.reservation?.billingAddress || folio.guest?.billingAddress || folio.guest.address) && (
-                            <p><strong>Billing Address:</strong> {folio.reservation?.billingAddress || folio.guest?.billingAddress || folio.guest.address}</p>
+                          {guestGstin && (
+                            <div style={{ margin: '4px 0 6px 0', padding: '4px 8px', background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: '4px', display: 'inline-block' }}>
+                              <strong style={{ color: '#92400e', fontSize: '11px' }}>
+                                Recipient GSTIN: {guestGstin}
+                              </strong>
+                              <span style={{ fontSize: '10px', color: '#b45309', marginLeft: '6px' }}>
+                                (B2B Tax Invoice)
+                              </span>
+                            </div>
                           )}
-                          {folio.guest.nationality && <p><strong>Nationality:</strong> {folio.guest.nationality}</p>}
-                          {folio.guest.idType && (
-                            <p style={{ marginTop: '3px' }}>
-                              <strong>ID Proof:</strong> {folio.guest.idType} ({folio.guest.idNumber || '—'})
-                            </p>
-                          )}
-                        </div>
-                      </td>
 
-                      {/* Right: Stay Details */}
-                      <td>
-                        <div className="section-title">Stay & Booking Details</div>
-                        <div className="info-block">
-                          <span className="info-label">Room Number:</span>
-                          <span className="info-value">Room {roomNumber}</span>
-                        </div>
-                        <div className="info-block">
-                          <span className="info-label">Room Type:</span>
-                          <span className="info-value">{roomTypeName}</span>
-                        </div>
-                        <div className="info-block">
-                          <span className="info-label">Meal Plan:</span>
-                          <span className="info-value">
-                            {mealPlan === 'CP'
-                              ? 'CP (Breakfast Included)'
-                              : mealPlan === 'MAP'
-                                ? 'MAP (Bfast + Dinner Included)'
-                                : mealPlan === 'AP'
-                                  ? 'AP (All Meals Included)'
-                                  : 'EP (Room Only)'}
-                          </span>
-                        </div>
-                        <div className="info-block">
-                          <span className="info-label">Stay Period:</span>
-                          <span className="info-value">
-                            {fmtDate(folio.reservation.arrivalDate)} to {fmtDate(folio.reservation.departureDate)}
-                          </span>
-                        </div>
-                        <div className="info-block">
-                          <span className="info-label">Nights:</span>
-                          <span className="info-value">
-                            {nights} Night{nights !== 1 ? 's' : ''}
-                          </span>
-                        </div>
-                        <div className="info-block">
-                          <span className="info-label">Guests:</span>
-                          <span className="info-value">
-                            {folio.reservation.adults || 1} Adults / {folio.reservation.children || 0} Children
-                          </span>
-                        </div>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                          <div className="guest-details">
+                            {folio.guest.mobile && <p><strong>Mobile:</strong> {folio.guest.mobile}</p>}
+                            {folio.guest.email && <p><strong>Email:</strong> {folio.guest.email}</p>}
+                            {(folio.reservation?.billingAddress || folio.guest?.billingAddress || folio.guest.address) && (
+                              <p><strong>Billing Address:</strong> {folio.reservation?.billingAddress || folio.guest?.billingAddress || folio.guest.address}</p>
+                            )}
+                            {folio.guest.nationality && <p><strong>Nationality:</strong> {folio.guest.nationality}</p>}
+                            {folio.guest.idType && (
+                              <p style={{ marginTop: '3px' }}>
+                                <strong>ID Proof:</strong> {folio.guest.idType} ({folio.guest.idNumber || '—'})
+                              </p>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* Right: Stay Details or Restaurant Order Details */}
+                        <td>
+                          {isRestaurantOrder ? (
+                            <>
+                              <div className="section-title">Order &amp; Dining Details</div>
+                              <div className="info-block">
+                                <span className="info-label">Order Type:</span>
+                                <span className="info-value">{roomTypeName}</span>
+                              </div>
+                              {tableNo && (
+                                <div className="info-block">
+                                  <span className="info-label">Table Number:</span>
+                                  <span className="info-value">Table {tableNo}</span>
+                                </div>
+                              )}
+                              {!tableNo && sourceLabel && sourceLabel !== roomTypeName && (
+                                <div className="info-block">
+                                  <span className="info-label">Channel / Source:</span>
+                                  <span className="info-value">{sourceLabel}</span>
+                                </div>
+                              )}
+                              {rawRoomNumber && (
+                                <div className="info-block">
+                                  <span className="info-label">Room Number:</span>
+                                  <span className="info-value">Room {rawRoomNumber}</span>
+                                </div>
+                              )}
+                              <div className="info-block">
+                                <span className="info-label">Order No:</span>
+                                <span className="info-value">{folio.reservation?.bookingNo || folio.folioNo}</span>
+                              </div>
+                              <div className="info-block">
+                                <span className="info-label">Order Date:</span>
+                                <span className="info-value">{fmtDate(folio.reservation?.arrivalDate)}</span>
+                              </div>
+                              <div className="info-block">
+                                <span className="info-label">Status:</span>
+                                <span className="info-value">{folio.status || 'CLOSED'}</span>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="section-title">Stay & Booking Details</div>
+                              <div className="info-block">
+                                <span className="info-label">Room Number:</span>
+                                <span className="info-value">Room {roomNumber}</span>
+                              </div>
+                              <div className="info-block">
+                                <span className="info-label">Room Type:</span>
+                                <span className="info-value">{roomTypeName}</span>
+                              </div>
+                              <div className="info-block">
+                                <span className="info-label">Meal Plan:</span>
+                                <span className="info-value">
+                                  {mealPlan === 'CP'
+                                    ? 'CP (Breakfast Included)'
+                                    : mealPlan === 'MAP'
+                                      ? 'MAP (Bfast + Dinner Included)'
+                                      : mealPlan === 'AP'
+                                        ? 'AP (All Meals Included)'
+                                        : 'EP (Room Only)'}
+                                </span>
+                              </div>
+                              <div className="info-block">
+                                <span className="info-label">Stay Period:</span>
+                                <span className="info-value">
+                                  {fmtDate(folio.reservation.arrivalDate)} to {fmtDate(folio.reservation.departureDate)}
+                                </span>
+                              </div>
+                              <div className="info-block">
+                                <span className="info-label">Nights:</span>
+                                <span className="info-value">
+                                  {nights} Night{nights !== 1 ? 's' : ''}
+                                </span>
+                              </div>
+                              <div className="info-block">
+                                <span className="info-label">Guests:</span>
+                                <span className="info-value">
+                                  {folio.reservation.adults || 1} Adults / {folio.reservation.children || 0} Children
+                                </span>
+                              </div>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
 
                 {/* Folio Ledger / Room Charges */}
-                <div className="section-title">Room Charges & Services Ledger</div>
+                <div className="section-title">
+                  {isRestaurantOrder ? 'Order Items & Services Ledger' : 'Room Charges & Services Ledger'}
+                </div>
                 <div className="overflow-x-auto">
                   <table className="items-table min-w-[720px]">
-                  <thead>
-                    <tr>
-                      <th style={{ width: '13%' }}>Date</th>
-                      <th style={{ width: '12%' }}>SAC / HSN</th>
-                      <th style={{ width: '13%' }}>Category</th>
-                      <th style={{ width: '38%' }}>Description</th>
-                      <th style={{ width: '12%', textAlign: 'right' }}>Charges</th>
-                      <th style={{ width: '12%', textAlign: 'right' }}>Payments</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {folio.transactions.map((txn) => {
-                      const isRoom = txn.sourceModule === 'HMS' || txn.sourceModule === 'ROOM_RENT' || txn.description?.toLowerCase().includes('room');
-                      const isPos = txn.sourceModule === 'POS' || txn.sourceModule === 'ROOM_SERVICE';
-                      const isGst = txn.sourceModule === 'GST';
-                      const sacCode = isRoom ? '996311' : isPos ? '996331' : isGst ? 'TAX' : '9963';
-                      const mealPlanText = isRoom && (folio.reservation as any)?.mealPlan ? ` [Plan: ${(folio.reservation as any).mealPlan}]` : '';
-
-                      return (
-                        <React.Fragment key={txn.id}>
-                          <tr>
-                            <td>{fmtDate(txn.txnDate)}</td>
-                            <td style={{ fontWeight: 700, fontSize: '10px', color: '#475569' }}>{sacCode}</td>
-                            <td style={{ textTransform: 'uppercase', fontSize: '9px', fontWeight: 'bold' }}>
-                              {txn.sourceModule}
-                            </td>
-                            <td>{txn.description}{mealPlanText}</td>
-                            <td className="amount debit">
-                              {txn.debitAmount > 0 ? fmt(txn.debitAmount) : '—'}
-                            </td>
-                            <td className="amount credit">
-                              {txn.creditAmount > 0 ? fmt(txn.creditAmount) : '—'}
-                            </td>
-                          </tr>
-                          {txn.taxAmount > 0 && !isGst && (
-                            <tr style={{ background: '#f8fafc', fontSize: '11px', color: '#64748b' }}>
-                              <td>{fmtDate(txn.txnDate)}</td>
-                              <td style={{ fontWeight: 700, fontSize: '10px', color: '#94a3b8' }}>9963</td>
-                              <td style={{ textTransform: 'uppercase', fontSize: '9px', fontWeight: 'bold', color: '#d97706' }}>
-                                GST TAX
-                              </td>
-                              <td style={{ fontStyle: 'italic' }}>
-                                Applicable CGST + SGST on {txn.description}
-                              </td>
-                              <td className="amount debit" style={{ color: '#d97706' }}>
-                                {fmt(txn.taxAmount)}
-                              </td>
-                              <td className="amount credit">—</td>
-                            </tr>
-                          )}
-                        </React.Fragment>
-                      );
-                    })}
-                    {folio.transactions.length === 0 && (
+                    <thead>
                       <tr>
-                        <td colSpan={6} style={{ textAlign: 'center', color: '#94a3b8', padding: '20px' }}>
-                          No transactions posted to this ledger.
-                        </td>
+                        <th style={{ width: '13%' }}>Date</th>
+                        <th style={{ width: '12%' }}>SAC / HSN</th>
+                        <th style={{ width: '13%' }}>Category</th>
+                        <th style={{ width: '38%' }}>Description</th>
+                        <th style={{ width: '12%', textAlign: 'right' }}>Charges</th>
+                        <th style={{ width: '12%', textAlign: 'right' }}>Payments</th>
                       </tr>
-                    )}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {folio.transactions.map((txn) => {
+                        const isRoom = txn.sourceModule === 'HMS' || txn.sourceModule === 'ROOM_RENT' || txn.description?.toLowerCase().includes('room');
+                        const isPos = txn.sourceModule === 'POS' || txn.sourceModule === 'ROOM_SERVICE';
+                        const isGst = txn.sourceModule === 'GST';
+                        const sacCode = isRoom ? '996311' : isPos ? '996331' : isGst ? 'TAX' : '9963';
+                        const mealPlanText = isRoom && (folio.reservation as any)?.mealPlan ? ` [Plan: ${(folio.reservation as any).mealPlan}]` : '';
+
+                        return (
+                          <React.Fragment key={txn.id}>
+                            <tr>
+                              <td>{fmtDate(txn.txnDate)}</td>
+                              <td style={{ fontWeight: 700, fontSize: '10px', color: '#475569' }}>{sacCode}</td>
+                              <td style={{ textTransform: 'uppercase', fontSize: '9px', fontWeight: 'bold' }}>
+                                {txn.sourceModule}
+                              </td>
+                              <td>{txn.description}{mealPlanText}</td>
+                              <td className="amount debit">
+                                {txn.debitAmount > 0 ? fmt(txn.debitAmount) : '—'}
+                              </td>
+                              <td className="amount credit">
+                                {txn.creditAmount > 0 ? fmt(txn.creditAmount) : '—'}
+                              </td>
+                            </tr>
+                            {txn.taxAmount > 0 && !isGst && (
+                              <tr style={{ background: '#f8fafc', fontSize: '11px', color: '#64748b' }}>
+                                <td>{fmtDate(txn.txnDate)}</td>
+                                <td style={{ fontWeight: 700, fontSize: '10px', color: '#94a3b8' }}>9963</td>
+                                <td style={{ textTransform: 'uppercase', fontSize: '9px', fontWeight: 'bold', color: '#d97706' }}>
+                                  GST TAX
+                                </td>
+                                <td style={{ fontStyle: 'italic' }}>
+                                  Applicable CGST + SGST on {txn.description}
+                                </td>
+                                <td className="amount debit" style={{ color: '#d97706' }}>
+                                  {fmt(txn.taxAmount)}
+                                </td>
+                                <td className="amount credit">—</td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                      {folio.transactions.length === 0 && (
+                        <tr>
+                          <td colSpan={6} style={{ textAlign: 'center', color: '#94a3b8', padding: '20px' }}>
+                            No transactions posted to this ledger.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
                 </div>
 
                 {/* Linked POS/Food & Beverage Orders */}
@@ -1208,33 +1285,33 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                         </div>
                         <div className="overflow-x-auto">
                           <table className="min-w-[480px]" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
-                          <thead>
-                            <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '9px', textTransform: 'uppercase' }}>
-                              <th style={{ padding: '6px 12px', textAlign: 'left', width: '50%' }}>Item Description</th>
-                              <th style={{ padding: '6px 12px', textAlign: 'center', width: '15%' }}>Qty</th>
-                              <th style={{ padding: '6px 12px', textAlign: 'right', width: '15%' }}>Rate</th>
-                              <th style={{ padding: '6px 12px', textAlign: 'right', width: '20%' }}>Amount</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {order.items.map((item, idx) => (
-                              <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                                <td style={{ padding: '6px 12px', color: '#1e293b', fontWeight: 600 }}>
-                                  {item.product?.name || (item as any).name || 'Food Item'}
-                                </td>
-                                <td style={{ padding: '6px 12px', textAlign: 'center', color: '#475569' }}>
-                                  {item.quantity}
-                                </td>
-                                <td style={{ padding: '6px 12px', textAlign: 'right', color: '#475569' }}>
-                                  {fmt(item.unitPrice || 0)}
-                                </td>
-                                <td style={{ padding: '6px 12px', textAlign: 'right', fontWeight: 700, color: '#0f172a' }}>
-                                  {fmt(Number(item.totalAmount || (item.unitPrice * item.quantity) || 0))}
-                                </td>
+                            <thead>
+                              <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#64748b', fontSize: '9px', textTransform: 'uppercase' }}>
+                                <th style={{ padding: '6px 12px', textAlign: 'left', width: '50%' }}>Item Description</th>
+                                <th style={{ padding: '6px 12px', textAlign: 'center', width: '15%' }}>Qty</th>
+                                <th style={{ padding: '6px 12px', textAlign: 'right', width: '15%' }}>Rate</th>
+                                <th style={{ padding: '6px 12px', textAlign: 'right', width: '20%' }}>Amount</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody>
+                              {order.items.map((item, idx) => (
+                                <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                  <td style={{ padding: '6px 12px', color: '#1e293b', fontWeight: 600 }}>
+                                    {item.product?.name || (item as any).name || 'Food Item'}
+                                  </td>
+                                  <td style={{ padding: '6px 12px', textAlign: 'center', color: '#475569' }}>
+                                    {item.quantity}
+                                  </td>
+                                  <td style={{ padding: '6px 12px', textAlign: 'right', color: '#475569' }}>
+                                    {fmt(item.unitPrice || 0)}
+                                  </td>
+                                  <td style={{ padding: '6px 12px', textAlign: 'right', fontWeight: 700, color: '#0f172a' }}>
+                                    {fmt(Number(item.totalAmount || (item.unitPrice * item.quantity) || 0))}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
                         </div>
                         <div style={{ padding: '8px 12px', background: '#fafaf9', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', fontSize: '11px', fontWeight: 800 }}>
                           <span style={{ color: '#475569' }}>Order #{order.orderNo} Total (Incl. Taxes):</span>
@@ -1255,83 +1332,83 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                   </div>
                   <div className="overflow-x-auto">
                     <table className="gst-table min-w-[1200px]">
-                    <thead>
-                      <tr>
-                        <th style={{ width: '10%' }}>SAC/HSN</th>
-                        <th style={{ width: '32%' }}>Service Description</th>
-                        <th style={{ width: '14%', textAlign: 'right' }}>Taxable Value</th>
-                        {gstDetails.isInterState ? (
-                          <>
-                            <th style={{ width: '14%', textAlign: 'right' }}>IGST Rate</th>
-                            <th style={{ width: '14%', textAlign: 'right' }}>IGST Amount</th>
-                          </>
-                        ) : (
-                          <>
-                            <th style={{ width: '10%', textAlign: 'right' }}>CGST %</th>
-                            <th style={{ width: '11%', textAlign: 'right' }}>CGST Amt</th>
-                            <th style={{ width: '10%', textAlign: 'right' }}>SGST %</th>
-                            <th style={{ width: '11%', textAlign: 'right' }}>SGST Amt</th>
-                          </>
-                        )}
-                        <th style={{ width: '14%', textAlign: 'right' }}>Total Tax</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {gstDetails.rows.map((row, idx) => (
-                        <tr key={idx}>
-                          <td style={{ fontWeight: 800, color: '#1e293b' }}>{row.sac}</td>
-                          <td style={{ fontWeight: 600 }}>{row.category}</td>
-                          <td className="amount">{fmt(row.taxableAmount)}</td>
+                      <thead>
+                        <tr>
+                          <th style={{ width: '10%' }}>SAC/HSN</th>
+                          <th style={{ width: '32%' }}>Service Description</th>
+                          <th style={{ width: '14%', textAlign: 'right' }}>Taxable Value</th>
                           {gstDetails.isInterState ? (
                             <>
-                              <td style={{ textAlign: 'right' }}>{row.igstRate}%</td>
-                              <td className="amount">{fmt(row.igstAmount)}</td>
+                              <th style={{ width: '14%', textAlign: 'right' }}>IGST Rate</th>
+                              <th style={{ width: '14%', textAlign: 'right' }}>IGST Amount</th>
                             </>
                           ) : (
                             <>
-                              <td style={{ textAlign: 'right' }}>{row.cgstRate}%</td>
-                              <td className="amount">{fmt(row.cgstAmount)}</td>
-                              <td style={{ textAlign: 'right' }}>{row.sgstRate}%</td>
-                              <td className="amount">{fmt(row.sgstAmount)}</td>
+                              <th style={{ width: '10%', textAlign: 'right' }}>CGST %</th>
+                              <th style={{ width: '11%', textAlign: 'right' }}>CGST Amt</th>
+                              <th style={{ width: '10%', textAlign: 'right' }}>SGST %</th>
+                              <th style={{ width: '11%', textAlign: 'right' }}>SGST Amt</th>
                             </>
                           )}
-                          <td className="amount" style={{ color: '#b45309', fontWeight: 800 }}>
-                            {fmt(row.totalTax)}
+                          <th style={{ width: '14%', textAlign: 'right' }}>Total Tax</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {gstDetails.rows.map((row, idx) => (
+                          <tr key={idx}>
+                            <td style={{ fontWeight: 800, color: '#1e293b' }}>{row.sac}</td>
+                            <td style={{ fontWeight: 600 }}>{row.category}</td>
+                            <td className="amount">{fmt(row.taxableAmount)}</td>
+                            {gstDetails.isInterState ? (
+                              <>
+                                <td style={{ textAlign: 'right' }}>{row.igstRate}%</td>
+                                <td className="amount">{fmt(row.igstAmount)}</td>
+                              </>
+                            ) : (
+                              <>
+                                <td style={{ textAlign: 'right' }}>{row.cgstRate}%</td>
+                                <td className="amount">{fmt(row.cgstAmount)}</td>
+                                <td style={{ textAlign: 'right' }}>{row.sgstRate}%</td>
+                                <td className="amount">{fmt(row.sgstAmount)}</td>
+                              </>
+                            )}
+                            <td className="amount" style={{ color: '#b45309', fontWeight: 800 }}>
+                              {fmt(row.totalTax)}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className="total-row">
+                          <td colSpan={2} style={{ fontWeight: 900, textTransform: 'uppercase' }}>
+                            Total Taxable & Taxes
+                          </td>
+                          <td className="amount" style={{ fontWeight: 900 }}>
+                            {fmt(gstDetails.totalTaxable)}
+                          </td>
+                          {gstDetails.isInterState ? (
+                            <>
+                              <td></td>
+                              <td className="amount" style={{ fontWeight: 900 }}>
+                                {fmt(gstDetails.totalIgst)}
+                              </td>
+                            </>
+                          ) : (
+                            <>
+                              <td></td>
+                              <td className="amount" style={{ fontWeight: 900 }}>
+                                {fmt(gstDetails.totalCgst)}
+                              </td>
+                              <td></td>
+                              <td className="amount" style={{ fontWeight: 900 }}>
+                                {fmt(gstDetails.totalSgst)}
+                              </td>
+                            </>
+                          )}
+                          <td className="amount" style={{ color: '#b45309', fontWeight: 900, fontSize: '11px' }}>
+                            {fmt(gstDetails.grandTax)}
                           </td>
                         </tr>
-                      ))}
-                      <tr className="total-row">
-                        <td colSpan={2} style={{ fontWeight: 900, textTransform: 'uppercase' }}>
-                          Total Taxable & Taxes
-                        </td>
-                        <td className="amount" style={{ fontWeight: 900 }}>
-                          {fmt(gstDetails.totalTaxable)}
-                        </td>
-                        {gstDetails.isInterState ? (
-                          <>
-                            <td></td>
-                            <td className="amount" style={{ fontWeight: 900 }}>
-                              {fmt(gstDetails.totalIgst)}
-                            </td>
-                          </>
-                        ) : (
-                          <>
-                            <td></td>
-                            <td className="amount" style={{ fontWeight: 900 }}>
-                              {fmt(gstDetails.totalCgst)}
-                            </td>
-                            <td></td>
-                            <td className="amount" style={{ fontWeight: 900 }}>
-                              {fmt(gstDetails.totalSgst)}
-                            </td>
-                          </>
-                        )}
-                        <td className="amount" style={{ color: '#b45309', fontWeight: 900, fontSize: '11px' }}>
-                          {fmt(gstDetails.grandTax)}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
+                      </tbody>
+                    </table>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '10px', color: '#475569', background: '#fffbeb', border: '1px dashed #fcd34d', padding: '6px 10px', borderRadius: '6px', marginTop: '4px' }}>
                     <span><strong>Total GST Tax (in Words):</strong> {gstDetails.taxInWords}</span>
@@ -1347,7 +1424,9 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                   const stayTxns = folio.transactions.filter(
                     (t) => t.debitAmount > 0 && t.sourceModule !== 'POS' && t.sourceModule !== 'ROOM_SERVICE' && t.sourceModule !== 'GST'
                   );
-                  const roomStayAmount = stayTxns.reduce((sum, t) => sum + t.debitAmount, 0) || Number(folio.reservation?.totalAmount || 0);
+                  const roomStayAmount = isRestaurantOrder
+                    ? 0
+                    : (stayTxns.reduce((sum, t) => sum + t.debitAmount, 0) || Number(folio.reservation?.totalAmount || 0));
 
                   const fnbAmount = folio.posOrders?.reduce((sum, o) => sum + Number(o.grandTotal || 0), 0) ||
                     folio.transactions.filter(t => t.debitAmount > 0 && (t.sourceModule === 'POS' || t.sourceModule === 'ROOM_SERVICE')).reduce((sum, t) => sum + t.debitAmount, 0);
@@ -1357,77 +1436,79 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                   return (
                     <div className="summary-table-container">
                       <div className="overflow-x-auto">
-                        <table className="summary-table min-w-[1200px]" style={{ width: '400px' }}>
-                        <tbody>
-                          <tr>
-                            <td>Room Stay Charges ({nights} Night{nights !== 1 ? 's' : ''}) [SAC 996311]</td>
-                            <td className="amount">{fmt(roomStayAmount)}</td>
-                          </tr>
-                          {fnbAmount > 0 && (
-                            <tr>
-                              <td>Food & Beverage Orders [SAC 996331]</td>
-                              <td className="amount">{fmt(fnbAmount)}</td>
-                            </tr>
-                          )}
-                          {gstDetails.grandTax > 0 && (
-                            <>
+                        <table className="summary-table w-full max-w-[440px]">
+                          <tbody>
+                            {!isRestaurantOrder && roomStayAmount > 0 && (
                               <tr>
-                                <td>Taxable Net Amount</td>
-                                <td className="amount">{fmt(gstDetails.totalTaxable)}</td>
+                                <td>Room Stay Charges ({nights} Night{nights !== 1 ? 's' : ''}) [SAC 996311]</td>
+                                <td className="amount">{fmt(roomStayAmount)}</td>
                               </tr>
-                              {gstDetails.isInterState ? (
+                            )}
+                            {fnbAmount > 0 && (
+                              <tr>
+                                <td>Food &amp; Beverage Orders [SAC 996331]</td>
+                                <td className="amount">{fmt(fnbAmount)}</td>
+                              </tr>
+                            )}
+                            {gstDetails.grandTax > 0 && (
+                              <>
                                 <tr>
-                                  <td style={{ color: '#92400e' }}>IGST (Inter-State Tax)</td>
-                                  <td className="amount" style={{ color: '#92400e' }}>{fmt(gstDetails.totalIgst)}</td>
+                                  <td>Taxable Net Amount</td>
+                                  <td className="amount">{fmt(gstDetails.totalTaxable)}</td>
                                 </tr>
-                              ) : (
-                                <>
+                                {gstDetails.isInterState ? (
                                   <tr>
-                                    <td style={{ color: '#92400e' }}>Central GST (CGST)</td>
-                                    <td className="amount" style={{ color: '#92400e' }}>{fmt(gstDetails.totalCgst)}</td>
+                                    <td style={{ color: '#92400e' }}>IGST (Inter-State Tax)</td>
+                                    <td className="amount" style={{ color: '#92400e' }}>{fmt(gstDetails.totalIgst)}</td>
                                   </tr>
-                                  <tr>
-                                    <td style={{ color: '#92400e' }}>State GST (SGST)</td>
-                                    <td className="amount" style={{ color: '#92400e' }}>{fmt(gstDetails.totalSgst)}</td>
-                                  </tr>
-                                </>
-                              )}
-                              <tr style={{ background: '#fffbeb', borderTop: '1px dashed #fcd34d' }}>
-                                <td style={{ color: '#b45309', fontWeight: 800 }}>Total GST Tax Amount</td>
-                                <td className="amount" style={{ color: '#b45309', fontWeight: 800 }}>{fmt(gstDetails.grandTax)}</td>
+                                ) : (
+                                  <>
+                                    <tr>
+                                      <td style={{ color: '#92400e' }}>Central GST (CGST)</td>
+                                      <td className="amount" style={{ color: '#92400e' }}>{fmt(gstDetails.totalCgst)}</td>
+                                    </tr>
+                                    <tr>
+                                      <td style={{ color: '#92400e' }}>State GST (SGST)</td>
+                                      <td className="amount" style={{ color: '#92400e' }}>{fmt(gstDetails.totalSgst)}</td>
+                                    </tr>
+                                  </>
+                                )}
+                                <tr style={{ background: '#fffbeb', borderTop: '1px dashed #fcd34d' }}>
+                                  <td style={{ color: '#b45309', fontWeight: 800 }}>Total GST Tax Amount</td>
+                                  <td className="amount" style={{ color: '#b45309', fontWeight: 800 }}>{fmt(gstDetails.grandTax)}</td>
+                                </tr>
+                              </>
+                            )}
+                            <tr className="grand-total" style={{ borderTop: '2px solid #cbd5e1' }}>
+                              <td style={{ fontWeight: 900 }}>Total Bill Amount</td>
+                              <td className="amount" style={{ fontWeight: 900 }}>{fmt(folio.totalCharges)}</td>
+                            </tr>
+                            {paymentTxns.map((p) => (
+                              <tr key={p.id} style={{ background: '#f0fdf4' }}>
+                                <td style={{ color: '#166534', fontSize: '10px' }}>
+                                  Paid: {p.description || 'Payment Settlement'}
+                                </td>
+                                <td className="amount" style={{ color: '#166534' }}>
+                                  {fmt(p.creditAmount)}
+                                </td>
                               </tr>
-                            </>
-                          )}
-                          <tr className="grand-total" style={{ borderTop: '2px solid #cbd5e1' }}>
-                            <td style={{ fontWeight: 900 }}>Total Bill Amount</td>
-                            <td className="amount" style={{ fontWeight: 900 }}>{fmt(folio.totalCharges)}</td>
-                          </tr>
-                          {paymentTxns.map((p) => (
-                            <tr key={p.id} style={{ background: '#f0fdf4' }}>
-                              <td style={{ color: '#166534', fontSize: '10px' }}>
-                                Paid: {p.description || 'Payment Settlement'}
+                            ))}
+                            {paymentTxns.length === 0 && folio.totalPayments > 0 && (
+                              <tr style={{ background: '#f0fdf4' }}>
+                                <td style={{ color: '#166534' }}>Total Payments / Settled</td>
+                                <td className="amount" style={{ color: '#166534' }}>{fmt(folio.totalPayments)}</td>
+                              </tr>
+                            )}
+                            <tr className={folio.closingBalance <= 0 ? 'settled-row' : 'due-row'}>
+                              <td style={{ fontWeight: 800 }}>
+                                {folio.closingBalance <= 0 ? 'PAYMENT STATUS' : 'BALANCE DUE'}
                               </td>
-                              <td className="amount" style={{ color: '#166534' }}>
-                                {fmt(p.creditAmount)}
+                              <td className="amount" style={{ fontWeight: 800 }}>
+                                {folio.closingBalance <= 0 ? '₹0.00 (PAID / FULLY SETTLED)' : fmt(folio.closingBalance)}
                               </td>
                             </tr>
-                          ))}
-                          {paymentTxns.length === 0 && folio.totalPayments > 0 && (
-                            <tr style={{ background: '#f0fdf4' }}>
-                              <td style={{ color: '#166534' }}>Total Payments / Settled</td>
-                              <td className="amount" style={{ color: '#166534' }}>{fmt(folio.totalPayments)}</td>
-                            </tr>
-                          )}
-                          <tr className={folio.closingBalance <= 0 ? 'settled-row' : 'due-row'}>
-                            <td style={{ fontWeight: 800 }}>
-                              {folio.closingBalance <= 0 ? 'PAYMENT STATUS' : 'BALANCE DUE'}
-                            </td>
-                            <td className="amount" style={{ fontWeight: 800 }}>
-                              {folio.closingBalance <= 0 ? '₹0.00 (PAID / FULLY SETTLED)' : fmt(folio.closingBalance)}
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
+                          </tbody>
+                        </table>
                       </div>
                     </div>
                   );

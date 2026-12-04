@@ -127,9 +127,9 @@ export async function GET(request: NextRequest) {
       take: 100
     })
 
-    // Fetch payment modes to map IDs to names
+    // Fetch payment modes across organization properties to map IDs to names
     const paymentModes = await prisma.paymentMode.findMany({
-      where: { propertyId: session.propertyId! }
+      where: getMultiTenantWhere(session, propertyIdParam)
     });
     const modeMap = new Map<string, any>(paymentModes.map((m: any) => [m.id, m]));
 
@@ -140,7 +140,12 @@ export async function GET(request: NextRequest) {
       where: {
         OR: [
           { sourceId: { in: invoiceIds }, sourceType: 'INVOICE' },
-          { sourceId: { in: posOrderIds }, sourceType: 'POS_ORDER' }
+          ...(posOrderIds.length > 0
+            ? [
+                { sourceId: { in: posOrderIds }, sourceType: 'POS_ORDER' },
+                { orderId: { in: posOrderIds } }
+              ]
+            : [])
         ]
       }
     });
@@ -149,9 +154,12 @@ export async function GET(request: NextRequest) {
     const enhancedInvoices = invoices.map((inv: any) => {
       const invSettlements = settlements.filter((s: any) => 
         (s.sourceId === inv.id && s.sourceType === 'INVOICE') ||
-        (inv.posOrderId && s.sourceId === inv.posOrderId && s.sourceType === 'POS_ORDER')
+        (inv.posOrderId && (s.sourceId === inv.posOrderId || s.orderId === inv.posOrderId))
       );
-      const paidAmount = invSettlements.reduce((sum: any, s: any) => sum + s.paidAmount, 0);
+      let paidAmount = invSettlements.reduce((sum: any, s: any) => sum + (s.paidAmount || 0), 0);
+      if (paidAmount === 0 && inv.paymentStatus === 'PAID') {
+        paidAmount = inv.totalAmount || 0;
+      }
       
       let paymentMethod = 'Pay Later';
       if (inv.paymentStatus === 'PAID' || paidAmount > 0) {
@@ -171,7 +179,7 @@ export async function GET(request: NextRequest) {
       return {
         ...inv,
         paidAmount,
-        dueAmount: inv.totalAmount - paidAmount,
+        dueAmount: Math.max(0, (inv.totalAmount || 0) - paidAmount),
         paymentMethod
       };
     });

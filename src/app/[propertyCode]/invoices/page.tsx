@@ -363,11 +363,14 @@ export default function InvoicesPage() {
   const totalAmountSum = filteredInvoices.reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
   const totalGstSum    = filteredInvoices.reduce((sum, inv) => sum + (inv.taxAmount || 0), 0);
   const cashAmountSum  = filteredInvoices
-    .filter(inv => (inv.paymentMethod || 'Cash') === 'Cash')
-    .reduce((sum, inv) => sum + (inv.paidAmount || inv.totalAmount || 0), 0);
+    .filter(inv => (inv.paymentMethod || '').toLowerCase().includes('cash'))
+    .reduce((sum, inv) => sum + (inv.paidAmount ?? inv.totalAmount ?? 0), 0);
   const onlineAmountSum = filteredInvoices
-    .filter(inv => ['Credit Card', 'UPI / QR', 'Pay Later'].includes(inv.paymentMethod || ''))
-    .reduce((sum, inv) => sum + (inv.paidAmount || inv.totalAmount || 0), 0);
+    .filter(inv => {
+      const pm = (inv.paymentMethod || '').toLowerCase();
+      return !pm.includes('cash') && !pm.includes('pay later') && !pm.includes('unpaid') && (inv.paidAmount || 0) > 0;
+    })
+    .reduce((sum, inv) => sum + (inv.paidAmount || 0), 0);
 
   return (
     <div className="space-y-8">

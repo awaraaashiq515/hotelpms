@@ -11,6 +11,7 @@ import { PrintKOT } from '@/components/kots/PrintKOT';
 import { useRouter } from 'next/navigation';
 import { use } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
+import { resolveOrderSource } from '@/lib/order-source';
 
 const STATUS_COLORS: Record<string, string> = {
   NEW: 'bg-pos-primary/10 text-pos-primary border-pos-primary/20',
@@ -188,7 +189,13 @@ export default function KotDetailPage({ params }: { params: Promise<{ id: string
           })()}</span></div>
           <div class="header-info"><span>KOT NO:</span> <span style="font-size: 20px;">${seqNum || kot?.kotNo?.replace(/\D/g, '').slice(-4)}</span></div>
           <div class="header-info"><span>TIME:</span> <span>${new Date(kot?.createdAt || Date.now()).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span></div>
-          <div class="header-info"><span>TABLE:</span> <span style="font-size: 18px;">${kot?.tableNo || kot?.order?.tableNo || 'WALK-IN'}</span></div>
+          <div class="header-info"><span>SOURCE:</span> <span style="font-size: 18px;">${resolveOrderSource({
+            orderType: kot?.order?.orderType,
+            tableNo: kot?.tableNo || kot?.order?.tableNo,
+            roomId: kot?.roomId || (kot as any)?.order?.roomId,
+            room: (kot as any)?.room,
+            table: (kot as any)?.table,
+          }).label}</span></div>
           ${floorName ? `
           <div class="header-info"><span>SECTION:</span> <span style="font-size: 16px;">${floorName}</span></div>
           ` : ''}
@@ -279,11 +286,13 @@ export default function KotDetailPage({ params }: { params: Promise<{ id: string
               {[
                 {
                   label: 'Source',
-                  value: kot.tableNo
-                    ? `Table: ${kot.tableNo}`
-                    : kot.roomId
-                    ? `Room: ${kot.roomId}`
-                    : 'Takeaway',
+                  value: resolveOrderSource({
+                    orderType: kot.order?.orderType,
+                    tableNo: kot.tableNo || kot.order?.tableNo,
+                    roomId: kot.roomId || (kot as any).order?.roomId,
+                    room: (kot as any).room,
+                    table: (kot as any).table,
+                  }).label,
                   icon: MapPin,
                   color: 'text-indigo-500 bg-indigo-50',
                 },

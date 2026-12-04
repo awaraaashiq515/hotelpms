@@ -383,13 +383,15 @@ export const HotelSidebar: React.FC = () => {
       { name: 'Waste Management',       path: '/hotel/pos/waste-management',                  icon: Trash2 },
       // ── Billing & Payments ──
       { name: 'Day Closing',            path: '/hotel/pos/day-closing',                       icon: Moon },
-      { name: 'Invoices',               path: '/hotel/invoices',                              icon: FileText },
+      { name: 'Invoices',               path: '/hotel/pos/invoices',                          icon: FileText },
       // ── Inventory & Menu ──
       { name: 'Restaurant Inventory',   path: '/hotel/inventory',                             icon: Package },
       { name: 'Menu Items',             path: '/hotel/pos/products',                          icon: MenuIcon },
       { name: 'Menu Categories',        path: '/hotel/pos/categories',                        icon: Layers },
       { name: 'QR Gallery',             path: '/hotel/pos/tables/qr-gallery',                 icon: Printer },
       { name: 'QR Downloads',           path: '/hotel/pos/qr-download',                       icon: Download },
+      // ── Settings ──
+      { name: 'Restaurant Settings',    path: '/hotel/pos/settings',                          icon: Settings },
     ],
   } : null;
 

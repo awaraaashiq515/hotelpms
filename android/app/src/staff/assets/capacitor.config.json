@@ -1,0 +1,15 @@
+{
+	"appId": "com.ordermint.staff",
+	"appName": "OrderMint Staff",
+	"webDir": "public",
+	"server": {
+		"androidScheme": "https",
+		"cleartext": true,
+		"url": "https://ordermintpms.tech/staff-app",
+		"allowNavigation": [
+			"ordermintpms.tech",
+			"*.ordermintpms.tech"
+		]
+	},
+	"appendUserAgent": "Capacitor OrderMintStaffApp"
+}

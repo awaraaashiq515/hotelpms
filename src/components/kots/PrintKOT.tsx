@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { KotTicket } from '@/lib/api/kots';
+import { resolveOrderSource } from '@/lib/order-source';
 
 interface PrintKotProps {
   kot: KotTicket;
@@ -37,11 +38,13 @@ export const PrintKOT: React.FC<PrintKotProps> = ({ kot, seqNum }) => {
         <div className="flex justify-between text-sm">
           <span className="font-bold uppercase text-gray-500">Source</span>
           <span className="font-bold">
-            {kot.tableNo
-              ? `Table: ${kot.tableNo}`
-              : kot.roomId
-              ? `Room: ${kot.roomId}`
-              : 'Takeaway'}
+            {resolveOrderSource({
+              orderType: kot.order?.orderType,
+              tableNo: kot.tableNo || kot.order?.tableNo,
+              roomId: kot.roomId || (kot as any).order?.roomId,
+              room: (kot as any).room,
+              table: (kot as any).table,
+            }).label}
           </span>
         </div>
         {floorName && (

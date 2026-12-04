@@ -106,17 +106,20 @@ export function getNotificationRoute(type: string, title: string, message: strin
   if (text.includes('maintenance') || text.includes('repair') || text.includes('wrench') || text.includes('broken')) {
     return '/hotel/maintenance';
   }
-  if (text.includes('kot') || text.includes('kitchen order')) {
-    return '/hotel/pos/kots';
-  }
-  if (text.includes('table') || text.includes('dine-in') || text.includes('waiter call') || text.includes('assistance')) {
-    return '/hotel/pos/tables';
-  }
   if (text.includes('room service') || text.includes('room order') || text.includes('room_service')) {
     return '/hotel/room-service';
   }
   if (text.includes('escalated') || text.includes('escalation') || text.includes('unresponded')) {
     return '/hotel/room-service';
+  }
+  if (text.includes('kot') || text.includes('kitchen order')) {
+    return '/hotel/pos/kots';
+  }
+  if (text.includes('takeaway') || text.includes('take away') || text.includes('pickup') || text.includes('home delivery')) {
+    return '/hotel/pos/orders';
+  }
+  if (text.includes('table') || text.includes('dine-in') || text.includes('waiter call') || text.includes('assistance')) {
+    return '/hotel/pos/tables';
   }
   if (text.includes('order') || text.includes('pos order') || text.includes('food') || text.includes('takeaway')) {
     return '/hotel/pos/orders';

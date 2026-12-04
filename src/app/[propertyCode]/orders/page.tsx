@@ -335,6 +335,8 @@ export default function OrdersPage() {
                       <td className="px-5 py-4">
                         <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-md ${
                           bill.orderType === 'DINE_IN' ? 'bg-pos-primary/10 text-pos-primary'
+                            : bill.orderType === 'ROOM_SERVICE' ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400'
+                            : bill.orderType === 'TAKEAWAY' ? 'bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400'
                             : bill.orderType === 'DELIVERY' ? 'bg-orange-50 dark:bg-orange-950/30 text-orange-600 dark:text-orange-400'
                             : 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
                         }`}>

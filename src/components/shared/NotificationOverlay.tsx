@@ -208,7 +208,20 @@ export function NotificationOverlay() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between mb-1">
                     <h3 className="text-[10px] font-black text-slate-900 dark:text-white uppercase truncate pr-4">
-                      {(metadata as any).tableName ? `Table ${(metadata as any).tableName}` : notification.title}
+                      {(() => {
+                        const meta = metadata as any;
+                        if (meta.locationLabel) return meta.locationLabel;
+                        if (meta.roomNumber) return `Room ${String(meta.roomNumber).replace(/^room\s+/i, '')}`;
+                        const tName = String(meta.tableName || '').trim();
+                        if (tName) {
+                          const lower = tName.toLowerCase();
+                          if (lower.includes('take away') || lower.includes('takeaway') || lower.includes('pickup') || lower.includes('delivery') || lower.startsWith('room')) {
+                            return tName;
+                          }
+                          return tName.toLowerCase().startsWith('table') ? tName : `Table ${tName}`;
+                        }
+                        return notification.title;
+                      })()}
                     </h3>
                     <button onClick={() => dismissNotification(notification.id)} className="text-slate-300 hover:text-slate-500">
                       <X size={14} />

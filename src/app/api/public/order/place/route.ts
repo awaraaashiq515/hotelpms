@@ -276,7 +276,9 @@ export async function POST(request: NextRequest) {
         tableId: orderTypeParam === 'DINE_IN' ? tableId : null,
         metadata: {
           tableId: orderTypeParam === 'DINE_IN' ? tableId : null,
-          tableName: orderTypeParam === 'DINE_IN' ? table.name : (orderTypeParam === 'DELIVERY' ? 'Delivery' : 'Take Away'),
+          tableName: orderTypeParam === 'DINE_IN' ? table.name : null,
+          orderType: orderTypeParam,
+          locationLabel,
           floorName: orderTypeParam === 'DINE_IN' ? table.floor.name : null,
           amount: grandTotal,
           orderId: order!.id,
@@ -300,8 +302,10 @@ export async function POST(request: NextRequest) {
           metadata: {
             kotId: kotTicket.id,
             orderId: order!.id,
+            orderType: orderTypeParam,
             tableId: orderTypeParam === 'DINE_IN' ? tableId : null,
             tableName: orderTypeParam === 'DINE_IN' ? table.name : null,
+            locationLabel,
             kotNo: kotTicket.kotNo,
             hasBarItems,
             hasKitchenItems,
@@ -321,7 +325,9 @@ export async function POST(request: NextRequest) {
           tableId: orderTypeParam === 'DINE_IN' ? tableId : null,
           metadata: {
             tableId: orderTypeParam === 'DINE_IN' ? tableId : null,
-            tableName: orderTypeParam === 'DINE_IN' ? table.name : (orderTypeParam === 'DELIVERY' ? 'Delivery' : 'Take Away'),
+            tableName: orderTypeParam === 'DINE_IN' ? table.name : null,
+            orderType: orderTypeParam,
+            locationLabel,
             floorName: orderTypeParam === 'DINE_IN' ? table.floor.name : null,
             amount: grandTotal,
             orderId: order!.id,

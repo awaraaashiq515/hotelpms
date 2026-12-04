@@ -9,6 +9,7 @@ import { DashboardAdminTopNavbar } from '@/components/layout/dashboard-admin-top
 import { SupplierShell } from '@/components/layout/supplier-shell';
 import { HotelAdminSidebar } from '@/components/layout/hotel-admin-sidebar';
 import { HotelAdminMobileNav } from '@/components/layout/hotel-admin-mobile-nav';
+import { useTheme } from '@/components/providers/ThemeProvider';
 
 interface DashboardShellProps {
   children: React.ReactNode;
@@ -18,6 +19,7 @@ interface DashboardShellProps {
 export const DashboardShell: React.FC<DashboardShellProps> = ({ children, session }) => {
   const pathname = usePathname();
   const router = useRouter();
+  const { theme } = useTheme();
 
   // Extract relative path without property code prefix (if present)
   // e.g., /ashoka-dhaba/kitchen-display -> /kitchen-display
@@ -26,6 +28,19 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({ children, sessio
 
   // Hotel Admin: any /hoteladmin page gets a dedicated sidebar
   const isHotelAdminRoute = pathname.includes('/hoteladmin');
+
+  // Force dark mode automatically on all /hoteladmin routes without overwriting
+  // the user's saved theme preference for other routes.
+  useEffect(() => {
+    if (!isHotelAdminRoute) return;
+    const root = document.documentElement;
+    root.classList.add('dark');
+    root.style.colorScheme = 'dark';
+    return () => {
+      root.classList.toggle('dark', theme === 'dark');
+      root.style.colorScheme = theme === 'dark' ? 'dark' : 'light';
+    };
+  }, [isHotelAdminRoute, theme]);
 
   // Normal logic: Admins get Admin Hub, others get POS
   const isAdminRole = session.role === 'RESTAURANTS_ADMIN' || session.role === 'SUPER_ADMIN' || session.role === 'HOTEL_ADMIN';
@@ -105,7 +120,10 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({ children, sessio
       : <DashboardAdminSidebar />;
 
   return (
-    <div className="h-screen flex flex-col bg-[#f8fafc] dark:bg-[#090d16] text-slate-900 dark:text-slate-100 selection:bg-indigo-600 selection:text-white overflow-hidden relative">
+    <div
+      className={`h-screen flex flex-col bg-[#f8fafc] dark:bg-[#090d16] text-slate-900 dark:text-slate-100 selection:bg-indigo-600 selection:text-white overflow-hidden relative ${isHotelAdminRoute ? 'dark' : ''}`}
+      style={isHotelAdminRoute ? { colorScheme: 'only dark' } : undefined}
+    >
       {navBar}
       
       <div className="flex flex-1 overflow-hidden h-[calc(100vh-64px)] lg:h-[calc(100vh-80px)]">

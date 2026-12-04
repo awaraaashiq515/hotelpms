@@ -56,18 +56,35 @@ export async function POST(
 
       // Notify management about cancellation
       try {
-        const kot = await tx.kotTicket.findUnique({ where: { id: kotId } });
+        const kot = await tx.kotTicket.findUnique({
+          where: { id: kotId },
+          include: {
+            order: { select: { orderType: true, tableNo: true, roomId: true, parkingSlotId: true } },
+            table: { select: { name: true } },
+          }
+        });
         if (kot) {
+          const { resolveOrderSource } = await import('@/lib/order-source');
+          const sourceInfo = resolveOrderSource({
+            orderType: (kot as any).order?.orderType,
+            tableNo: kot.tableNo || (kot as any).order?.tableNo,
+            roomId: (kot as any).roomId || (kot as any).order?.roomId,
+            table: (kot as any).table,
+            parkingSlotId: (kot as any).parkingSlotId || (kot as any).order?.parkingSlotId,
+          });
           await createNotification({
             propertyId: kot.propertyId,
-            title: 'KOT Item Cancelled',
-            message: `"${item.itemName}" cancelled from KOT #${kot.kotNo} at Table ${kot.tableNo || 'N/A'}. Reason: ${reason || 'Not provided'}`,
+            title: `KOT Item Cancelled – ${sourceInfo.label}`,
+            message: `"${item.itemName}" cancelled from KOT #${kot.kotNo} (${sourceInfo.label}). Reason: ${reason || 'Not provided'}`,
             type: 'CANCELLATION',
             priority: 'URGENT',
+            tableId: kot.restaurantTableId || null,
             metadata: {
               kotId,
               itemId,
               itemName: item.itemName,
+              orderType: (kot as any).order?.orderType || null,
+              locationLabel: sourceInfo.label,
               reason,
               link: '/kots'
             }

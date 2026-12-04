@@ -216,7 +216,9 @@ export async function POST(request: NextRequest) {
         priority: 'URGENT',
         metadata: {
           tableId: null,
-          tableName: label,
+          tableName: null,
+          orderType,
+          locationLabel: label,
           floorName: null,
           amount: grandTotal,
           orderId: order.id,

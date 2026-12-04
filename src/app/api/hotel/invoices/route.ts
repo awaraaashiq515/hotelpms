@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { previewFolio } from '@/lib/hotel/folio-service';
+import { resolveOrderSource } from '@/lib/order-source';
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,6 +13,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const propertyIdParam = searchParams.get('propertyId');
     const type = searchParams.get('type'); // 'ALL' | 'B2B' | 'B2C'
+    const sourceFilter = searchParams.get('source'); // 'ALL' | 'HOTEL' | 'RESTAURANT'
     const statusParam = searchParams.get('status'); // 'ALL' | 'PAID' | 'PARTIAL' | 'DUE' | 'COMPLIMENTARY' | 'PROFORMA'
     const search = searchParams.get('search')?.trim().toLowerCase();
     const startDateParam = searchParams.get('startDate');
@@ -54,10 +56,59 @@ export async function GET(request: NextRequest) {
             transactions: true,
           }
         },
-        items: true,
+        items: {
+          include: {
+            product: { select: { name: true } },
+          },
+        },
       },
       orderBy: { invoiceDate: 'desc' }
     });
+
+    // Fetch settlements, payment modes & POS order metadata for Restaurant / non-folio invoices
+    const restInvoices = dbInvoices.filter((inv) => !inv.folioId);
+    const restInvoiceIds = restInvoices.map((inv) => inv.id);
+    const restPosOrderIds = restInvoices.map((inv) => inv.posOrderId).filter(Boolean) as string[];
+
+    const [restSettlements, restPosOrders] = await Promise.all([
+      restInvoiceIds.length > 0 || restPosOrderIds.length > 0
+        ? prisma.settlement.findMany({
+            where: {
+              OR: [
+                ...(restInvoiceIds.length > 0 ? [{ sourceId: { in: restInvoiceIds } }] : []),
+                ...(restPosOrderIds.length > 0 ? [{ orderId: { in: restPosOrderIds } }] : []),
+              ],
+            },
+          })
+        : Promise.resolve([]),
+      restPosOrderIds.length > 0
+        ? prisma.posOrder.findMany({
+            where: { id: { in: restPosOrderIds } },
+            select: {
+              id: true,
+              orderNo: true,
+              orderType: true,
+              tableNo: true,
+              roomId: true,
+              deliveryCustomerName: true,
+              deliveryPhone: true,
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const paymentModeIds = Array.from(
+      new Set(restSettlements.map((s) => s.paymentModeId).filter(Boolean) as string[])
+    );
+    const paymentModes =
+      paymentModeIds.length > 0
+        ? await prisma.paymentMode.findMany({
+            where: { id: { in: paymentModeIds } },
+            select: { id: true, name: true, type: true },
+          })
+        : [];
+    const paymentModeMap = new Map(paymentModes.map((pm) => [pm.id, pm]));
+    const posOrderMap = new Map(restPosOrders.map((o) => [o.id, o]));
 
     // 2. Fetch Active Open Folios (In-house guests who have NOT checked out yet)
     // These are labeled strictly as PROFORMA / ESTIMATES (H7)
@@ -87,6 +138,8 @@ export async function GET(request: NextRequest) {
       const reservation = inv.folio?.reservation;
       const guest = inv.guest || inv.folio?.guest;
       const items = inv.items || [];
+      const isRestaurant = !inv.folioId;
+      const posOrder = inv.posOrderId ? posOrderMap.get(inv.posOrderId) : null;
 
       const gstNumber = (reservation?.gstNumber || guest?.gstNumber || '').trim().toUpperCase();
       const companyName = (reservation?.companyName || guest?.companyName || '').trim();
@@ -101,32 +154,75 @@ export async function GET(request: NextRequest) {
       const taxableAmount = isComplimentary ? 0 : (inv.subtotal || Math.max(0, inv.totalAmount - totalTax));
       const totalAmount = isComplimentary ? 0 : inv.totalAmount;
 
-      const creditTransactions = inv.folio?.transactions.filter((t) => t.txnType === 'CREDIT' || t.creditAmount > 0) || [];
       let cashPaid = 0;
       let onlinePaid = 0;
-      creditTransactions.forEach((t) => {
-        const desc = (t.description || '').toUpperCase();
-        if (desc.includes('CASH')) cashPaid += t.creditAmount;
-        else onlinePaid += t.creditAmount;
-      });
+
+      if (isRestaurant) {
+        const invSettlements = restSettlements.filter(
+          (s) => s.sourceId === inv.id || (inv.posOrderId && s.orderId === inv.posOrderId)
+        );
+        invSettlements.forEach((s) => {
+          const pm = s.paymentModeId ? paymentModeMap.get(s.paymentModeId) : null;
+          const modeStr = `${pm?.type || ''} ${pm?.name || ''}`.toUpperCase();
+          const amt = Number(s.paidAmount || 0);
+          if (modeStr.includes('CASH')) cashPaid += amt;
+          else if (amt > 0) onlinePaid += amt;
+        });
+        if (cashPaid === 0 && onlinePaid === 0 && inv.paymentStatus === 'PAID' && totalAmount > 0) {
+          onlinePaid = totalAmount;
+        }
+      } else {
+        const creditTransactions = inv.folio?.transactions.filter((t) => t.txnType === 'CREDIT' || t.creditAmount > 0) || [];
+        creditTransactions.forEach((t) => {
+          const desc = (t.description || '').toUpperCase();
+          if (desc.includes('CASH')) cashPaid += t.creditAmount;
+          else onlinePaid += t.creditAmount;
+        });
+      }
+
+      const totalPaid = isComplimentary ? 0 : (cashPaid + onlinePaid);
+      const dueBalance = isComplimentary ? 0 : Math.max(0, totalAmount - totalPaid);
+      const normalizedStatus = isComplimentary
+        ? 'COMPLIMENTARY'
+        : isRestaurant
+        ? (dueBalance <= 0.5 && inv.paymentStatus === 'PAID' ? 'PAID' : totalPaid > 0 && dueBalance > 0.5 ? 'PARTIAL' : 'DUE')
+        : inv.paymentStatus;
 
       const room = reservation?.rooms?.[0]?.room;
+      const restSourceInfo = isRestaurant
+        ? resolveOrderSource({
+            orderType: inv.orderType || posOrder?.orderType,
+            tableNo: inv.tableNo || posOrder?.tableNo,
+            roomId: posOrder?.roomId,
+            deliveryCustomerName: posOrder?.deliveryCustomerName,
+          })
+        : null;
 
       return {
         id: inv.id,
-        folioId: inv.folioId || inv.id,
+        folioId: inv.folioId || null,
+        posOrderId: inv.posOrderId || null,
+        sourceType: (isRestaurant ? 'RESTAURANT' : 'HOTEL') as 'HOTEL' | 'RESTAURANT',
+        sourceLabel: isRestaurant ? restSourceInfo!.label : `Room ${room?.roomNumber || '—'}`,
+        orderType: inv.orderType || posOrder?.orderType || null,
+        tableNo: inv.tableNo || posOrder?.tableNo || null,
         invoiceNo: inv.invoiceNo,
-        folioNo: inv.folio?.folioNo || 'FOLIO-SETTLED',
-        bookingNo: reservation?.bookingNo || '—',
+        folioNo: isRestaurant ? (posOrder?.orderNo || 'POS-ORDER') : (inv.folio?.folioNo || 'FOLIO-SETTLED'),
+        bookingNo: isRestaurant ? (posOrder?.orderNo || '—') : (reservation?.bookingNo || '—'),
         invoiceDate: inv.invoiceDate.toISOString(),
         guestId: guest?.id,
-        guestName: `${guest?.firstName || ''} ${guest?.lastName || ''}`.trim() || 'Guest Customer',
-        guestMobile: guest?.mobile || '—',
+        guestName:
+          `${guest?.firstName || ''} ${guest?.lastName || ''}`.trim() ||
+          posOrder?.deliveryCustomerName ||
+          (isRestaurant ? 'Walk-in Guest' : 'Guest Customer'),
+        guestMobile: guest?.mobile || posOrder?.deliveryPhone || '—',
         guestEmail: guest?.email || '—',
         roomNumber: room?.roomNumber || '—',
-        roomTypeName: reservation?.roomType?.name || 'Standard',
+        roomTypeName: isRestaurant ? (restSourceInfo?.shortType || 'Restaurant') : (reservation?.roomType?.name || 'Standard'),
         arrivalDate: reservation?.arrivalDate || inv.invoiceDate,
         departureDate: reservation?.departureDate || inv.invoiceDate,
+        propertyName: inv.property?.name || null,
+        propertyTaxDetails: inv.property?.taxDetails || null,
         isB2B,
         companyName: companyName || null,
         gstNumber: gstNumber || null,
@@ -137,9 +233,9 @@ export async function GET(request: NextRequest) {
         totalTax,
         subtotal: taxableAmount,
         totalAmount,
-        totalPaid: isComplimentary ? 0 : (cashPaid + onlinePaid),
-        dueBalance: isComplimentary ? 0 : Math.max(0, totalAmount - (cashPaid + onlinePaid)),
-        paymentStatus: inv.paymentStatus,
+        totalPaid,
+        dueBalance,
+        paymentStatus: normalizedStatus,
         paymentMode: cashPaid > 0 && onlinePaid > 0 ? 'SPLIT' : cashPaid > 0 ? 'CASH' : onlinePaid > 0 ? 'ONLINE' : 'UNPAID',
         cashPaid: isComplimentary ? 0 : cashPaid,
         onlinePaid: isComplimentary ? 0 : onlinePaid,
@@ -147,6 +243,14 @@ export async function GET(request: NextRequest) {
         folioStatus: 'CLOSED',
         isProforma: false,
         isComplimentary,
+        items: items.map((it: any) => ({
+          id: it.id,
+          name: it.product?.name || it.description || 'Item',
+          qty: it.qty,
+          unitPrice: it.unitPrice,
+          taxAmount: it.taxAmount,
+          totalAmount: it.totalAmount,
+        })),
         rawFolio: inv.folio ? {
           ...inv.folio,
           guest: inv.folio.guest || guest,
@@ -190,6 +294,11 @@ export async function GET(request: NextRequest) {
       return {
         id: folio.id,
         folioId: folio.id,
+        posOrderId: null,
+        sourceType: 'HOTEL' as const,
+        sourceLabel: `Room ${room?.roomNumber || '—'}`,
+        orderType: null,
+        tableNo: null,
         invoiceNo: `PROFORMA-${folio.folioNo}`,
         folioNo: folio.folioNo,
         bookingNo: reservation?.bookingNo || '—',
@@ -231,8 +340,10 @@ export async function GET(request: NextRequest) {
 
     const allInvoices = [...dateFilteredSettled, ...dateFilteredOpen];
 
-    // Filter by type
+    // Filter by type & source
     let filtered = allInvoices;
+    if (sourceFilter === 'HOTEL') filtered = filtered.filter((i) => i.sourceType === 'HOTEL');
+    if (sourceFilter === 'RESTAURANT') filtered = filtered.filter((i) => i.sourceType === 'RESTAURANT');
     if (type === 'B2B') filtered = filtered.filter((i) => i.isB2B);
     if (type === 'B2C') filtered = filtered.filter((i) => !i.isB2B);
 
@@ -246,7 +357,8 @@ export async function GET(request: NextRequest) {
           i.guestName.toLowerCase().includes(search) ||
           i.invoiceNo.toLowerCase().includes(search) ||
           i.folioNo.toLowerCase().includes(search) ||
-          i.bookingNo.toLowerCase().includes(search)
+          i.bookingNo.toLowerCase().includes(search) ||
+          (i.sourceLabel || '').toLowerCase().includes(search)
       );
     }
 

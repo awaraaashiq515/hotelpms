@@ -148,14 +148,15 @@ function RestaurantPosWorkspace({ restaurantCode }: { restaurantCode: string | n
   const [activeCategory, setActiveCategory] = useState<string>('ALL');
   const [posSearch, setPosSearch] = useState<string>('');
   const [showRoomOrderModal, setShowRoomOrderModal] = useState(false);
+  const [showInvoicesModal, setShowInvoicesModal] = useState(false);
 
   const CATEGORIES = [
-    { id: 'ALL', label: 'All POS Pages', count: 31 },
+    { id: 'ALL', label: 'All POS Pages', count: 32 },
     { id: 'STATIONS', label: '⚡ Workstations', count: 6 },
     { id: 'ORDERS', label: '🛎️ Orders & KOTs', count: 6 },
     { id: 'DISPLAYS', label: '📺 Live Displays', count: 7 },
     { id: 'MENU', label: '📋 Menu & Floor', count: 8 },
-    { id: 'BILLING', label: '💳 Billing & Staff', count: 4 },
+    { id: 'BILLING', label: '💳 Billing & Staff', count: 5 },
   ];
 
   // Helper filter
@@ -399,6 +400,16 @@ function RestaurantPosWorkspace({ restaurantCode }: { restaurantCode: string | n
             title="Live POS Alerts & Orders"
           >
             <Bell size={15} className="text-amber-400" />
+          </Link>
+
+          {/* Restaurant Settings */}
+          <Link
+            href="/hotel/pos/settings"
+            className="flex items-center gap-1.5 h-9 px-3 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 text-slate-300 hover:text-orange-300 transition-all shrink-0"
+            title="Restaurant Settings (POS Profile, Bar/Cafe, UPI, Printers & Themes)"
+          >
+            <Settings size={14} className="text-orange-400" />
+            <span className="text-[11px] font-bold hidden sm:inline">Settings</span>
           </Link>
 
           {/* Support Phone */}
@@ -961,23 +972,24 @@ function RestaurantPosWorkspace({ restaurantCode }: { restaurantCode: string | n
                   Billing, Invoices & Staff
                 </span>
               </div>
-              <span className="text-[9px] text-slate-500 font-bold">4 Operations</span>
+              <span className="text-[9px] text-slate-500 font-bold">5 Operations</span>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <Link
-                href="/hotel/invoices"
-                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
+              <button
+                type="button"
+                onClick={() => setShowInvoicesModal(true)}
+                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group text-left cursor-pointer"
               >
                 <div className="w-8 h-8 rounded-lg bg-indigo-500/15 flex items-center justify-center text-indigo-400 group-hover:scale-110 transition-transform">
                   <FileText size={15} />
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                    Invoices & Bills
+                    Invoices &amp; Bills
                   </span>
-                  <span className="text-[9px] text-slate-500">GST tax invoices</span>
+                  <span className="text-[9px] text-slate-500">Hotel &amp; Restaurant GST bills</span>
                 </div>
-              </Link>
+              </button>
 
               <Link
                 href="/hotel/billing"
@@ -1023,6 +1035,21 @@ function RestaurantPosWorkspace({ restaurantCode }: { restaurantCode: string | n
                   <span className="text-[9px] text-slate-500">Rosters & shifts</span>
                 </div>
               </Link>
+
+              <Link
+                href="/hotel/pos/settings"
+                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 hover:bg-slate-800/60 transition-all group col-span-2"
+              >
+                <div className="w-8 h-8 rounded-lg bg-orange-500/15 flex items-center justify-center text-orange-400 group-hover:scale-110 transition-transform">
+                  <Settings size={15} />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                    Restaurant Settings
+                  </span>
+                  <span className="text-[9px] text-slate-500">POS profile, Bar/Cafe, UPI, printers &amp; themes</span>
+                </div>
+              </Link>
             </div>
           </div>
         )}
@@ -1033,6 +1060,78 @@ function RestaurantPosWorkspace({ restaurantCode }: { restaurantCode: string | n
         isOpen={showRoomOrderModal}
         onClose={() => setShowRoomOrderModal(false)}
       />
+
+      {/* ── Invoices & Bills Picker Modal (Restaurant / Hotel) ── */}
+      {showInvoicesModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowInvoicesModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-[#0d1122] border border-indigo-500/30 p-6 shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+                  <FileText size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">Invoices &amp; Bills</h3>
+                  <p className="text-[11px] text-slate-400">Choose which invoices to open</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowInvoicesModal(false)}
+                className="p-2 rounded-xl bg-slate-800/80 text-slate-400 hover:text-white hover:bg-slate-700 transition-all"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Restaurant Invoices -> dedicated /hotel/pos/invoices page */}
+              <Link
+                href="/hotel/pos/invoices"
+                onClick={() => setShowInvoicesModal(false)}
+                className="group flex flex-col items-center justify-center gap-3 p-5 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 hover:border-emerald-400 transition-all duration-200 text-center active:scale-95"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-300 group-hover:scale-110 transition-transform">
+                  <UtensilsCrossed size={24} />
+                </div>
+                <div>
+                  <p className="text-sm font-black text-white">Restaurant Invoices</p>
+                  <p className="text-[11px] text-emerald-200/75 mt-0.5">Dine-In, Takeaway &amp; POS Bills</p>
+                </div>
+              </Link>
+
+              {/* Hotel Invoices */}
+              <Link
+                href="/hotel/invoices?source=HOTEL"
+                onClick={() => setShowInvoicesModal(false)}
+                className="group flex flex-col items-center justify-center gap-3 p-5 rounded-2xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/35 hover:border-indigo-400 transition-all duration-200 text-center active:scale-95"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-300 group-hover:scale-110 transition-transform">
+                  <Bed size={24} />
+                </div>
+                <div>
+                  <p className="text-sm font-black text-white">Hotel Invoices</p>
+                  <p className="text-[11px] text-indigo-200/75 mt-0.5">Room Stays &amp; Folio Bills</p>
+                </div>
+              </Link>
+            </div>
+
+            <Link
+              href="/hotel/invoices"
+              onClick={() => setShowInvoicesModal(false)}
+              className="w-full py-2.5 px-4 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/60 text-xs font-bold text-slate-300 hover:text-white flex items-center justify-center gap-2 transition-all"
+            >
+              <span>View All Combined Invoices (Hotel + Restaurant)</span>
+            </Link>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1327,6 +1426,7 @@ const DEPARTMENTS = [
       { name: 'Payments & Billing',     href: '/hotel/billing',                  icon: Receipt },
       { name: 'Staff Portal',           href: '/staff-portal',                   icon: Tablet },
       { name: 'Restaurant POS Hub',     href: '/hotel/pos',                      icon: UtensilsCrossed },
+      { name: 'Restaurant Settings',    href: '/hotel/pos/settings',             icon: Settings },
     ],
   },
   {
@@ -1371,6 +1471,7 @@ export default function HotelDashboard() {
   const [pendingLeavesCount, setPendingLeavesCount] = useState(0);
   const [pendingAgentBookings, setPendingAgentBookings] = useState<any[]>([]);
   const [pendingRoomOrders, setPendingRoomOrders] = useState<any[]>([]);
+  const [showRestaurantOrderModal, setShowRestaurantOrderModal] = useState(false);
 
   const checkDemoData = () => {
     fetch('/api/hotel/demo-data')
@@ -1685,6 +1786,18 @@ export default function HotelDashboard() {
               <ConciergeBell size={13} className="text-emerald-400 shrink-0" />
               <span>Room Orders</span>
             </Link>
+
+            {/* Restaurant Order (Take Away / Dine In) */}
+            <button
+              type="button"
+              onClick={() => setShowRestaurantOrderModal(true)}
+              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm cursor-pointer"
+              title="Place Restaurant Order (Take Away or Dine In)"
+            >
+              <UtensilsCrossed size={13} className="text-amber-400 shrink-0" />
+              <span>Restaurant Order</span>
+              <ChevronDown size={12} className="text-amber-400/80 shrink-0" />
+            </button>
           </div>
         </div>
 
@@ -2081,6 +2194,69 @@ export default function HotelDashboard() {
               >
                 {clearing ? 'Removing...' : 'Confirm & Remove'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* ── Restaurant Order Picker Modal (Take Away / Dine In) ── */}
+      {showRestaurantOrderModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowRestaurantOrderModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-[#0d1122] border border-amber-500/30 p-6 shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                  <UtensilsCrossed size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">Restaurant Order</h3>
+                  <p className="text-[11px] text-slate-400">Select order type to continue</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRestaurantOrderModal(false)}
+                className="p-2 rounded-xl bg-slate-800/80 text-slate-400 hover:text-white hover:bg-slate-700 transition-all"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Take Away -> /hotel/pos/billing */}
+              <Link
+                href="/hotel/pos/billing"
+                onClick={() => setShowRestaurantOrderModal(false)}
+                className="group flex flex-col items-center justify-center gap-3 p-5 rounded-2xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/35 hover:border-amber-400 transition-all duration-200 text-center active:scale-95"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300 group-hover:scale-110 transition-transform">
+                  <ShoppingBag size={24} />
+                </div>
+                <div>
+                  <p className="text-sm font-black text-white">Take Away</p>
+                  <p className="text-[11px] text-amber-200/75 mt-0.5">Direct POS Billing &amp; Parcel</p>
+                </div>
+              </Link>
+
+              {/* Dine In -> /hotel/pos/tables */}
+              <Link
+                href="/hotel/pos/tables"
+                onClick={() => setShowRestaurantOrderModal(false)}
+                className="group flex flex-col items-center justify-center gap-3 p-5 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 hover:border-emerald-400 transition-all duration-200 text-center active:scale-95"
+              >
+                <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-300 group-hover:scale-110 transition-transform">
+                  <UtensilsCrossed size={24} />
+                </div>
+                <div>
+                  <p className="text-sm font-black text-white">Dine In</p>
+                  <p className="text-[11px] text-emerald-200/75 mt-0.5">Tables &amp; Restaurant Floor</p>
+                </div>
+              </Link>
             </div>
           </div>
         </div>

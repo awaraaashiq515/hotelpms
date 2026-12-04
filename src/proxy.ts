@@ -268,6 +268,27 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next()
   }
 
+  // OrderMint Staff standalone app & auth API bypasses dashboard redirect logic
+  if (pathname.startsWith('/staff-app') || pathname.startsWith('/api/staff-app')) {
+    return NextResponse.next()
+  }
+
+  // Block admin/PMS routes when inside the dedicated OrderMint Staff App
+  const isStaffAppMode =
+    userAgent.includes('OrderMintStaffApp') ||
+    request.cookies.get('ordermint_staff_app')?.value === '1'
+  if (
+    isStaffAppMode &&
+    (pathname === '/hotel' ||
+      pathname.startsWith('/hotel/') ||
+      pathname === '/admin' ||
+      pathname.startsWith('/admin/') ||
+      pathname.startsWith('/hoteladmin') ||
+      pathname.startsWith('/restaurantadmin'))
+  ) {
+    return NextResponse.redirect(new URL('/staff-app', request.url))
+  }
+
   if (parts.length > 0 && !['admin', 'restaurantadmin', 'hoteladmin', 'hotel', 'login', 'register', 'expired', 'payment-pending', 'api', '_next', 'images', 'downloads', 'driver-portal', 'staff-portal', 'housekeeper-portal', 'singer-portal', 'room-portal', 'guest-portal', 'kyc-scan', 'kitchen-portal', 'master-order-display'].includes(parts[0])) {
     if (dashboardRoots.includes(parts[0])) {
       // Legacy access without propertyCode
@@ -397,11 +418,19 @@ export async function proxy(request: NextRequest) {
       return '/hoteladmin'
     }
     if (role === 'HOTEL_MANAGER' || role.startsWith('HOTEL_')) return '/hotel'
-    if (role === 'DELIVERY_RIDER') return '/transport-portal/dashboard'
-    if (role === 'SINGER') return '/singer-portal/dashboard'
-    if (role.toUpperCase().includes('HOUSEKEEPER') || role.toUpperCase().includes('HOUSEKEEPING')) {
-      const propCode = (payload?.propertyCode as string | null)?.toLowerCase()
+    const combined = `${role} ${(payload?.designation as string) || ''}`.toUpperCase()
+    const propCode = (payload?.propertyCode as string | null)?.toLowerCase()
+    if (combined.includes('DELIVERY') || combined.includes('RIDER')) return '/transport-portal/dashboard'
+    if (combined.includes('SINGER') || combined.includes('ARTIST')) return '/singer-portal/dashboard'
+    if (combined.includes('TABLET') || combined.includes('ROOM_PORTAL') || combined.includes('ROOM_DEVICE')) return '/room-portal'
+    if (combined.includes('HOUSEKEEPER') || combined.includes('HOUSEKEEPING')) {
       return propCode ? `/housekeeper-portal/${propCode}` : '/housekeeper-portal'
+    }
+    if (combined.includes('KITCHEN') || combined.includes('CHEF') || combined.includes('COOK')) {
+      return propCode ? `/kitchen-portal/${propCode}` : '/kitchen-portal'
+    }
+    if (combined.includes('SECURITY') || combined.includes('GUARD')) {
+      return propCode ? `/security-portal/${propCode}` : '/security-portal'
     }
     if (role === 'B2B_SUPPLIER') {
       const urlKey = payload?.propertySlug || payload?.propertyCode
@@ -414,8 +443,7 @@ export async function proxy(request: NextRequest) {
     if (role === 'DISPLAY_USER') {
       return '/ordermint-display'
     }
-    // All other roles (Waiter, Cook, Staff, etc.) → staff-portal
-    const propCode = (payload?.propertyCode as string | null)?.toLowerCase()
+    // Waiter, Captain, Staff, etc. → staff-portal
     return propCode ? `/staff-portal/${propCode}` : '/staff-portal'
   }
 

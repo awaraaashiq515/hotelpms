@@ -330,6 +330,7 @@ export default function RestaurantPosPage() {
   const pc = '';
   const posBillingActions: DashboardAction[] = [
     { label: 'One-Page Setup', icon: LayoutGrid, path: `/hotel/settings`, roles: ['RESTAURANTS_ADMIN', 'SUPER_ADMIN', 'POSSYSTEM', 'HOTEL_ADMIN', 'HOTEL_MANAGER'] },
+    { label: 'Restaurant Settings', icon: Settings, path: `/hotel/pos/settings`, roles: ['RESTAURANTS_ADMIN', 'SUPER_ADMIN', 'POSSYSTEM', 'HOTEL_ADMIN', 'HOTEL_MANAGER'] },
     { label: 'POS Terminal',      perm: 'POS Terminal',    icon: Monitor,        path: `/hotel/pos/billing`,           feature: 'POS' },
     { label: 'Counter Payments',  perm: 'POS Terminal',    icon: Store,          path: `/hotel/pos/counter-payments`,  feature: 'POS' },
     ...(barPosEnabled ? [{ label: 'Bar POS', perm: 'POS Terminal', icon: Wine, path: `/hotel/pos/bar-pos`, feature: 'BARPOS' } as DashboardAction] : []),
