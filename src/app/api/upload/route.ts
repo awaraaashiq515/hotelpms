@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { writeFile } from 'fs/promises';
+import { writeFile, mkdir } from 'fs/promises';
 import { join } from 'path';
 import { getSession } from '@/lib/session';
 
@@ -23,7 +23,9 @@ export async function POST(request: NextRequest) {
 
     // Create a unique filename
     const filename = `${Date.now()}-${file.name.replace(/\s+/g, '-')}`;
-    const path = join(process.cwd(), 'public/uploads', filename);
+    const uploadDir = join(process.cwd(), 'public/uploads');
+    await mkdir(uploadDir, { recursive: true });
+    const path = join(uploadDir, filename);
     
     await writeFile(path, buffer);
     console.log('File saved to:', path);
