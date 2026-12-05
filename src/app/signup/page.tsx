@@ -561,7 +561,7 @@ export default function SignupPage() {
           {logoUrl
             ? <img src={logoUrl} alt="Logo" className="h-12 w-auto object-contain mb-3 drop-shadow" />
             : <div className="w-12 h-12 bg-gradient-to-tr from-violet-600 to-rose-600 rounded-2xl flex items-center justify-center shadow-lg shadow-violet-600/20 mb-3">
-                <span className="text-white font-black text-xl italic">GF</span>
+                <span className="text-white font-black text-xl italic">OM</span>
               </div>
           }
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">{pageTitle()}</h1>

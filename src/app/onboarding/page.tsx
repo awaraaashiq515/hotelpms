@@ -253,7 +253,7 @@ export default function OnboardingPage() {
             <img src={logoUrl} alt="Logo" className="h-11 w-auto object-contain mb-4 drop-shadow" />
           ) : (
             <div className="w-11 h-11 bg-gradient-to-tr from-violet-600 to-rose-600 rounded-2xl flex items-center justify-center shadow-lg shadow-violet-600/20 mb-4">
-              <span className="text-white font-black text-lg italic">GF</span>
+              <span className="text-white font-black text-lg italic">OM</span>
             </div>
           )}
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">

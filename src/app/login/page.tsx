@@ -523,7 +523,7 @@ export default function LoginPage() {
             <img src={logoUrl} alt="Logo" className="h-12 w-auto object-contain mb-4 drop-shadow" />
           ) : (
             <div className="w-12 h-12 bg-gradient-to-tr from-rose-600 to-violet-600 rounded-2xl flex items-center justify-center shadow-lg shadow-rose-600/20 mb-4">
-              <span className="text-white font-black text-xl italic">GF</span>
+              <span className="text-white font-black text-xl italic">OM</span>
             </div>
           )}
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">

@@ -120,7 +120,7 @@ export const AdminSidebar = () => {
                 />
               ) : (
                 <span className="text-pos-primary font-black text-xl italic">
-                  {websiteSettings?.hotelName ? websiteSettings.hotelName.trim().charAt(0).toUpperCase() : 'A'}
+                  {websiteSettings?.hotelName ? websiteSettings.hotelName.trim().charAt(0).toUpperCase() : 'O'}
                 </span>
               )}
             </div>
