@@ -174,6 +174,16 @@ export async function POST(request: NextRequest) {
           buttonUrlParameter: invoice.id, // unguessable id, not the running number
           propertyId,
         }).catch((err) => console.error('[Checkout WhatsApp Invoice BG Error]:', err));
+
+        sendMetaWhatsAppTemplate({
+          mobile: guestMobile,
+          templateName: 'hotel_checkout_thankyou',
+          parameters: [
+            guestName,
+            hotelName,
+          ],
+          propertyId,
+        }).catch((err) => console.error('[Checkout ThankYou WhatsApp BG Error]:', err));
       } catch (waErr) {
         console.error('[Checkout WhatsApp Error]:', waErr);
       }
