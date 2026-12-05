@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getWebsiteLogoUrl, sanitizePropertyLogo } from '@/lib/agent-portal-logo';
 import { apiError } from '@/lib/api-utils';
 
 export async function GET(request: NextRequest) {
@@ -307,9 +308,14 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    const websiteLogoUrl = await getWebsiteLogoUrl();
+
     return NextResponse.json({
       success: true,
-      property,
+      property: {
+        ...property,
+        logoUrl: sanitizePropertyLogo(property.logoUrl, websiteLogoUrl),
+      },
       allowedDaysAhead: allowedDays,
       daysToShow,
       commissionRate: agentRelationCommission,

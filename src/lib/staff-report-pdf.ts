@@ -1,5 +1,5 @@
 /**
- * GuestFlow Hotel PMS — Staff Attendance & Overtime PDF Report Generator
+ * OrderMint PMS — Staff Attendance & Overtime PDF Report Generator
  * Generates an official, certified PDF statement using jsPDF and jspdf-autotable.
  */
 
@@ -82,7 +82,7 @@ export function downloadStaffSinglePDF(opts: StaffSingleReportPDFOptions) {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
 
-  const hotelTitle = sanitizePDFText(opts.hotelName || 'GuestFlow Luxury Hotel & Resort');
+  const hotelTitle = sanitizePDFText(opts.hotelName || 'OrderMint Luxury Hotel & Resort');
   const propCode = opts.propertyCode ? `[${sanitizePDFText(opts.propertyCode)}]` : '';
   const empName = sanitizePDFText(opts.staffName);
   const empRole = sanitizePDFText(opts.designation || 'Staff Personnel');
@@ -249,7 +249,7 @@ export function downloadStaffAllSummaryPDF(opts: StaffAllReportPDFOptions) {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
 
-  const hotelTitle = sanitizePDFText(opts.hotelName || 'GuestFlow Hotel PMS');
+  const hotelTitle = sanitizePDFText(opts.hotelName || 'OrderMint PMS');
   const propCode = opts.propertyCode ? `[${sanitizePDFText(opts.propertyCode)}]` : '';
   const periodText = sanitizePDFText(opts.periodLabel);
 

@@ -1,5 +1,5 @@
 /**
- * GuestFlow PMS — Sync Manager
+ * OrderMint PMS — Sync Manager
  * 
  * Capabilities:
  * - Periodically monitors network connectivity (every 15s)
@@ -22,10 +22,10 @@ type SyncStatus = 'online' | 'offline' | 'syncing' | 'synced' | 'error';
 
 // Custom event identifiers
 const EVENTS = {
-  STATUS_CHANGE: 'guestflow-sync-status',
-  OFFLINE: 'guestflow-offline',
-  ONLINE: 'guestflow-online',
-  SYNC_DONE: 'guestflow-sync-done',
+  STATUS_CHANGE: 'ordermint-sync-status',
+  OFFLINE: 'ordermint-offline',
+  ONLINE: 'ordermint-online',
+  SYNC_DONE: 'ordermint-sync-done',
 };
 
 class SyncManagerClass {
@@ -56,8 +56,8 @@ class SyncManagerClass {
     window.addEventListener('offline', () => this.handleOffline());
 
     // Native Electron application events
-    window.addEventListener('guestflow-online', () => this.handleOnline());
-    window.addEventListener('guestflow-offline', () => this.handleOffline());
+    window.addEventListener('ordermint-online', () => this.handleOnline());
+    window.addEventListener('ordermint-offline', () => this.handleOffline());
   }
 
   // ─────────────────────────────────────
@@ -115,7 +115,7 @@ class SyncManagerClass {
     this.isOnline = false;
     console.log('[SyncManager] ⚠️ Network disconnected — persisting transactions to local storage');
 
-    (window as Window & { __guestflow_offline?: boolean }).__guestflow_offline = true;
+    (window as Window & { __ordermint_offline?: boolean }).__ordermint_offline = true;
 
     this.emitStatus('offline');
     window.dispatchEvent(new CustomEvent(EVENTS.OFFLINE));
@@ -129,7 +129,7 @@ class SyncManagerClass {
     this.isOnline = true;
     console.log('[SyncManager] ✅ Connectivity restored — initiating upstream cloud synchronization...');
 
-    (window as Window & { __guestflow_offline?: boolean }).__guestflow_offline = false;
+    (window as Window & { __ordermint_offline?: boolean }).__ordermint_offline = false;
 
     window.dispatchEvent(new CustomEvent(EVENTS.ONLINE));
 

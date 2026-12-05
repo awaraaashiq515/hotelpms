@@ -1,9 +1,9 @@
 /**
- * GuestFlow PMS - Create / Verify Local Admin User
+ * OrderMint PMS - Create / Verify Local Admin User
  * 
  * Usage:
  *   node scripts/create-local-admin.js
- *   node scripts/create-local-admin.js admin@guestflow.local Admin@123
+ *   node scripts/create-local-admin.js admin@ordermint.local Admin@123
  */
 
 const { PrismaClient } = require('@prisma/client');
@@ -12,11 +12,11 @@ const bcrypt = require('bcryptjs');
 const prisma = new PrismaClient();
 
 async function main() {
-  const email = process.argv[2] || 'admin@guestflow.local';
+  const email = process.argv[2] || 'admin@ordermint.local';
   const plainPassword = process.argv[3] || 'Admin@123';
   const fullName = 'Local Super Admin';
 
-  console.log(`\n🔧 GuestFlow PMS — Create / Verify Local Admin`);
+  console.log(`\n🔧 OrderMint PMS — Create / Verify Local Admin`);
   console.log(`   Email: ${email}`);
 
   // Find Super Admin role

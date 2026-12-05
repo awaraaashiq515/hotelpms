@@ -7,12 +7,13 @@ import {
   BadgeCheck, AlertCircle, Calendar, Users,
   ArrowUpRight, Sparkles, TrendingUp, Wallet,
   ChevronDown, Building2, Volume2, VolumeX, Bell, CreditCard,
-  Shield, Check, BedDouble,
+  Shield, Check, BedDouble, MessageSquare,
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import Link from 'next/link';
 import { setupAudioUnlock, playNotificationSound, isSoundEnabled, setSoundEnabled } from '@/lib/notification-sound';
 import ProofDocumentsModal, { parseKycFromNotes } from '@/components/agent-portal/ProofDocumentsModal';
+import AgentBookingChatModal from '@/components/agent-portal/AgentBookingChatModal';
 
 interface AgentBooking {
   id: string;
@@ -20,6 +21,7 @@ interface AgentBooking {
   guestPhone?: string;
   guestEmail?: string;
   guestNationality?: string;
+  unreadChatCount?: number;
   adults: number;
   children: number;
   checkIn: string;
@@ -102,6 +104,7 @@ export default function AgentBookingsPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabledState] = useState(true);
   const [selectedBookingForProof, setSelectedBookingForProof] = useState<AgentBooking | null>(null);
+  const [selectedBookingForChat, setSelectedBookingForChat] = useState<AgentBooking | null>(null);
   const [rooms, setRooms] = useState<any[]>([]);
   const [selectedRoomIds, setSelectedRoomIds] = useState<Record<string, string[]>>({});
 
@@ -533,6 +536,11 @@ export default function AgentBookingsPage() {
                         {b.commissionPaid && (
                           <span className="text-[9px] font-black text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">COMM PAID</span>
                         )}
+                        {(b.unreadChatCount || 0) > 0 && (
+                          <span className="text-[9px] font-black text-sky-300 bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 rounded-full flex items-center gap-1 animate-pulse">
+                            <MessageSquare size={9} /> {b.unreadChatCount} New Message{b.unreadChatCount! > 1 ? 's' : ''}
+                          </span>
+                        )}
                       </div>
                       <div className="flex flex-wrap gap-3 mt-1 text-[11px] text-slate-400">
                         {b.guestPhone && <span className="flex items-center gap-1"><Phone size={9} /> {b.guestPhone}</span>}
@@ -647,6 +655,21 @@ export default function AgentBookingsPage() {
                           </button>
                         );
                       })()}
+
+                      {/* Chat with Agent Button */}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBookingForChat(b)}
+                        className="w-full py-2 px-3 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-300 hover:text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer shadow-sm"
+                      >
+                        <MessageSquare size={13} className="text-sky-400" />
+                        <span>Chat with Agent</span>
+                        {(b.unreadChatCount || 0) > 0 && (
+                          <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-black">
+                            {b.unreadChatCount}
+                          </span>
+                        )}
+                      </button>
                     </div>
 
                     {/* Actions */}
@@ -968,6 +991,21 @@ export default function AgentBookingsPage() {
           onClose={() => setSelectedBookingForProof(null)}
           onUpdated={() => {
             load(true);
+          }}
+        />
+      )}
+
+      {/* Chat with Agent Modal */}
+      {selectedBookingForChat && (
+        <AgentBookingChatModal
+          isOpen={!!selectedBookingForChat}
+          onClose={() => setSelectedBookingForChat(null)}
+          booking={selectedBookingForChat}
+          viewer="HOTEL"
+          onMessagesRead={(bookingId) => {
+            setBookings((prev) =>
+              prev.map((bk) => (bk.id === bookingId ? { ...bk, unreadChatCount: 0 } : bk))
+            );
           }}
         />
       )}

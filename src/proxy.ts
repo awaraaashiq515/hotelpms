@@ -41,7 +41,7 @@ function getClientIP(req: NextRequest): string {
 // Before: every website's Origin was echoed back WITH credentials, so any site could
 // call the API as the logged-in hotel user. Now only our own sites/apps may.
 const DEFAULT_ALLOWED_ORIGINS = [
-  'https://ordermintpms.tech', 'https://www.ordermintpms.tech',
+  'https://ordermintpms.in', 'https://www.ordermintpms.in',
   'https://ordermint.in', 'https://www.ordermint.in',
   'capacitor://localhost', 'ionic://localhost', 'https://localhost', 'http://localhost',
 ]
@@ -154,7 +154,6 @@ export async function proxy(request: NextRequest) {
     userAgent.includes('Electron') ||
     userAgent.includes('; wv)') ||
     xRequestedWith.includes('com.ordermint') ||
-    xRequestedWith.includes('com.guestflow') ||
     referer.startsWith('android-app://') ||
     request.cookies.get('ordermint_app_mode')?.value === '1'
 

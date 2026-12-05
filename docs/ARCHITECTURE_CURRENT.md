@@ -1,7 +1,7 @@
 # ARCHITECTURE_CURRENT.md
 > Generated: 2026-11-21 (pre-fix baseline)  
-> Project: **OrderMint PMS / GuestFlow**  
-> Live URL: https://ordermintpms.tech
+> Project: **OrderMint PMS**  
+> Live URL: https://ordermintpms.in
 
 ---
 

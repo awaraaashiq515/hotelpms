@@ -38,6 +38,12 @@ export async function POST(request: NextRequest) {
             adults: true,
             children: true,
             createdAt: true,
+            property: { select: { id: true, name: true, city: true } },
+            _count: {
+              select: {
+                messages: { where: { senderType: 'HOTEL', isReadByAgent: false } },
+              },
+            },
           },
         },
         property: {

@@ -30,6 +30,7 @@ import { RoomStatusTicker } from '@/components/hotel/navigation/RoomStatusTicker
 import { AdminDiscountApprovalFloatingAlert } from '@/components/discounts/AdminDiscountApprovalFloatingAlert';
 import { AdminLeaveApprovalFloatingAlert } from '@/components/hotel/staff/AdminLeaveApprovalFloatingAlert';
 import { AdminAgentBookingFloatingAlert } from '@/components/hotel/agent/AdminAgentBookingFloatingAlert';
+import { HotelAgentChatFloatingPopup } from '@/components/hotel/agent/HotelAgentChatFloatingPopup';
 
 interface HotelHeaderProps {
   session?: any;
@@ -237,6 +238,9 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
 
         {/* Realtime Agent Booking Floating Alert with Sound */}
         <AdminAgentBookingFloatingAlert />
+
+        {/* Dedicated Agent Chat Floating Popup */}
+        <HotelAgentChatFloatingPopup />
 
         {/* Notification Bell Dropdown */}
         <NotificationBell />

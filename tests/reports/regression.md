@@ -1,4 +1,4 @@
-# GuestFlow PMS Regression Report
+# OrderMint PMS Regression Report
 > Generated: 2026-11-21T09:34:50.513Z  
 > QA Score: **92/100** (target ≥70 after Phase 0)
 

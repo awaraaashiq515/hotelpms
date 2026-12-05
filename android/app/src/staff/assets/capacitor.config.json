@@ -5,10 +5,10 @@
 	"server": {
 		"androidScheme": "https",
 		"cleartext": true,
-		"url": "https://ordermintpms.tech/staff-app",
+		"url": "https://ordermintpms.in/staff-app",
 		"allowNavigation": [
-			"ordermintpms.tech",
-			"*.ordermintpms.tech"
+			"ordermintpms.in",
+			"*.ordermintpms.in"
 		]
 	},
 	"appendUserAgent": "Capacitor OrderMintStaffApp"

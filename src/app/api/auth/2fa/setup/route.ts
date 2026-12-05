@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
     const secret = new OTPAuth.Secret({ size: 20 });
 
     const totp = new OTPAuth.TOTP({
-      issuer: 'GuestFlow POS',
+      issuer: 'OrderMint PMS',
       label: user.email,
       algorithm: 'SHA1',
       digits: 6,

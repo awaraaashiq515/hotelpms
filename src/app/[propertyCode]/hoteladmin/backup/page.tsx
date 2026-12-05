@@ -161,10 +161,10 @@ export default function BackupPage() {
 
   // Approve/reject a restore request from reception. Approving records the
   // decision and logs who made it — it does not itself run a restore, which
-  // is still carried out by GuestFlow support from a downloaded backup.
+  // is still carried out by OrderMint PMS support from a downloaded backup.
   const handleRestoreRequest = async (requestId: string, decision: 'approve' | 'reject') => {
     if (decision === 'approve'
-      && !confirm('Approve this restore request? This records your approval and notes who asked. The restore itself is still done by GuestFlow support from the downloaded backup.')) return;
+      && !confirm('Approve this restore request? This records your approval and notes who asked. The restore itself is still done by OrderMint PMS support from the downloaded backup.')) return;
     setActioning(requestId);
     try {
       const res = await fetch('/api/backup', {
@@ -498,7 +498,7 @@ export default function BackupPage() {
             <div className="bk-title-icon"><Shield size={22} color="white" /></div>
             <div>
               <h1>Data Backup & Restore</h1>
-              <p>Your hotel data is backed up on the GuestFlow server every night. Download a copy any time.</p>
+              <p>Your hotel data is backed up on the OrderMint PMS server every night. Download a copy any time.</p>
             </div>
           </div>
           <button className="bk-btn bk-btn-ghost" onClick={fetchData}>
@@ -591,7 +591,7 @@ export default function BackupPage() {
               <div>
                 <h4>Keep a Copy on This Computer / Laptop</h4>
                 <p>
-                  • <strong>Server:</strong> GuestFlow saves a JSON backup of this hotel every night and keeps the latest ones.<br />
+                  • <strong>Server:</strong> OrderMint PMS saves a JSON backup of this hotel every night and keeps the latest ones.<br />
                   • <strong>Client Workstations / Laptops:</strong> Click below to download the latest master property database as a pure <strong>JSON (.json)</strong> file.
                 </p>
               </div>
@@ -725,7 +725,7 @@ export default function BackupPage() {
                       </a>
                       <button
                         className="bk-icon-btn"
-                        title="Restore (done by GuestFlow support for safety)"
+                        title="Restore (done by OrderMint PMS support for safety)"
                         disabled={!!restoring}
                         onClick={() => handleRestore(bk.name)}
                       >

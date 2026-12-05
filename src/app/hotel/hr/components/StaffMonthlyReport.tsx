@@ -239,7 +239,7 @@ export function StaffMonthlyReport({
 
     if (selectedStaffId === 'ALL') {
       downloadStaffAllSummaryPDF({
-        hotelName: 'GuestFlow Hotel & PMS',
+        hotelName: 'OrderMint PMS',
         periodLabel,
         startDateStr: startStr,
         endDateStr: endStr,
@@ -265,7 +265,7 @@ export function StaffMonthlyReport({
       const target = staffReports[0];
       if (!target) return;
       downloadStaffSinglePDF({
-        hotelName: 'GuestFlow Hotel & PMS',
+        hotelName: 'OrderMint PMS',
         staffName: target.staff.name,
         designation: target.staff.designation || 'Staff',
         periodLabel,

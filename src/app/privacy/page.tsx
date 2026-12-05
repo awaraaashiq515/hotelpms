@@ -3,8 +3,8 @@ import Link from 'next/link';
 import { ShieldCheck, Lock, Eye, FileText, ArrowLeft, CheckCircle2 } from 'lucide-react';
 
 export const metadata = {
-  title: 'Privacy Policy | GuestFlow Hotel PMS',
-  description: 'GuestFlow PMS Privacy Policy including DPDP Act 2023 compliance, Aadhaar masking, and hotel guest data security.',
+  title: 'Privacy Policy | OrderMint PMS',
+  description: 'OrderMint PMS Privacy Policy including DPDP Act 2023 compliance, Aadhaar masking, and hotel guest data security.',
 };
 
 export default function PrivacyPolicyPage() {
@@ -28,7 +28,7 @@ export default function PrivacyPolicyPage() {
             Data Protection &amp; Regulatory Compliance
           </div>
           <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-            GuestFlow PMS Privacy Policy
+            OrderMint PMS Privacy Policy
           </h1>
           <p className="text-sm text-slate-400">
             Last Updated: November 2026 · Compliant with the Digital Personal Data Protection Act (DPDP Act 2023) and UIDAI Guidelines
@@ -41,7 +41,7 @@ export default function PrivacyPolicyPage() {
             <span className="w-2 h-2 rounded-full bg-cyan-400" /> 1. Commitment to Hotel Guest &amp; Property Privacy
           </h2>
           <p className="text-sm leading-relaxed text-slate-400">
-            GuestFlow PMS (&ldquo;we&rdquo;, &ldquo;our&rdquo;, or &ldquo;platform&rdquo;) provides hospitality property management, front desk, and point-of-sale solutions. We are dedicated to ensuring the highest standards of data security, privacy, and confidentiality for property owners, hotel staff, and in-house hotel guests.
+            OrderMint PMS (&ldquo;we&rdquo;, &ldquo;our&rdquo;, or &ldquo;platform&rdquo;) provides hospitality property management, front desk, and point-of-sale solutions. We are dedicated to ensuring the highest standards of data security, privacy, and confidentiality for property owners, hotel staff, and in-house hotel guests.
           </p>
         </section>
 
@@ -116,7 +116,7 @@ export default function PrivacyPolicyPage() {
           </p>
           <div className="p-4 rounded-2xl bg-slate-900 border border-white/10 text-xs text-slate-300 space-y-1">
             <p><strong>Compliance &amp; Privacy Officer:</strong> privacy@ordermint.in</p>
-            <p><strong>Company:</strong> GuestFlow PMS (Ordermint Technologies)</p>
+            <p><strong>Company:</strong> OrderMint PMS (OrderMint Technologies)</p>
             <p><strong>Registered Address:</strong> Mumbai, Maharashtra, India</p>
           </div>
         </section>

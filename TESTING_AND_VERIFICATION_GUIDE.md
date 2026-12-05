@@ -1,8 +1,8 @@
-# GuestFlow PMS — Step-by-Step Testing & Verification Guide
+# OrderMint PMS — Step-by-Step Testing & Verification Guide
 
 > **Property:** Aatmayog (6 Rooms)  
 > **Test Login:** `gm@ordermint.in`  
-> **Base URL:** `http://localhost:3000` (or `https://ordermintpms.tech`)  
+> **Base URL:** `http://localhost:3000` (or `https://ordermintpms.in`)  
 > **Testing Scope:** Verification of all fixes across Critical (C1–C18), High (H1–H22), Medium (M1–M15), and Low (L1–L5) issues.
 
 ---

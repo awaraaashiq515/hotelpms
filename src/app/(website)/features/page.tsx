@@ -179,7 +179,7 @@ export default function FeaturesPage() {
         <div className="container mx-auto px-6 max-w-5xl">
           <div className="grid md:grid-cols-2 gap-12 items-center">
             <div>
-              <span className="text-xs font-bold uppercase tracking-[0.3em] block mb-3" style={{ color: ROSE }}>Why GuestFlow</span>
+              <span className="text-xs font-bold uppercase tracking-[0.3em] block mb-3" style={{ color: ROSE }}>Why OrderMint PMS</span>
               <h2 className="text-3xl md:text-4xl font-black text-white mb-4">Built for Serious Hoteliers</h2>
               <p className="text-base mb-8" style={{ color: 'rgba(255,255,255,0.45)' }}>
                 Every feature is designed around real hotel workflows, not just checkboxes. We understand hospitality.

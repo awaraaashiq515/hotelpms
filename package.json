@@ -1,8 +1,8 @@
 {
-  "name": "gustflow",
+  "name": "ordermint-pms",
   "version": "0.1.0",
-  "description": "GuestFlow PMS Desktop Application",
-  "author": "GuestFlow PMS",
+  "description": "OrderMint PMS Desktop Application",
+  "author": "OrderMint PMS",
   "private": true,
   "repository": {
     "type": "git",

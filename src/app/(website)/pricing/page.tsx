@@ -63,7 +63,7 @@ const DEFAULT_PLANS = [
 const FAQS = [
   { q: 'Can I change or upgrade my plan later?', a: 'Yes, you can upgrade or downgrade your plan at any time from your billing dashboard. Upgrades take effect immediately.' },
   { q: 'Is there a free trial or free tier?', a: 'Yes! We offer a free Starter tier for single properties and a 14-day free trial on all paid plans. No credit card required.' },
-  { q: 'Is GuestFlow GST compliant?', a: 'Absolutely. GuestFlow auto-calculates CGST/SGST/IGST, supports HSN/SAC codes, and generates government-compliant tax invoices.' },
+  { q: 'Is OrderMint PMS GST compliant?', a: 'Absolutely. OrderMint PMS auto-calculates CGST/SGST/IGST, supports HSN/SAC codes, and generates government-compliant tax invoices.' },
   { q: 'How many staff users can I add?', a: 'All plans include unlimited staff accounts with customizable role-based permissions (Manager, Front Desk, Housekeeping, etc.).' },
   { q: 'What kind of support do you provide?', a: 'We provide email, chat and WhatsApp support across all plans, with dedicated priority account managers for Enterprise customers.' },
 ];

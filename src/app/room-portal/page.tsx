@@ -470,7 +470,7 @@ export default function RoomPortalLogin() {
             whiteSpace: 'nowrap',
           }}
         >
-          Powered by <span style={{ color: 'rgb(99,102,241)' }}>GuestFlow HMS</span>
+          Powered by <span style={{ color: 'rgb(99,102,241)' }}>OrderMint PMS</span>
         </p>
       </div>
     </>

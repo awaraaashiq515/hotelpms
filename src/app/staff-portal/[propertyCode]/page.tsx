@@ -235,8 +235,8 @@ function OrderCard({ order, wtToken, onDone, onBroadcast, upiId, upiName, user }
   const [tipAmount, setTipAmount] = useState(0);
   const [tipInput, setTipInput] = useState('');
   const totalWithTip = order.grandTotal + tipAmount;
-  const activeUpiId = upiId || 'pay@guestflow';
-  const activeUpiName = upiName || 'GuestFlow';
+  const activeUpiId = upiId || 'pay@ordermint';
+  const activeUpiName = upiName || 'OrderMint PMS';
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(`upi://pay?pa=${activeUpiId}&pn=${encodeURIComponent(activeUpiName)}&am=${totalWithTip.toFixed(2)}&cu=INR`)}`;
 
   return (
@@ -1542,7 +1542,7 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
     socketRef.current?.disconnect()
     setSocketStatus('connecting')
     const socketUrl = typeof window !== 'undefined'
-      ? (window.location.hostname.includes('guestflow.in')
+      ? (window.location.hostname.includes('ordermint')
           ? `${window.location.protocol}//${window.location.hostname}`
           : `${window.location.protocol}//${window.location.hostname}:5005`)
       : 'http://localhost:5005'
@@ -2800,7 +2800,7 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
                 {/* Knob */}
                 <div style={{ position: 'absolute', top: -16, right: 30, width: 24, height: 16, background: '#1f2937', borderRadius: '5px 5px 0 0', border: '1px solid #374151' }} />
                 {/* Brand */}
-                <span style={{ fontSize: 8, letterSpacing: '0.3em', fontWeight: 900, color: '#2d3350', textTransform: 'uppercase', marginBottom: 10 }}>GUESTFLOW WT-PRO</span>
+                <span style={{ fontSize: 8, letterSpacing: '0.3em', fontWeight: 900, color: '#2d3350', textTransform: 'uppercase', marginBottom: 10 }}>ORDERMINT WT-PRO</span>
 
                 {/* LCD */}
                 <div style={{ width: '100%', background: '#0b1a10', border: '2.5px solid #080808', borderRadius: 11, padding: '11px 12px', marginBottom: 12, position: 'relative', overflow: 'hidden', boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.8)' }}>

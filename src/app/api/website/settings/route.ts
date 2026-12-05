@@ -13,9 +13,9 @@ export async function GET() {
       // Create default settings if not exists
       const newSettings = await prisma.websiteSettings.create({
         data: {
-          hotelName: 'GuestFlow Solutions',
+          hotelName: 'OrderMint PMS',
           address: '123 Tech Park, Silicon Valley, CA 94025, USA',
-          email: 'support@guestflow.com',
+          email: 'support@ordermintpms.in',
           storyTitle: 'Our Mission – Redefining POS for the Modern Era',
         },
       });
@@ -60,32 +60,10 @@ export async function PUT(req: NextRequest) {
         where: { id: settings.id },
         data: updateData,
       });
-
-      // Synchronize logo and brand name across all properties
-      if (updateData.logoUrl !== undefined) {
-        await prisma.property.updateMany({
-          data: { logoUrl: updateData.logoUrl || null }
-        }).catch(() => null);
-      }
-      if (updateData.hotelName) {
-        await prisma.property.updateMany({
-          data: { brandName: updateData.hotelName }
-        }).catch(() => null);
-      }
     } else {
       settings = await prisma.websiteSettings.create({
         data: body,
       });
-      if (body.logoUrl) {
-        await prisma.property.updateMany({
-          data: { logoUrl: body.logoUrl }
-        }).catch(() => null);
-      }
-      if (body.hotelName) {
-        await prisma.property.updateMany({
-          data: { brandName: body.hotelName }
-        }).catch(() => null);
-      }
     }
     
     // Force a fresh fetch of the settings to ensure consistency

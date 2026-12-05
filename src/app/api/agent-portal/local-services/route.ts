@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getWebsiteLogoUrl, sanitizePropertyLogo } from '@/lib/agent-portal-logo';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -201,20 +202,23 @@ export async function GET(req: NextRequest) {
     }));
 
     // 6. Fetch Real Nearby Restaurants (from Property where type = 'RESTAURANT')
-    const restaurantProperties = await prisma.property.findMany({
-      where: { type: 'RESTAURANT' },
-      select: {
-        id: true,
-        name: true,
-        phone: true,
-        address: true,
-        city: true,
-        state: true,
-        starRating: true,
-        logoUrl: true,
-      },
-      orderBy: { name: 'asc' },
-    });
+    const [restaurantProperties, websiteLogoUrl] = await Promise.all([
+      prisma.property.findMany({
+        where: { type: 'RESTAURANT' },
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          address: true,
+          city: true,
+          state: true,
+          starRating: true,
+          logoUrl: true,
+        },
+        orderBy: { name: 'asc' },
+      }),
+      getWebsiteLogoUrl(),
+    ]);
 
     const restaurants = restaurantProperties.map((r) => ({
       id: `prop-${r.id}`,
@@ -226,7 +230,7 @@ export async function GET(req: NextRequest) {
       rating: r.starRating || undefined,
       description: `Restaurant in ${r.city || 'local area'}`,
       tags: ['Restaurant', 'Dining'],
-      photoUrl: r.logoUrl || undefined,
+      photoUrl: sanitizePropertyLogo(r.logoUrl, websiteLogoUrl) || undefined,
       contact: r.phone || undefined,
       city: r.city || '',
       location: [r.address, r.city].filter(Boolean).join(', '),

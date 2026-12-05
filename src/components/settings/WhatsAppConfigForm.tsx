@@ -22,7 +22,7 @@ export const WhatsAppConfigForm = () => {
   // Meta States (Visible to Super Admin only)
   const [metaAccessToken, setMetaAccessToken] = useState('');
   const [metaPhoneId, setMetaPhoneId] = useState('');
-  const [metaVerifyToken, setMetaVerifyToken] = useState('guestflow-default-token');
+  const [metaVerifyToken, setMetaVerifyToken] = useState('ordermint-default-token');
 
   // Twilio States (Visible to Super Admin only)
   const [twilioAccountSid, setTwilioAccountSid] = useState('');
@@ -62,11 +62,11 @@ export const WhatsAppConfigForm = () => {
           setWhatsAppProvider(prop.whatsAppProvider || 'META');
           setWhatsAppTemplate(prop.whatsAppTemplate || '');
           // Using state field or a default fallback welcome message
-          setWhatsAppWelcomeMessage(prop.whatsAppWelcomeMessage || '*Welcome to GuestFlow!* 🍽️\nYou can place your order directly through WhatsApp.');
+          setWhatsAppWelcomeMessage(prop.whatsAppWelcomeMessage || '*Welcome to OrderMint PMS!* 🍽️\nYou can place your order directly through WhatsApp.');
           
           setMetaAccessToken(prop.metaAccessToken || '');
           setMetaPhoneId(prop.metaPhoneId || '');
-          setMetaVerifyToken(prop.metaVerifyToken || 'guestflow-default-token');
+          setMetaVerifyToken(prop.metaVerifyToken || 'ordermint-default-token');
           
           setTwilioAccountSid(prop.twilioAccountSid || '');
           setTwilioAuthToken(prop.twilioAuthToken || '');
@@ -251,7 +251,7 @@ export const WhatsAppConfigForm = () => {
                 ) : (
                   <>
                     <option value="AUTHKEY">AuthKey WhatsApp API (Template Messaging)</option>
-                    <option value="META">GuestFlow Shared WhatsApp Number (Zero Setup)</option>
+                    <option value="META">OrderMint PMS Shared WhatsApp Number (Zero Setup)</option>
                     <option value="ULTRAMSG">Connect My Own WhatsApp Number (via UltraMsg)</option>
                   </>
                 )}

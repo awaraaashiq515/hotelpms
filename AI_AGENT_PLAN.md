@@ -1,4 +1,4 @@
-# 🤖 GuestFlow — AI Agent Integration Plan
+# 🤖 OrderMint PMS — AI Agent Integration Plan
 ### Claude API + Gemini API | Auto Error Checking + Smart Automation
 
 > **Status:** Planning Phase  
@@ -9,7 +9,7 @@
 
 ## 📌 Overview — Kya Banana Hai?
 
-Is plan mein hum **Claude API (Anthropic)** ko GuestFlow mein integrate karenge taake:
+Is plan mein hum **Claude API (Anthropic)** ko OrderMint PMS mein integrate karenge taake:
 
 1. **AI khud errors/bugs dhunde** — codebase ya runtime errors auto-check kare
 2. **AI Agent bane** — hotel ke kaam apne aap kare (decisions le, actions kare)
@@ -277,7 +277,7 @@ export async function GET() {
 
 ```
 ┌─────────────────────────────────────────────────┐
-│                  GuestFlow PMS                   │
+│                  OrderMint PMS                   │
 ├─────────────────────────────────────────────────┤
 │                                                   │
 │  ┌──────────────┐    ┌──────────────────────┐   │
@@ -473,5 +473,5 @@ model Settings {
 
 ---
 
-*Plan ready by: Antigravity AI | GuestFlow Project | Nov 2026*
+*Plan ready by: Antigravity AI | OrderMint PMS Project | Nov 2026*
 

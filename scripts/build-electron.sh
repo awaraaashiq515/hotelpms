@@ -1,5 +1,5 @@
 #!/bin/bash
-echo "🏗️  GuestFlow PMS — Electron Offline Build"
+echo "🏗️  OrderMint PMS — Electron Offline Build"
 echo "Step 1: Prisma generate..."
 npx prisma generate
 echo "Step 2: Next.js build (standalone)..."

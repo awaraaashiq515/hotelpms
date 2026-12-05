@@ -57,7 +57,7 @@ export const AppDownloadSection = () => {
               transition={{ delay: 0.1 }}
               className="text-5xl lg:text-6xl font-extrabold text-gray-900 mb-6 tracking-tight leading-tight"
             >
-              Install <span className="text-pos-primary">GuestFlow POS</span> <br /> 
+              Install <span className="text-pos-primary">OrderMint PMS</span> <br /> 
               on your <span className="relative">
                 Windows & Android
                 <svg className="absolute -bottom-2 left-0 w-full h-2 text-pos-primary/30" viewBox="0 0 100 10" preserveAspectRatio="none">
@@ -211,13 +211,13 @@ export const AppDownloadSection = () => {
                       <div className="w-3 h-3 rounded-full bg-amber-400" />
                       <div className="w-3 h-3 rounded-full bg-green-400" />
                     </div>
-                    <div className="text-[10px] font-bold text-gray-400 tracking-widest uppercase">GuestFlow POS v2.0</div>
+                    <div className="text-[10px] font-bold text-gray-400 tracking-widest uppercase">OrderMint PMS v2.0</div>
                     <div className="w-12" />
                   </div>
                   
                   <img 
                     src="/images/website/dashboard.png" 
-                    alt="GuestFlow POS Dashboard" 
+                    alt="OrderMint PMS Dashboard" 
                     className="w-full aspect-video object-cover"
                   />
                 </div>

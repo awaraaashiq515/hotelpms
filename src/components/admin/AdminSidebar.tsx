@@ -126,7 +126,7 @@ export const AdminSidebar = () => {
             </div>
             <div className="flex flex-col min-w-0">
               <span className="text-xl font-black text-white tracking-tighter uppercase leading-none truncate max-w-[130px]">
-                {websiteSettings?.hotelName || 'GuestFlow'}
+                {websiteSettings?.hotelName || 'OrderMint PMS'}
               </span>
               <span className="text-pos-primary text-[10px] font-bold tracking-[0.2em] mt-1 uppercase truncate">
                 {websiteSettings?.tagline || 'Admin Panel'}

@@ -1,10 +1,10 @@
 {
-  "name": "guestflow-pms",
-  "productName": "GuestFlow PMS",
+  "name": "ordermint-pms",
+  "productName": "OrderMint PMS",
   "version": "1.0.0",
   "main": "main.js",
-  "description": "GuestFlow PMS Desktop Application",
-  "author": "GuestFlow PMS",
+  "description": "OrderMint PMS Desktop Application",
+  "author": "OrderMint PMS",
   "repository": {
     "type": "git",
     "url": "https://github.com/awaraaashiq515/hotelpms.git"

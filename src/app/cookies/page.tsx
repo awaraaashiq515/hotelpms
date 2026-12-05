@@ -3,8 +3,8 @@ import Link from 'next/link';
 import { Cookie, ArrowLeft, CheckCircle2 } from 'lucide-react';
 
 export const metadata = {
-  title: 'Cookie Policy | GuestFlow Hotel PMS',
-  description: 'GuestFlow PMS Cookie & Local Storage Policy.',
+  title: 'Cookie Policy | OrderMint PMS',
+  description: 'OrderMint PMS Cookie & Local Storage Policy.',
 };
 
 export default function CookiePolicyPage() {
@@ -38,7 +38,7 @@ export default function CookiePolicyPage() {
             <span className="w-2 h-2 rounded-full bg-amber-400" /> 1. No Third-Party Ad Trackers
           </h2>
           <p className="text-sm leading-relaxed text-slate-400">
-            GuestFlow PMS does not utilize third-party advertising cookies, behavioural cross-site tracking scripts, or ad-retargeting pixels across any hotel operations screens.
+            OrderMint PMS does not utilize third-party advertising cookies, behavioural cross-site tracking scripts, or ad-retargeting pixels across any hotel operations screens.
           </p>
         </section>
 

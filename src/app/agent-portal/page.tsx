@@ -9,6 +9,7 @@ import {
   Coffee, Waves, Dumbbell, ChevronDown, ChevronUp, Mail,
   Lock, User, Briefcase, UserPlus, Bus, Car, Bike, Tent, Map,
   Edit3, CreditCard, FileText, Upload, BedDouble, CalendarDays, List,
+  MessageSquare,
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import GroupEnquiryModal from '@/components/agent-portal/GroupEnquiryModal';
@@ -18,6 +19,7 @@ import ProofDocumentsModal, { parseKycFromNotes } from '@/components/agent-porta
 import EditAgentBookingModal from '@/components/agent-portal/EditAgentBookingModal';
 import GroupTripModal from '@/components/agent-portal/GroupTripModal';
 import AgentMasterInvoiceModal, { parseGroupTripData } from '@/components/agent-portal/AgentMasterInvoiceModal';
+import AgentBookingChatModal from '@/components/agent-portal/AgentBookingChatModal';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -39,6 +41,8 @@ interface AgentBooking {
   status: string; adults: number; children: number; createdAt: string;
   notes?: string; specialRequests?: string; includePoolAccess?: boolean; includeSpaPackage?: boolean;
   poolPassCount?: number; spaServiceType?: string; agent?: any;
+  property?: { id?: string; name?: string; city?: string };
+  _count?: { messages?: number };
 }
 
 interface Agent {
@@ -125,9 +129,10 @@ export default function AgentPortal() {
   const [showKyc, setShowKyc] = useState(false);
   const [homeTab, setHomeTab] = useState<'hotels' | 'local'>('hotels');
 
-  // Customer Proof Documents & Booking Edit Modals
+  // Customer Proof Documents, Booking Edit & Hotel Chat Modals
   const [selectedBookingForProof, setSelectedBookingForProof] = useState<any | null>(null);
   const [selectedBookingForEdit, setSelectedBookingForEdit] = useState<any | null>(null);
+  const [selectedBookingForChat, setSelectedBookingForChat] = useState<any | null>(null);
 
   // ── Auth State ─────────────────────────────────────────────────────────────
   const [agent, setAgent] = useState<Agent | null>(null);
@@ -2061,7 +2066,21 @@ export default function AgentPortal() {
                       <p className="text-sm font-black text-white">{b.guestName}</p>
                       <p className="text-[10px] text-slate-500">{new Date(b.checkIn).toLocaleDateString('en-IN')} → {new Date(b.checkOut).toLocaleDateString('en-IN')} · {b.roomType}</p>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBookingForChat(b)}
+                        className="px-2.5 py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-300 hover:text-white text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer"
+                        title="Chat with hotel desk"
+                      >
+                        <MessageSquare size={12} />
+                        <span>Chat</span>
+                        {(b._count?.messages || 0) > 0 && (
+                          <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-black">
+                            {b._count?.messages}
+                          </span>
+                        )}
+                      </button>
                       <div className="text-right">
                         <p className={`text-sm font-black ${b.commissionPaid ? 'text-emerald-400' : 'text-amber-400'}`}>₹{b.commission.toLocaleString('en-IN')}</p>
                         <p className="text-[8px] text-slate-600">{b.commissionPaid ? '✓ Paid' : 'Pending'}</p>
@@ -2319,6 +2338,21 @@ export default function AgentPortal() {
 
                             <button
                               type="button"
+                              onClick={() => setSelectedBookingForChat(b)}
+                              className="px-3 py-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                              title="Chat with hotel desk about this booking"
+                            >
+                              <MessageSquare size={13} className="text-sky-400" />
+                              <span>Chat with Hotel</span>
+                              {(b._count?.messages || 0) > 0 && (
+                                <span className="text-[9px] bg-rose-500 text-white px-1.5 py-0.2 rounded-full font-black">
+                                  {b._count?.messages}
+                                </span>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
                               onClick={() => setSelectedBookingForEdit(b)}
                               className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-slate-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
                               title="Edit booking (will be sent for hotel approval)"
@@ -2494,6 +2528,29 @@ export default function AgentPortal() {
           booking={selectedMasterInvoiceBooking}
           agent={agent}
           onClose={() => setSelectedMasterInvoiceBooking(null)}
+        />
+      )}
+
+      {/* ─── BOOKING CHAT WITH HOTEL MODAL ─── */}
+      {selectedBookingForChat && agent && (
+        <AgentBookingChatModal
+          isOpen={!!selectedBookingForChat}
+          onClose={() => setSelectedBookingForChat(null)}
+          booking={selectedBookingForChat}
+          viewer="AGENT"
+          agentId={agent.id}
+          onMessagesRead={(bookingId) => {
+            setAgent((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    bookings: prev.bookings.map((bk) =>
+                      bk.id === bookingId ? { ...bk, _count: { ...bk._count, messages: 0 } } : bk
+                    ),
+                  }
+                : null
+            );
+          }}
         />
       )}
     </div>

@@ -1,4 +1,4 @@
-// Claude AI Client for GuestFlow PMS
+// Claude AI Client for OrderMint PMS
 // Anthropic Claude API integration with smart provider routing
 
 import Anthropic from '@anthropic-ai/sdk';
@@ -170,7 +170,7 @@ export async function runErrorCheck(
   context?: string,
 ): Promise<AIAuditResult> {
   const prompt = `
-You are a hotel PMS cybersecurity and system audit AI for GuestFlow. 
+You are a hotel PMS cybersecurity and system audit AI for OrderMint PMS. 
 Analyze the following security alerts and runtime data to detect patterns, critical bugs, vulnerabilities, or attacks.
 
 Check Name: ${checkName}

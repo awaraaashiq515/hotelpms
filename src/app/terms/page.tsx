@@ -3,8 +3,8 @@ import Link from 'next/link';
 import { FileText, Shield, ArrowLeft, CheckCircle2 } from 'lucide-react';
 
 export const metadata = {
-  title: 'Terms of Service | GuestFlow Hotel PMS',
-  description: 'Terms of Service and Software-as-a-Service conditions for GuestFlow PMS.',
+  title: 'Terms of Service | OrderMint PMS',
+  description: 'Terms of Service and Software-as-a-Service conditions for OrderMint PMS.',
 };
 
 export default function TermsOfServicePage() {
@@ -29,7 +29,7 @@ export default function TermsOfServicePage() {
             Terms of Service
           </h1>
           <p className="text-sm text-slate-400">
-            Last Updated: November 2026 · Standard Commercial Terms for GuestFlow PMS Cloud Services
+            Last Updated: November 2026 · Standard Commercial Terms for OrderMint PMS Cloud Services
           </p>
         </div>
 
@@ -38,7 +38,7 @@ export default function TermsOfServicePage() {
             <span className="w-2 h-2 rounded-full bg-indigo-400" /> 1. SaaS Service Agreement
           </h2>
           <p className="text-sm leading-relaxed text-slate-400">
-            By accessing or subscribing to GuestFlow PMS (&ldquo;Platform&rdquo;, &ldquo;Service&rdquo;), the subscribing hotel, resort, or property management entity agrees to be bound by these Terms of Service. GuestFlow delivers cloud-based front-desk operations, room inventory management, POS billing, and distribution syncing.
+            By accessing or subscribing to OrderMint PMS (&ldquo;Platform&rdquo;, &ldquo;Service&rdquo;), the subscribing hotel, resort, or property management entity agrees to be bound by these Terms of Service. OrderMint PMS delivers cloud-based front-desk operations, room inventory management, POS billing, and distribution syncing.
           </p>
         </section>
 
@@ -47,7 +47,7 @@ export default function TermsOfServicePage() {
             <span className="w-2 h-2 rounded-full bg-indigo-400" /> 2. Statutory GST &amp; Invoicing Responsibility
           </h2>
           <p className="text-sm leading-relaxed text-slate-400">
-            GuestFlow PMS incorporates automated tax calculation engines based on current Indian GST rates (5% without ITC for room tariff ₹1,001–₹7,500/night; 18% for tariff &gt;₹7,500/night). The property retains sole statutory responsibility for:
+            OrderMint PMS incorporates automated tax calculation engines based on current Indian GST rates (5% without ITC for room tariff ₹1,001–₹7,500/night; 18% for tariff &gt;₹7,500/night). The property retains sole statutory responsibility for:
           </p>
           <ul className="list-disc pl-5 space-y-1 text-sm text-slate-400 leading-relaxed">
             <li>Providing accurate legal GSTIN and property tax classification credentials.</li>

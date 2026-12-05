@@ -4,8 +4,8 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 
 // Default Hotel Concierge Knowledge Base
 const DEFAULT_KNOWLEDGE = {
-  hotelName: 'GuestFlow Grand Luxury Resort & Suites',
-  wifiName: 'GuestFlow-Resort-5G',
+  hotelName: 'OrderMint Grand Luxury Resort & Suites',
+  wifiName: 'OrderMint-Resort-5G',
   wifiPassword: 'Welcome@Guest2026',
   breakfastTime: '7:00 AM – 10:30 AM (Level 1, The Palm Court)',
   roomServiceHours: '24 Hours (Dial 9 from room phone)',

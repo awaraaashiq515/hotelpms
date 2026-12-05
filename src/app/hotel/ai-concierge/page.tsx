@@ -293,7 +293,7 @@ export default function AIConcierge() {
         return s;
       });
       try {
-        localStorage.setItem('guestflow_ai_sessions', JSON.stringify(updated));
+        localStorage.setItem('ordermint_ai_sessions', JSON.stringify(updated));
       } catch (e) {}
       return updated;
     });
@@ -303,7 +303,7 @@ export default function AIConcierge() {
     setSessions(prev => {
       const updated = prev.map(s => s.id === sessionId ? { ...s, status } : s);
       try {
-        localStorage.setItem('guestflow_ai_sessions', JSON.stringify(updated));
+        localStorage.setItem('ordermint_ai_sessions', JSON.stringify(updated));
       } catch (e) {}
       return updated;
     });
@@ -312,7 +312,7 @@ export default function AIConcierge() {
   const handleSaveKnowledge = (updated: HotelKnowledge) => {
     setKnowledge(updated);
     try {
-      localStorage.setItem('guestflow_ai_knowledge', JSON.stringify(updated));
+      localStorage.setItem('ordermint_ai_knowledge', JSON.stringify(updated));
     } catch (e) {}
   };
 

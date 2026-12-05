@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * GuestFlow PMS — One-Step Offline Setup Script
+ * OrderMint PMS — One-Step Offline Setup Script
  * 
  * Sets up SQLite, generates Prisma Client, verifies dev.db,
  * creates local super admin credentials, and creates desktop backup folders.
@@ -17,7 +17,7 @@ const DB_PATH = path.join(PROJECT_DIR, 'dev.db');
 const BACKUP_DIR = path.join(os.homedir(), 'Desktop', 'Hotel-PMS-Backups');
 
 console.log('\n\x1b[36m====================================================\x1b[0m');
-console.log('\x1b[1m\x1b[32m🏨 GuestFlow PMS — Complete Offline Mode Setup\x1b[0m');
+console.log('\x1b[1m\x1b[32m🏨 OrderMint PMS — Complete Offline Mode Setup\x1b[0m');
 console.log('\x1b[36m====================================================\x1b[0m\n');
 
 try {

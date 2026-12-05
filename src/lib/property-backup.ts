@@ -232,8 +232,8 @@ export async function createPropertyBackup(
     }
 
     const payload = {
-      system: 'GuestFlow PMS',
-      format: 'guestflow-property-backup',
+      system: 'OrderMint PMS',
+      format: 'ordermint-property-backup',
       version: 2,
       createdAt: startedAt.toISOString(),
       backupType: type,
@@ -256,7 +256,7 @@ export async function createPropertyBackup(
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, DATA_FILE), json, 'utf-8');
       const info = {
-        system: 'GuestFlow PMS', format: 'JSON', jsonFile: DATA_FILE,
+        system: 'OrderMint PMS', format: 'JSON', jsonFile: DATA_FILE,
         propertyCode: property.code, propertyName: property.name, city: property.city || '',
         backupType: type, modules: selectedModules, storageLocation,
         backupDate: dateStr, backupTime: timeStr, timestamp: startedAt.toISOString(),
@@ -379,8 +379,8 @@ export async function restorePropertyBackup(
     }
   }
 
-  if (!payload || payload.format !== 'guestflow-property-backup' || typeof payload.data !== 'object' || !payload.data) {
-    return { success: false, restoredTables: 0, restoredRecords: 0, skipped: {}, error: 'Invalid GuestFlow backup format' };
+  if (!payload || payload.format !== 'ordermint-property-backup' || typeof payload.data !== 'object' || !payload.data) {
+    return { success: false, restoredTables: 0, restoredRecords: 0, skipped: {}, error: 'Invalid OrderMint PMS backup format' };
   }
 
   if (payload.property?.id && payload.property.id !== property.id && payload.property?.code !== property.code) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * GuestFlow PMS — Offline Backup Script
+ * OrderMint PMS — Offline Backup Script
  * Phase 5+6: Auto-Backup on Power Return + Database Auto-Copy
  *
  * Usage:
@@ -190,7 +190,7 @@ function runRestore(backupFile) {
 
 function runStart() {
   log('Auto-backup started (every 30 minutes)');
-  console.log('GuestFlow PMS — Auto-backup running. Press Ctrl+C to stop.');
+  console.log('OrderMint PMS — Auto-backup running. Press Ctrl+C to stop.');
 
   // Run immediately on start
   runBackup();
@@ -227,7 +227,7 @@ switch (command) {
 
   default:
     console.log(`
-GuestFlow PMS — Offline Backup Utility
+OrderMint PMS — Offline Backup Utility
 
 Usage:
   node scripts/offline-backup.js backup             Run one backup now
@@ -237,7 +237,7 @@ Usage:
 Backup locations:
   Local  : ~/Desktop/Hotel-PMS-Backups/offline/
   Drive  : ~/Library/CloudStorage/GoogleDrive-*/My Drive/Hotel-PMS-Backups/offline/
-  Logs   : ~/Library/Application Support/GuestFlow/logs/backup.log
+  Logs   : ~/Library/Application Support/OrderMint PMS/logs/backup.log
 `);
     break;
 }

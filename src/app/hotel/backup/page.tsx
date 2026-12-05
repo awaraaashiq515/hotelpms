@@ -401,8 +401,8 @@ export default function HotelBackupPage() {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text);
-      if (parsed?.format !== 'guestflow-property-backup' || !parsed?.data) {
-        toast.error('Selected file is not a valid GuestFlow backup JSON');
+      if (parsed?.format !== 'ordermint-property-backup' || !parsed?.data) {
+        toast.error('Selected file is not a valid OrderMint PMS backup JSON');
         return;
       }
       setConfirmState({

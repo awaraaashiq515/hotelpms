@@ -738,7 +738,7 @@ export async function POST(request: NextRequest) {
         sendSMS(guest.mobile, 'TEMPLATE_BILL_PAID', {
           NAME: guest.firstName || 'Guest',
           AMOUNT: result.grandTotal.toString(),
-          HOTEL: property?.name || 'GuestFlow Solutions',
+          HOTEL: property?.name || 'OrderMint PMS',
           ORDER_NO: result.orderNo
         }).catch(err => console.error('Failed to trigger SMS:', err));
       }

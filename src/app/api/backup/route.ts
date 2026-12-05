@@ -117,7 +117,7 @@ export async function GET(req: NextRequest) {
     status: {
       backupFormat: 'JSON',
       storage: 'server',
-      desktopPath: 'Saved on the GuestFlow server',
+      desktopPath: 'Saved on the OrderMint PMS server',
       googleDriveDetected: false,
       googleDriveEmail: null,
       googleDrivePath: null,
@@ -205,9 +205,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       // Approving records the decision; it does not run a restore. Restores are
-      // still done by GuestFlow support from a downloaded backup (see restoreNotAvailable).
+      // still done by OrderMint PMS support from a downloaded backup (see restoreNotAvailable).
       message: action === 'approve-restore'
-        ? 'Request approved and logged. Download the backup and contact GuestFlow support to carry out the restore.'
+        ? 'Request approved and logged. Download the backup and contact OrderMint PMS support to carry out the restore.'
         : 'Request rejected and logged.',
     });
   }
@@ -260,7 +260,7 @@ export async function PATCH(req: NextRequest) {
   if ('error' in auth) return auth.error;
   return NextResponse.json({
     success: false,
-    error: 'Backups are stored on the GuestFlow server. Custom folders are no longer supported; use Download to keep a copy.',
+    error: 'Backups are stored on the OrderMint PMS server. Custom folders are no longer supported; use Download to keep a copy.',
   }, { status: 410 });
 }
 

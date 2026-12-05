@@ -18,7 +18,7 @@ export function PremiumFooter() {
       .catch(() => {});
   }, []);
 
-  const hotelName = settings?.hotelName || 'GuestFlow';
+  const hotelName = settings?.hotelName || 'OrderMint PMS';
 
   const footerLinks = {
     Product: [

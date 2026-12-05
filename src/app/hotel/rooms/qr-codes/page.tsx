@@ -1176,7 +1176,7 @@ export default function UniversalQRCodesPage() {
                           <span>Reception Hotline: {property?.phone || '+91 98765 43210'}</span>
                         </div>
                         <p className="text-[9px] text-slate-500 font-medium uppercase tracking-wider">
-                          24/7 Guest Flow Hospitality Systems
+                          24/7 OrderMint PMS Hospitality Systems
                         </p>
                       </div>
 

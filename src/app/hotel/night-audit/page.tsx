@@ -674,7 +674,7 @@ export default function NightAuditPage() {
 
             <div ref={reportPrintRef} className="p-6 space-y-6">
               <div className="header">
-                <div className="title">GuestFlow PMS - Night Audit Daily Closing Summary</div>
+                <div className="title">OrderMint PMS - Night Audit Daily Closing Summary</div>
                 <div className="subtitle">
                   Business Date: {new Date().toLocaleDateString('en-IN', { weekday:'long', day:'numeric', month:'long', year:'numeric' })} | Report Generated: {new Date().toLocaleTimeString('en-IN')}
                 </div>
@@ -755,7 +755,7 @@ export default function NightAuditPage() {
 
               <div className="footer">
                 <span>Audited By: System Administrator</span>
-                <span>GuestFlow Hospitality PMS v2.4</span>
+                <span>OrderMint PMS v2.4</span>
               </div>
             </div>
           </div>

@@ -59,6 +59,12 @@ export async function POST(request: NextRequest) {
             poolPassCount: true,
             spaServiceType: true,
             createdAt: true,
+            property: { select: { id: true, name: true, city: true } },
+            _count: {
+              select: {
+                messages: { where: { senderType: 'HOTEL', isReadByAgent: false } },
+              },
+            },
           },
         },
       },
@@ -167,6 +173,12 @@ export async function GET(request: NextRequest) {
             poolPassCount: true,
             spaServiceType: true,
             createdAt: true,
+            property: { select: { id: true, name: true, city: true } },
+            _count: {
+              select: {
+                messages: { where: { senderType: 'HOTEL', isReadByAgent: false } },
+              },
+            },
           },
         },
       },

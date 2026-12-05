@@ -1,4 +1,4 @@
-# 🔌 GuestFlow PMS — Offline Architecture & Implementation Plan
+# 🔌 OrderMint PMS — Offline Architecture & Implementation Plan
 ## Continuous Operation During Power & Internet Outages
 
 > **Objective:** Keep the entire property management system running seamlessly locally when power or internet is down. Once power/internet is restored, automatically synchronize all queued transactions back to the cloud server with zero data loss.
@@ -11,7 +11,7 @@
 ```
 [User Browser / Electron Client]
         ↓ Requires active internet connection
-[ordermintpms.tech — Remote Cloud Server]
+[ordermintpms.in — Remote Cloud Server]
         ↓
 [Remote PostgreSQL / Database]
 ```
@@ -21,13 +21,13 @@
 
 ### New Architecture (Offline-First Resilient Hybrid)
 ```
-[GuestFlow Electron Desktop Client]
+[OrderMint PMS Electron Desktop Client]
         ↓ Local zero-latency connection
 [Local Embedded Next.js Server (localhost:3000)]
         ↓
 [Local SQLite Database (dev.db) on Host Machine]
         ↓ (Automatic synchronization on internet restoration)
-[Cloud Auto-Sync API → ordermintpms.tech]
+[Cloud Auto-Sync API → ordermintpms.in]
 ```
 *Result:* System continues full operations uninterrupted during blackouts or network downtime. All check-ins, check-outs, room service orders, KOT generation, invoices, and payments persist to the local database and synchronize automatically when connectivity is re-established.
 
@@ -47,11 +47,11 @@ Package the Next.js runtime, standalone production assets, and SQLite database d
 1. **`electron/server-manager.js`**:
    - Manages child process lifecycles for Next.js (`localhost:3000`).
    - Automatically allocates ports, verifies server readiness via internal health probes, and manages process shutdown cleanly on app exit.
-   - Sets the database connection string to point to the secure user data directory (`guestflow.db`).
+   - Sets the database connection string to point to the secure user data directory (`ordermint.db`).
 2. **`electron/main.js`**:
    - Displays a branded startup splash screen while initializing local background services.
    - Continuously monitors network reachability every 15 seconds.
-   - Emits system-level window events (`guestflow-online`, `guestflow-offline`) and desktop OS notifications when internet status changes.
+   - Emits system-level window events (`ordermint-online`, `ordermint-offline`) and desktop OS notifications when internet status changes.
    - Intercepts navigation failures and presents an automatic local recovery screen.
 3. **`electron-builder.json`**:
    - Bundles standalone Next.js server files, static assets, Prisma schemas, and database files into single-file Windows setup installers (`.exe`) and macOS disk images (`.dmg`).
@@ -179,4 +179,4 @@ Prevent data loss in hardware failure or operating system crashes during long-te
 ---
 
 *Document Revision: Production 1.0.0*  
-*Project: GuestFlow PMS*
+*Project: OrderMint PMS*

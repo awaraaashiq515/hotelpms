@@ -3146,12 +3146,32 @@ model AgentBooking {
   reservationId     String? // Linked to actual Reservation once hotel confirms
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
-  property          Property    @relation(fields: [propertyId], references: [id])
-  agent             TravelAgent @relation(fields: [agentId], references: [id])
+  property          Property              @relation(fields: [propertyId], references: [id])
+  agent             TravelAgent           @relation(fields: [agentId], references: [id])
+  messages          AgentBookingMessage[]
 
   @@index([propertyId])
   @@index([agentId])
   @@index([status])
+}
+
+model AgentBookingMessage {
+  id             String       @id @default(cuid())
+  agentBookingId String
+  propertyId     String
+  agentId        String
+  senderType     String       // AGENT | HOTEL
+  senderName     String
+  message        String
+  isReadByHotel  Boolean      @default(false)
+  isReadByAgent  Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  agentBooking   AgentBooking @relation(fields: [agentBookingId], references: [id], onDelete: Cascade)
+
+  @@index([agentBookingId, createdAt])
+  @@index([propertyId, isReadByHotel])
+  @@index([agentId, isReadByAgent])
 }
 
 model DynamicPricingRule {

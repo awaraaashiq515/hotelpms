@@ -30,7 +30,7 @@ const FALLBACK_POSTS = [
   },
   {
     id: '3',
-    title: 'Why Guests Keep Coming Back — The GuestFlow Difference',
+    title: 'Why Guests Keep Coming Back — The OrderMint PMS Difference',
     excerpt: 'We surveyed 500 returning guests to understand what makes them choose us again and again. The answers may surprise you.',
     category: 'Hospitality',
     date: '2024-07-10',
@@ -124,7 +124,7 @@ export default function BlogPage() {
           <h1 className="text-5xl md:text-6xl font-black tracking-tight leading-tight mb-5">
             The{' '}
             <span style={{ background: `linear-gradient(135deg,${ROSE},#f0c8c8)`, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-              GuestFlow
+              OrderMint PMS
             </span>{' '}
             Blog
           </h1>

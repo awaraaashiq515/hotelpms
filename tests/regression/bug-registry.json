@@ -255,7 +255,7 @@
     "module": "Infrastructure",
     "title": "NEXT_PUBLIC_APP_URL is localhost:3000 in .env — QR codes and booking links broken in production",
     "whatHappensNow": ".env has NEXT_PUBLIC_APP_URL=http://localhost:3000. All generated URLs (QR, booking engine, guest portal) use this in production.",
-    "fixNeeded": "Set NEXT_PUBLIC_APP_URL=https://ordermintpms.tech in production. Use this everywhere instead of hardcoded localhost.",
+    "fixNeeded": "Set NEXT_PUBLIC_APP_URL=https://ordermintpms.in in production. Use this everywhere instead of hardcoded localhost.",
     "wp": "WP-0.13",
     "tests": ["tests/integration/demo-data.spec.ts"]
   },

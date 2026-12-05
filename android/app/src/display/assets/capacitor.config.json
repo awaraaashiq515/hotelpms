@@ -5,10 +5,10 @@
 	"server": {
 		"androidScheme": "https",
 		"cleartext": true,
-		"url": "https://ordermintpms.tech/ordermint-display",
+		"url": "https://ordermintpms.in/ordermint-display",
 		"allowNavigation": [
-			"ordermintpms.tech",
-			"*.ordermintpms.tech"
+			"ordermintpms.in",
+			"*.ordermintpms.in"
 		]
 	},
 	"appendUserAgent": "Capacitor OrderMintDisplayApp"

@@ -256,7 +256,7 @@ export const TopNavbar: React.FC = () => {
                   <div className="flex flex-col leading-none">
                     <span className="text-xl font-black text-slate-800 dark:text-white tracking-tighter uppercase">
                       {(() => {
-                        const hName = websiteSettings?.hotelName || 'GuestFlow';
+                        const hName = websiteSettings?.hotelName || 'OrderMint PMS';
                         return (
                           <>{hName.split(' ')[0]}<span className="text-pos-primary font-light">{hName.split(' ').slice(1).join(' ')}</span></>
                         );

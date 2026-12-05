@@ -1,5 +1,5 @@
 /**
- * GuestFlow PMS - Local Server Manager
+ * OrderMint PMS - Local Server Manager
  * 
  * Manages the embedded Next.js server lifecycle within the Electron desktop client.
  * Runs completely locally without requiring active internet connectivity.
@@ -80,7 +80,7 @@ function getAppPath(app) {
  */
 function setupDatabasePath(app) {
   const userDataPath = app.getPath('userData');
-  const dbPath = path.join(userDataPath, 'guestflow.db');
+  const dbPath = path.join(userDataPath, 'ordermint.db');
   const sourceDbPath = path.join(getAppPath(app), 'dev.db');
 
   if (!fs.existsSync(dbPath)) {
@@ -119,7 +119,7 @@ async function startLocalServer(app) {
   const env = {
     ...process.env,
     DATABASE_URL: `file:${dbPath}`,
-    JWT_SECRET: process.env.JWT_SECRET || 'guestflow-offline-secret-key-change-me',
+    JWT_SECRET: process.env.JWT_SECRET || 'ordermint-offline-secret-key-change-me',
     NEXT_PUBLIC_APP_URL: `http://localhost:${LOCAL_PORT}`,
     NEXT_TELEMETRY_DISABLED: '1',
     NODE_ENV: 'production',

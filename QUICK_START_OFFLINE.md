@@ -1,4 +1,4 @@
-# 🏨 GuestFlow PMS — Offline Mode User & Administrator Guide
+# 🏨 OrderMint PMS — Offline Mode User & Administrator Guide
 ### Uninterrupted Hotel & Restaurant Operations During Power & Internet Outages
 
 ---
@@ -6,7 +6,7 @@
 ## ⚡ How the Offline System Operates
 
 1. **When Power or Internet is Lost:**
-   - The GuestFlow PMS desktop application continues operating seamlessly on your local computer or laptop.
+   - The OrderMint PMS desktop application continues operating seamlessly on your local computer or laptop.
    - Front desk staff can check guests in and out, assign rooms, process food & beverage orders (KOT), print thermal receipts, and issue invoices without any network connection.
    - All transactions are securely written to your local encrypted database (`dev.db`).
    - A red indicator in the bottom-right corner shows **🔴 Offline Mode** along with the count of locally queued actions.
@@ -30,7 +30,7 @@ npm run setup:offline
 This automated setup:
 1. Generates and synchronizes the local Prisma database schema.
 2. Creates the default Local Super Administrator account:
-   - **Email:** `admin@guestflow.local`
+   - **Email:** `admin@ordermint.local`
    - **Password:** `Admin@123`
    - **Role:** `SUPER_ADMIN`
 3. Initializes backup folders (`Desktop/Hotel-PMS-Backups/` or project `backups/`).
@@ -44,7 +44,7 @@ Launch the desktop client with embedded server:
 ```bash
 npm run electron-dev
 ```
-Or double-click the installed **GuestFlow PMS** desktop shortcut.
+Or double-click the installed **OrderMint PMS** desktop shortcut.
 
 ### Option 2: Local Web Browser Mode
 If accessing from a secondary tablet or terminal on the local network:
@@ -93,6 +93,6 @@ All operations continue unimpeded. The local database will hold days or weeks of
 **Q3: How do I reset or verify the local administrator credentials?**  
 Run the following command from the terminal:
 ```bash
-node scripts/create-local-admin.js admin@guestflow.local Admin@123
+node scripts/create-local-admin.js admin@ordermint.local Admin@123
 ```
 Then log in with your updated password.

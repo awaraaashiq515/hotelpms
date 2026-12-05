@@ -193,8 +193,8 @@ export default function WebsiteHomePage() {
       badge: 'Automated Financials',
       tag: 'Executive Financial Control',
       title: 'Automated 1-Click Midnight Audit, RevPAR, ADR & Tax Compliance',
-      desc: 'Sleep easy while GuestFlow reconciles daily guest folios, posts automated room room tariffs with taxes, audits cash & card balances, and delivers an executive revenue report to your WhatsApp every morning.',
-      image: '/images/website/guestflow-hero-dash.jpg',
+      desc: 'Sleep easy while OrderMint PMS reconciles daily guest folios, posts automated room room tariffs with taxes, audits cash & card balances, and delivers an executive revenue report to your WhatsApp every morning.',
+      image: '/images/website/ordermint-hero-dash.jpg',
       statVal: '0 min',
       statLabel: 'Manual Night Audit Effort',
       highlights: [
@@ -215,17 +215,17 @@ export default function WebsiteHomePage() {
       icon: <Monitor className="w-6 h-6 text-cyan-400" />,
       desc: 'Ultra-fast front office desktop app with RFID keycard encoders, passport scanners & thermal printing.',
       badge: 'Reception & Cashier',
-      btnLabel: 'Download GuestFlow PMS EXE',
+      btnLabel: 'Download OrderMint PMS EXE',
       link: 'https://drive.google.com/uc?export=download&id=1ehWFFDuGekFMTulV_hQB1mvBlksDPrCe',
       version: 'v4.5.0 • Windows 10/11 x64',
     },
     {
       id: 'android',
-      name: 'GuestFlow PMS Android App',
+      name: 'OrderMint PMS Android App',
       icon: <Smartphone className="w-6 h-6 text-emerald-400" />,
       desc: 'Mobile & Tablet PMS app for staff attendance, housekeeping, room inspections, walkie-talkie & thermal printing.',
-      badge: 'GuestFlow PMS Official',
-      btnLabel: 'Download GuestFlow PMS APK',
+      badge: 'OrderMint PMS Official',
+      btnLabel: 'Download OrderMint PMS APK',
       link: 'https://drive.google.com/uc?export=download&id=1I4fBHUbMYTIvH-_1S1Gsqc2oT5hpo15L',
       version: 'v1.0 • Android 8.0+',
     },
@@ -235,7 +235,7 @@ export default function WebsiteHomePage() {
       icon: <Apple className="w-6 h-6 text-slate-200" />,
       desc: 'Native executive dashboard for Apple Silicon M1/M2/M3 and Intel Macs with live property analytics.',
       badge: 'General Managers',
-      btnLabel: 'Download GuestFlow PMS DMG',
+      btnLabel: 'Download OrderMint PMS DMG',
       link: 'https://drive.google.com/uc?export=download&id=117wailc838ULSq3QhCI408-9h8q1ODHT',
       version: 'v4.5.0 • macOS 12+',
     },
@@ -260,7 +260,7 @@ export default function WebsiteHomePage() {
       avatar: '🏨',
       rating: 5,
       quote:
-        'Switching to GuestFlow transformed our 85-room heritage resort. Check-in time dropped from 8 minutes to under 60 seconds with digital ID scanning. The 2-way OTA sync completely eliminated double bookings during our high season.',
+        'Switching to OrderMint PMS transformed our 85-room heritage resort. Check-in time dropped from 8 minutes to under 60 seconds with digital ID scanning. The 2-way OTA sync completely eliminated double bookings during our high season.',
     },
     {
       name: 'Sunil Nair',
@@ -286,12 +286,12 @@ export default function WebsiteHomePage() {
 
   const faqs = [
     {
-      q: 'Can GuestFlow connect directly with OTAs like Booking.com, Agoda, MakeMyTrip, and Expedia?',
-      a: 'Yes! GuestFlow features a built-in 2-Way Channel Manager. When a room is booked at your front desk or on your website, availability is automatically deducted across all connected OTAs within seconds, eliminating double bookings forever.',
+      q: 'Can OrderMint PMS connect directly with OTAs like Booking.com, Agoda, MakeMyTrip, and Expedia?',
+      a: 'Yes! OrderMint PMS features a built-in 2-Way Channel Manager. When a room is booked at your front desk or on your website, availability is automatically deducted across all connected OTAs within seconds, eliminating double bookings forever.',
     },
     {
-      q: 'Does GuestFlow work with our existing keycard encoders and thermal receipt printers?',
-      a: 'Absolutely. GuestFlow is fully hardware-agnostic. It seamlessly integrates with standard RFID/Mifare keycard encoders, high-speed thermal slip printers (Epson, TVS, Posiflex), passport/document flatbed scanners, and barcode scanners.',
+      q: 'Does OrderMint PMS work with our existing keycard encoders and thermal receipt printers?',
+      a: 'Absolutely. OrderMint PMS is fully hardware-agnostic. It seamlessly integrates with standard RFID/Mifare keycard encoders, high-speed thermal slip printers (Epson, TVS, Posiflex), passport/document flatbed scanners, and barcode scanners.',
     },
     {
       q: 'How does the Housekeeping and Floor Walkie-Talkie system work?',
@@ -303,7 +303,7 @@ export default function WebsiteHomePage() {
     },
     {
       q: 'What happens if our hotel internet goes down during peak check-in time?',
-      a: 'GuestFlow features advanced Offline Resilience. Front desk staff can continue checking in guests, generating keycards, printing folios, and taking payments uninterrupted. Everything synchronizes automatically to the cloud the moment connectivity resumes.',
+      a: 'OrderMint PMS features advanced Offline Resilience. Front desk staff can continue checking in guests, generating keycards, printing folios, and taking payments uninterrupted. Everything synchronizes automatically to the cloud the moment connectivity resumes.',
     },
     {
       q: 'How quickly can our hotel be migrated and staff trained?',
@@ -467,7 +467,7 @@ export default function WebsiteHomePage() {
                 }}
               >
                 <Smartphone className="w-4 h-4 text-emerald-400 transition-transform group-hover:scale-110" />
-                <span>Download GuestFlow PMS App</span>
+                <span>Download OrderMint PMS App</span>
               </Link>
             </motion.div>
 
@@ -579,8 +579,8 @@ export default function WebsiteHomePage() {
               <div className="mt-4 relative rounded-2xl overflow-hidden border border-white/[0.1] shadow-2xl group">
                 <div className="relative aspect-[16/9] w-full">
                   <Image
-                    src="/images/website/guestflow-hero-dash.jpg"
-                    alt="GuestFlow Multi-Property Hotel PMS Cloud Console"
+                    src="/images/website/ordermint-hero-dash.jpg"
+                    alt="OrderMint PMS Multi-Property Hotel PMS Cloud Console"
                     fill
                     priority
                     className="object-cover transition-transform duration-700 group-hover:scale-[1.02]"
@@ -755,7 +755,7 @@ export default function WebsiteHomePage() {
               Purpose-Built for <span className="text-cyan-400">5-Star Hospitality Operations.</span>
             </h2>
             <p className="mt-4 text-slate-300 text-sm sm:text-base leading-relaxed">
-              Whether you manage an 80-room heritage palace, an oceanfront beach resort, or a boutique city hotel — GuestFlow empowers your team with seamless automation from check-in to night audit.
+              Whether you manage an 80-room heritage palace, an oceanfront beach resort, or a boutique city hotel — OrderMint PMS empowers your team with seamless automation from check-in to night audit.
             </p>
           </div>
 
@@ -935,7 +935,7 @@ export default function WebsiteHomePage() {
 
               <div className="relative aspect-[16/10] rounded-2xl overflow-hidden border border-white/[0.08] shadow-2xl z-10">
                 <Image
-                  src="/images/website/guestflow-hero-dash.jpg"
+                  src="/images/website/ordermint-hero-dash.jpg"
                   alt="Hotel Revenue Analytics Dashboard"
                   fill
                   className="object-cover transition-transform duration-700 group-hover:scale-105"
@@ -1031,7 +1031,7 @@ export default function WebsiteHomePage() {
         </section>
 
         {/* ════════════════════════════════════════════════════════════════════
-            5. COMPARISON: LEGACY HOTEL SOFTWARE VS GUESTFLOW CLOUD OS
+            5. COMPARISON: LEGACY HOTEL SOFTWARE VS ORDERMINT PMS CLOUD OS
         ════════════════════════════════════════════════════════════════════ */}
         <section className="py-20 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto">
           <div className="text-center max-w-3xl mx-auto mb-14">
@@ -1078,11 +1078,11 @@ export default function WebsiteHomePage() {
                 </div>
               </div>
 
-              {/* GuestFlow Cloud OS Column */}
+              {/* OrderMint PMS Cloud OS Column */}
               <div className="p-8 space-y-5 bg-cyan-950/20">
                 <div className="flex items-center gap-3">
                   <span className="w-3 h-3 rounded-full bg-cyan-400" />
-                  <h3 className="text-lg font-bold text-white">GuestFlow Hospitality Cloud OS</h3>
+                  <h3 className="text-lg font-bold text-white">OrderMint PMS Cloud OS</h3>
                 </div>
                 <div className="space-y-4 text-xs sm:text-sm text-slate-200 font-medium">
                   <div className="flex items-start gap-3">
@@ -1185,7 +1185,7 @@ export default function WebsiteHomePage() {
               Loved by General Managers & Owners.
             </h2>
             <p className="mt-4 text-slate-300 text-sm sm:text-base leading-relaxed">
-              Discover why heritage palaces, beachfront resorts, and boutique luxury hotels rely on GuestFlow every day.
+              Discover why heritage palaces, beachfront resorts, and boutique luxury hotels rely on OrderMint PMS every day.
             </p>
           </div>
 
@@ -1285,7 +1285,7 @@ export default function WebsiteHomePage() {
               <div className="relative aspect-[4/3] rounded-2xl overflow-hidden border border-white/[0.1] shadow-2xl">
                 <Image
                   src="/images/website/contact-team.png"
-                  alt="GuestFlow Dedicated Hospitality Support Team"
+                  alt="OrderMint PMS Dedicated Hospitality Support Team"
                   fill
                   className="object-cover"
                 />

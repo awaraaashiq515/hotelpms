@@ -20,7 +20,7 @@ These must be replaced with `process.env.NEXT_PUBLIC_APP_URL` or `typeof window 
 | `src/app/api/kots/route.ts` | — | Demo origin fallback |
 | `src/app/api/b2b/supplier/generate-qr/route.ts` | — | QR base URL |
 
-**Fix:** Set `NEXT_PUBLIC_APP_URL=https://ordermintpms.tech` in production `.env` and use it everywhere.
+**Fix:** Set `NEXT_PUBLIC_APP_URL=https://ordermintpms.in` in production `.env` and use it everywhere.
 
 ---
 
@@ -38,7 +38,7 @@ These must be replaced with `process.env.NEXT_PUBLIC_APP_URL` or `typeof window 
 | `src/app/hotel/subscription/page.tsx:635` | WhatsApp upgrade link | `wa.me/919876543210` |
 | `src/app/hotel/subscription/page.tsx:644` | Phone `tel:` link | `+919876543210` |
 
-**Fix (subscription page):** Replace `9876543210` with the real GuestFlow support contact number from env var `SUPPORT_PHONE`.
+**Fix (subscription page):** Replace `9876543210` with the real OrderMint PMS support contact number from env var `SUPPORT_PHONE`.
 
 ---
 
@@ -54,7 +54,7 @@ The `WebsiteSettings` model has hardcoded defaults for the "Avasa Hotels" brand:
 | `smtpHost` | `"smtp.hostinger.com"` |
 | `smtpPort` | `"465"` |
 
-**Fix:** Change defaults to `"GuestFlow"` / `"Your Hotel Name"` or remove defaults and require setup on onboarding.
+**Fix:** Change defaults to `"OrderMint PMS"` / `"Your Hotel Name"` or remove defaults and require setup on onboarding.
 
 ---
 
@@ -147,16 +147,16 @@ Proposed detection criteria (until `isDemo` flag is added):
 DATABASE_URL="file:./dev.db"
 NEXT_PUBLIC_APP_URL="http://localhost:3000"    ⚠️ WRONG for production
 OFFLINE_MODE="true"
-SYNC_SERVER_URL="https://ordermintpms.tech"
+SYNC_SERVER_URL="https://ordermintpms.in"
 NEXT_TELEMETRY_DISABLED="1"
 ```
 
 ### Missing Env Vars (required for production)
 ```
 JWT_SECRET=                     # REQUIRED; remove fallback in session.ts
-NEXT_PUBLIC_APP_URL=https://ordermintpms.tech
+NEXT_PUBLIC_APP_URL=https://ordermintpms.in
 DATABASE_URL=                   # PostgreSQL connection string
-SUPPORT_PHONE=                  # Real GuestFlow support number
+SUPPORT_PHONE=                  # Real OrderMint PMS support number
 RAZORPAY_KEY_ID=
 RAZORPAY_KEY_SECRET=
 FIREBASE_PROJECT_ID=
@@ -178,7 +178,7 @@ BACKUP_S3_SECRET_KEY=
 
 - [ ] Replace `localhost:3000` with `NEXT_PUBLIC_APP_URL` in all 9 locations
 - [ ] Replace `9876543210` subscription page contact with real support number
-- [ ] Change `WebsiteSettings` defaults from "Avasa Hotels" to "GuestFlow" / placeholder
+- [ ] Change `WebsiteSettings` defaults from "Avasa Hotels" to "OrderMint PMS" / placeholder
 - [ ] Add `isDemo: Boolean @default(false)` to Reservation, Guest, Room, RoomType
 - [ ] Remove JWT secret fallback string from `session.ts`
 - [ ] Force `managerDiscountPin` to 6+ digits during onboarding, hashed with argon2

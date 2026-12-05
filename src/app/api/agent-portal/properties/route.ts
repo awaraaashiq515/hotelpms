@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getWebsiteLogoUrl, sanitizePropertyLogo } from '@/lib/agent-portal-logo';
 import { Prisma } from '@prisma/client';
 import { apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -124,34 +125,37 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const properties = await prisma.property.findMany({
-      where: {
-        AND: whereConditions,
-      },
-      select: {
-        id: true,
-        name: true,
-        city: true,
-        state: true,
-        country: true,
-        type: true,
-        phone: true,
-        address: true,
-        pinCode: true,
-        starRating: true,
-        hotelCategory: true,
-        logoUrl: true,
-        checkInTime: true,
-        checkOutTime: true,
-        breakfastTimings: true,
-        poolTimings: true,
-        gymTimings: true,
-        checkoutPolicy: true,
-        latitude: true,
-        longitude: true,
-      },
-      orderBy: { name: 'asc' },
-    });
+    const [properties, websiteLogoUrl] = await Promise.all([
+      prisma.property.findMany({
+        where: {
+          AND: whereConditions,
+        },
+        select: {
+          id: true,
+          name: true,
+          city: true,
+          state: true,
+          country: true,
+          type: true,
+          phone: true,
+          address: true,
+          pinCode: true,
+          starRating: true,
+          hotelCategory: true,
+          logoUrl: true,
+          checkInTime: true,
+          checkOutTime: true,
+          breakfastTimings: true,
+          poolTimings: true,
+          gymTimings: true,
+          checkoutPolicy: true,
+          latitude: true,
+          longitude: true,
+        },
+        orderBy: { name: 'asc' },
+      }),
+      getWebsiteLogoUrl(),
+    ]);
 
     // Enrich with room stats and custom commission rates
     const enriched = await Promise.all(properties.map(async prop => {
@@ -177,6 +181,7 @@ export async function GET(request: NextRequest) {
 
       return {
         ...prop,
+        logoUrl: sanitizePropertyLogo(prop.logoUrl, websiteLogoUrl),
         totalRooms,
         availableRooms: statsMap['AVAILABLE'] || 0,
         occupiedRooms: statsMap['OCCUPIED'] || 0,

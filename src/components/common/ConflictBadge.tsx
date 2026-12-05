@@ -16,8 +16,8 @@ export function ConflictBadge() {
   useEffect(() => {
     refreshConflicts();
     const handler = () => refreshConflicts();
-    window.addEventListener('guestflow-conflict-updated', handler);
-    return () => window.removeEventListener('guestflow-conflict-updated', handler);
+    window.addEventListener('ordermint-conflict-updated', handler);
+    return () => window.removeEventListener('ordermint-conflict-updated', handler);
   }, [refreshConflicts]);
 
   if (conflicts.length === 0) return null;

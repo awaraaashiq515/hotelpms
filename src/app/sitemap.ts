@@ -1,7 +1,7 @@
 import { MetadataRoute } from 'next';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://guestflow.com';
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://ordermintpms.in';
 
   const staticPages = [
     '',

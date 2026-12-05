@@ -469,7 +469,7 @@ export default function PublicTipPage({ params }: { params: Promise<{ propertyCo
           </div>
 
           <p className="text-center text-[10px] text-slate-600 mt-5">
-            Powered by <span className="text-amber-500 font-bold">GuestFlow HMS</span>
+            Powered by <span className="text-amber-500 font-bold">OrderMint PMS</span>
           </p>
         </div>
       </div>

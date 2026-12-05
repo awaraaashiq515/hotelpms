@@ -1132,7 +1132,7 @@ export default function DailyMenusPage() {
                 <div className="hidden print:flex items-end justify-between mt-6 pt-3 border-t border-black text-xs text-black">
                   <div>
                     <div className="font-bold">Prepared by: Front Desk PMS</div>
-                    <div className="text-[10px] text-slate-600 mt-0.5">GuestFlow PMS • Daily Dining & Kitchen Operations Sheet</div>
+                    <div className="text-[10px] text-slate-600 mt-0.5">OrderMint PMS • Daily Dining & Kitchen Operations Sheet</div>
                   </div>
                   <div className="text-center">
                     <div className="border-b border-black w-44 mb-1">&nbsp;</div>

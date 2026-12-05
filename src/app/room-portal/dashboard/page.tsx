@@ -753,7 +753,7 @@ export default function RoomPortalDashboard() {
           }}>
             <p style={{ color: 'rgb(51,65,85)', fontSize: '11px', margin: 0 }}>
               Hold the hotel logo for 5 seconds to access admin exit • Powered by{' '}
-              <span style={{ color: 'rgb(99,102,241)' }}>GuestFlow HMS</span>
+              <span style={{ color: 'rgb(99,102,241)' }}>OrderMint PMS</span>
             </p>
           </div>
         </div>

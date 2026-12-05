@@ -6,11 +6,11 @@ import { getSession } from '@/lib/session';
 export async function POST(req: NextRequest) {
   try {
     // Security: restore writes rows by id, so a changed backup file could overwrite
-    // another hotel's records. Until it checks ownership row by row, only GuestFlow
+    // another hotel's records. Until it checks ownership row by row, only OrderMint PMS
     // support (SUPER_ADMIN) may run it.
     const session: any = await getSession();
     if (!session || session.role !== 'SUPER_ADMIN') {
-      return apiError(new Error('Restore is done by GuestFlow support for safety. Please contact support with your backup file.'), 403);
+      return apiError(new Error('Restore is done by OrderMint PMS support for safety. Please contact support with your backup file.'), 403);
     }
 
     const { backupData, targetPropertyId } = await req.json();

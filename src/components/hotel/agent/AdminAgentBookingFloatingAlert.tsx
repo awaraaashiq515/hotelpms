@@ -209,7 +209,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
         setPendingBookings(bookings);
         isFirstBookingsLoadRef.current = false;
       }
-    } catch {}
+    } catch { }
   }, [router]);
 
   const fetchPendingOrders = useCallback(async () => {
@@ -255,7 +255,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
         setPendingOrders(orders);
         isFirstOrdersLoadRef.current = false;
       }
-    } catch {}
+    } catch { }
   }, [router]);
 
   const handleNewGuestMessage = useCallback((msg: {
@@ -326,7 +326,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
         msgs.forEach((m: any) => knownMessageIdsRef.current.add(m.id));
         isFirstMessagesLoadRef.current = false;
       }
-    } catch {}
+    } catch { }
   }, [handleNewGuestMessage]);
 
   const fetchPendingEmailBookings = useCallback(async () => {
@@ -370,7 +370,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
         setPendingEmailBookings(bookings);
         isFirstEmailLoadRef.current = false;
       }
-    } catch {}
+    } catch { }
   }, [router]);
 
   // Background Gmail IMAP auto-syncer: runs silently every ~40 seconds
@@ -385,7 +385,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
       if (data.success && data.synced > 0) {
         fetchPendingEmailBookings();
       }
-    } catch {}
+    } catch { }
   }, [fetchPendingEmailBookings]);
 
   const handleQuickSendStaffReply = async (roomNumber: string, messageText: string, alertId: string) => {
@@ -530,7 +530,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
               kdsChannel.postMessage({ type: 'ORDER_ACCEPTED', orderId, roomNumber });
               setTimeout(() => kdsChannel.close(), 1000);
             }
-          } catch {}
+          } catch { }
         }
 
         playNotificationSound('success');
@@ -584,7 +584,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
       ) : (
         /* ── EXPANDED FLOATING NOTIFICATION CARD ── */
         <div className="relative rounded-2xl bg-[#090d19]/95 border-2 border-violet-500/40 shadow-[0_20px_50px_rgba(124,58,237,0.25)] backdrop-blur-xl overflow-hidden text-slate-100 ring-1 ring-white/10">
-          
+
           {/* Top Decorative Glowing Bar */}
           <div className="h-1.5 w-full bg-gradient-to-r from-amber-500 via-cyan-500 to-indigo-500 animate-pulse" />
 
@@ -597,11 +597,10 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('orders')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${
-                      activeTab === 'orders'
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${activeTab === 'orders'
                         ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm'
                         : 'text-slate-400 hover:text-slate-200'
-                    }`}
+                      }`}
                   >
                     <UtensilsCrossed size={12} className="text-amber-400" />
                     <span>Orders ({pendingOrders.length})</span>
@@ -611,11 +610,10 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('email')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${
-                      activeTab === 'email'
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${activeTab === 'email'
                         ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-sm'
                         : 'text-slate-400 hover:text-slate-200'
-                    }`}
+                      }`}
                   >
                     <Mail size={12} className="text-cyan-400" />
                     <span>OTA / Email ({pendingEmailBookings.length})</span>
@@ -625,11 +623,10 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('messages')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${
-                      activeTab === 'messages'
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${activeTab === 'messages'
                         ? 'bg-violet-500/20 text-violet-300 border border-violet-500/40 shadow-sm'
                         : 'text-slate-400 hover:text-slate-200'
-                    }`}
+                      }`}
                   >
                     <MessageSquare size={12} className="text-violet-400" />
                     <span>Messages ({pendingMessages.length})</span>
@@ -639,11 +636,10 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('agent')}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${
-                      activeTab === 'agent'
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${activeTab === 'agent'
                         ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 shadow-sm'
                         : 'text-slate-400 hover:text-slate-200'
-                    }`}
+                      }`}
                   >
                     <Handshake size={12} className="text-indigo-400" />
                     <span>Enquiries ({pendingBookings.length})</span>
@@ -652,15 +648,14 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                  activeTab === 'orders' 
-                    ? 'bg-amber-500/20 border border-amber-500/40 text-amber-300' 
+                <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${activeTab === 'orders'
+                    ? 'bg-amber-500/20 border border-amber-500/40 text-amber-300'
                     : activeTab === 'email'
-                    ? 'bg-cyan-500/20 border border-cyan-500/40 text-cyan-300'
-                    : activeTab === 'messages'
-                    ? 'bg-violet-500/20 border border-violet-500/40 text-violet-300'
-                    : 'bg-indigo-500/20 border border-indigo-500/40 text-indigo-300'
-                }`}>
+                      ? 'bg-cyan-500/20 border border-cyan-500/40 text-cyan-300'
+                      : activeTab === 'messages'
+                        ? 'bg-violet-500/20 border border-violet-500/40 text-violet-300'
+                        : 'bg-indigo-500/20 border border-indigo-500/40 text-indigo-300'
+                  }`}>
                   {activeTab === 'orders' ? (
                     <UtensilsCrossed size={14} className="animate-bounce" />
                   ) : activeTab === 'email' ? (
@@ -674,13 +669,13 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-black uppercase tracking-wider text-slate-200">
-                      {activeTab === 'orders' 
-                        ? 'Room Order Alert' 
+                      {activeTab === 'orders'
+                        ? 'Room Order Alert'
                         : activeTab === 'email'
-                        ? 'OTA / Email Booking Alert'
-                        : activeTab === 'messages'
-                        ? 'Guest Message Alert'
-                        : (latestBooking?.roomType?.includes('[GROUP]') ? 'Group Enquiry' : 'Agent Booking')}
+                          ? 'OTA / Email Booking Alert'
+                          : activeTab === 'messages'
+                            ? 'Guest Message Alert'
+                            : (latestBooking?.roomType?.includes('[GROUP]') ? 'Group Enquiry' : 'Agent Booking')}
                     </span>
                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[9px] font-bold border border-emerald-500/30">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -691,10 +686,10 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                     {activeTab === 'orders'
                       ? `${pendingOrders.length} active room order awaiting kitchen / prep`
                       : activeTab === 'email'
-                      ? `${pendingEmailBookings.length} pending email / OTA bookings awaiting room allotment`
-                      : activeTab === 'messages'
-                      ? `${pendingMessages.length} active guest message awaiting reply`
-                      : `${pendingBookings.length} booking awaiting front-desk confirmation`}
+                        ? `${pendingEmailBookings.length} pending email / OTA bookings awaiting room allotment`
+                        : activeTab === 'messages'
+                          ? `${pendingMessages.length} active guest message awaiting reply`
+                          : `${pendingBookings.length} booking awaiting front-desk confirmation`}
                   </p>
                 </div>
               </div>
@@ -706,11 +701,10 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                 type="button"
                 onClick={handleToggleSound}
                 title={soundActive ? 'Sound is ON (Click to mute)' : 'Sound is MUTED (Click to enable)'}
-                className={`p-1.5 rounded-lg border transition-all ${
-                  soundActive
+                className={`p-1.5 rounded-lg border transition-all ${soundActive
                     ? 'bg-violet-500/20 border-violet-500/40 text-violet-300 hover:bg-violet-500/30'
                     : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'
-                }`}
+                  }`}
               >
                 {soundActive ? <Volume2 size={13} /> : <VolumeX size={13} />}
               </button>

@@ -884,7 +884,7 @@ export const DEFAULT_SHORTCUT_IDS = [
   '/hotel/night-audit',
 ];
 
-const STORAGE_KEY = 'guestflow_hotel_daily_shortcuts';
+const STORAGE_KEY = 'ordermint_hotel_daily_shortcuts';
 
 interface DailyShortcutsSectionProps {
   propertyCode?: string;

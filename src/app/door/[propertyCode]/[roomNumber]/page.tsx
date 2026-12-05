@@ -577,7 +577,7 @@ export default function RoomDoorPortalPage() {
 
         {/* ── FOOTER ── */}
         <footer className="p-4 text-center text-[10px] text-slate-500 border-t border-slate-800/60 bg-[#060a13]">
-          <p>© {property?.name || 'Hotel PMS'}. Instant Door Concierge Powered by GuestFlow.</p>
+          <p>© {property?.name || 'Hotel PMS'}. Instant Door Concierge Powered by OrderMint PMS.</p>
         </footer>
 
         {/* ── CALLBACK MODAL ── */}

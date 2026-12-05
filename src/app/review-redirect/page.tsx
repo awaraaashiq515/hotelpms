@@ -201,7 +201,7 @@ function ReviewRedirectContent() {
       </div>
 
       <p style={{ color: '#475569', fontSize: '11px', marginTop: '24px', textAlign: 'center' }}>
-        Powered by GuestFlow Hotel Reputation Engine
+        Powered by OrderMint PMS Reputation Engine
       </p>
     </div>
   );

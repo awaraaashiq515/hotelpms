@@ -1,5 +1,5 @@
 /**
- * GuestFlow POS & Hotel PMS — Export Utilities
+ * OrderMint PMS & Hotel PMS — Export Utilities
  * Universal Excel (XLSX), CSV + PDF export for all hotel report & analytics pages.
  */
 
@@ -60,7 +60,7 @@ export function exportToPDF(
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(12);
   doc.setFont('helvetica', 'bold');
-  doc.text('GuestFlow POS', 14, 12);
+  doc.text('OrderMint PMS', 14, 12);
 
   doc.setTextColor(...POS_DARK);
   doc.setFontSize(18);
@@ -250,7 +250,7 @@ export function exportHotelPDF(
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(148, 163, 184);
       doc.text(
-        `Confidential · ${cleanHotelName} · Powered by GuestFlow Hotel PMS`,
+        `Confidential · ${cleanHotelName} · Powered by OrderMint PMS`,
         14,
         pageHeight - 8
       );

@@ -12,7 +12,7 @@ export const WebsiteHeader = ({ isSimple = false, dark = true }: { isSimple?: bo
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logoScrolledUrl, setLogoScrolledUrl] = useState<string | null>(null);
-  const [hotelName, setHotelName] = useState<string>('GuestFlow');
+  const [hotelName, setHotelName] = useState<string>('OrderMint PMS');
   const [tagline, setTagline] = useState<string>('Hotel Management');
 
   useEffect(() => {

@@ -1,4 +1,4 @@
-// Security Threat Detection Engine — GuestFlow PMS
+// Security Threat Detection Engine — OrderMint PMS
 // Detects: brute force, SQL injection, XSS, path scanning, suspicious bots
 
 import { prisma } from '@/lib/prisma';

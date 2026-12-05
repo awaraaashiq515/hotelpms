@@ -1,6 +1,6 @@
 {
-  "appId": "com.guestflow.pms",
-  "productName": "GuestFlow PMS",
+  "appId": "com.ordermint.pms",
+  "productName": "OrderMint PMS",
   "electronVersion": "41.3.0",
   "directories": {
     "output": "dist"
@@ -35,7 +35,7 @@
   "asar": true,
   "win": {
     "icon": "electron/icon.ico",
-    "artifactName": "GuestFlow-PMS-Setup.exe",
+    "artifactName": "OrderMint-PMS-Setup.exe",
     "target": [
       {
         "target": "nsis",
@@ -45,7 +45,7 @@
   },
   "mac": {
     "icon": "electron/icon-512.png",
-    "artifactName": "GuestFlow-PMS.dmg",
+    "artifactName": "OrderMint-PMS.dmg",
     "target": ["dmg"],
     "category": "public.app-category.business"
   },
@@ -60,7 +60,7 @@
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
-    "shortcutName": "GuestFlow PMS",
+    "shortcutName": "OrderMint PMS",
     "installerIcon": "electron/icon.ico",
     "uninstallerIcon": "electron/icon.ico",
     "installerHeaderIcon": "electron/icon.ico",

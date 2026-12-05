@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
     }
 
     // H22: Enforce strong password rules — block weak/common passwords
-    const COMMON_WEAK_PASSWORDS = ['password', '123456', '12345678', 'admin123', 'qwerty', 'guestflow', 'ordermint', 'welcome123'];
+    const COMMON_WEAK_PASSWORDS = ['password', '123456', '12345678', 'admin123', 'qwerty', 'ordermint', 'welcome123'];
     if (password.length < 8) {
       return apiError(new Error('Password must be at least 8 characters long.'), 400);
     }

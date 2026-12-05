@@ -26,7 +26,7 @@ const INFO_CARDS = [
   {
     icon: Mail,
     title: 'Email Us',
-    lines: ['reservations@guestflow.com', 'support@guestflow.com'],
+    lines: ['reservations@ordermintpms.in', 'support@ordermintpms.in'],
     color: 'text-rose-400',
     bg: 'bg-rose-500/10',
   },

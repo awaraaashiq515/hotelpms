@@ -170,7 +170,7 @@ function GuestPortalLoginContent() {
           </div>
 
           <p className="text-center text-[10px] text-slate-600 mt-6 tracking-wide">
-            Powered by <span className="text-indigo-500 font-bold">GuestFlow HMS</span>
+            Powered by <span className="text-indigo-500 font-bold">OrderMint PMS</span>
           </p>
         </div>
       </div>

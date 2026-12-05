@@ -121,6 +121,23 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const bookingIds = bookings.map((b) => b.id);
+    const unreadMap: Record<string, number> = {};
+    if (bookingIds.length > 0) {
+      const unreadGroups = await prisma.agentBookingMessage.groupBy({
+        by: ['agentBookingId'],
+        where: {
+          agentBookingId: { in: bookingIds },
+          senderType: 'AGENT',
+          isReadByHotel: false,
+        },
+        _count: { id: true },
+      });
+      for (const g of unreadGroups) {
+        unreadMap[g.agentBookingId] = g._count.id;
+      }
+    }
+
     const enrichedBookings = bookings.map((b) => {
       const res = b.reservationId ? reservationsById[b.reservationId] : null;
       const resRoomIds: string[] = res?.rooms?.map((rm: any) => rm.roomId).filter(Boolean) || [];
@@ -139,6 +156,7 @@ export async function GET(request: NextRequest) {
         assignedRoomIds: assignedRooms.map((r) => r.id),
         assignedRooms,
         bookingNo: res?.bookingNo || null,
+        unreadChatCount: unreadMap[b.id] || 0,
       };
     });
 

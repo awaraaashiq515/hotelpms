@@ -19,7 +19,7 @@ export interface ConflictRecord {
   winner?: 'local' | 'cloud';
 }
 
-const STORAGE_KEY = 'guestflow_sync_conflicts';
+const STORAGE_KEY = 'ordermint_sync_conflicts';
 
 export class ConflictResolver {
   /**
@@ -76,7 +76,7 @@ export class ConflictResolver {
         all.push(record);
       }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
-      window.dispatchEvent(new CustomEvent('guestflow-conflict-updated'));
+      window.dispatchEvent(new CustomEvent('ordermint-conflict-updated'));
     } catch (e) {
       console.error('[ConflictResolver] Error storing conflict:', e);
     }
@@ -96,7 +96,7 @@ export class ConflictResolver {
         all[idx].resolvedAt = new Date().toISOString();
         all[idx].resolvedBy = resolvedBy;
         localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
-        window.dispatchEvent(new CustomEvent('guestflow-conflict-updated'));
+        window.dispatchEvent(new CustomEvent('ordermint-conflict-updated'));
       }
     } catch (e) {
       console.error('[ConflictResolver] Error resolving conflict:', e);
@@ -111,7 +111,7 @@ export class ConflictResolver {
     try {
       const unresolved = this.getUnresolved();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(unresolved));
-      window.dispatchEvent(new CustomEvent('guestflow-conflict-updated'));
+      window.dispatchEvent(new CustomEvent('ordermint-conflict-updated'));
     } catch (e) {
       console.error('[ConflictResolver] Error clearing conflicts:', e);
     }

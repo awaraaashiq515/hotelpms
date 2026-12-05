@@ -177,7 +177,7 @@ export function AuthShell({ onAuthenticated }: AuthShellProps) {
               <Car className="text-white" size={22} />
             </div>
           </div>
-          <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">GuestFlow Transport</span>
+          <span className="text-[10px] font-black text-blue-400 uppercase tracking-widest">OrderMint PMS Transport</span>
           <h1 className="text-2xl font-black text-white mt-1 text-center">Driver Portal</h1>
           <p className="text-xs text-slate-400 mt-1 text-center">Professional Registration for Bus & Car Drivers</p>
         </div>

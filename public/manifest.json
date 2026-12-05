@@ -1,6 +1,6 @@
 {
-  "name": "GuestFlow PMS",
-  "short_name": "GuestFlow",
+  "name": "OrderMint PMS",
+  "short_name": "OrderMint PMS",
   "description": "All-in-one Hotel Property Management System — Rooms, Bookings, Front Desk, Housekeeping & Revenue",
   "start_url": "/login",
   "display": "standalone",
@@ -26,7 +26,7 @@
       "sizes": "1280x800",
       "type": "image/png",
       "form_factor": "wide",
-      "label": "GuestFlow Hotel Dashboard"
+      "label": "OrderMint PMS Dashboard"
     }
   ],
   "shortcuts": [

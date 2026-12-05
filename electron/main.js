@@ -1,5 +1,5 @@
 /**
- * GuestFlow PMS — Electron Main Process
+ * OrderMint PMS — Electron Main Process
  * 
  * OFFLINE CAPABLE VERSION
  * - Local Next.js server start karta hai (internet ki zaroorat nahi)
@@ -89,7 +89,7 @@ function createSplashScreen() {
     </head>
     <body>
       <div class="logo">🏨</div>
-      <h1>GuestFlow PMS</h1>
+      <h1>OrderMint PMS</h1>
       <p class="subtitle">Hotel Management System</p>
       <p class="status" id="status">Starting local embedded server...</p>
       <div class="progress-bar"><div class="progress-fill"></div></div>
@@ -119,7 +119,7 @@ function createMainWindow(startUrl) {
       webSecurity: true,
     },
     icon: iconPath,
-    title: 'GuestFlow PMS',
+    title: 'OrderMint PMS',
     autoHideMenuBar: false,
   });
 
@@ -189,7 +189,7 @@ function showOfflineErrorPage() {
     <body>
       <div style="font-size:64px;margin-bottom:16px">⚡</div>
       <h1>Local Server Not Responding</h1>
-      <p>The GuestFlow PMS embedded server is temporarily unavailable.</p>
+      <p>The OrderMint PMS embedded server is temporarily unavailable.</p>
       <p>Click below to retry the connection.</p>
       <div>
         <button class="btn" onclick="window.location.href='http://localhost:3000/login'">
@@ -220,9 +220,9 @@ function startSyncMonitor() {
       // Window mein offline notification bhejo
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.executeJavaScript(`
-          window.__guestflow_offline = true;
-          window.dispatchEvent(new CustomEvent('guestflow-offline'));
-          console.log('[GuestFlow] Offline mode active');
+          window.__ordermint_offline = true;
+          window.dispatchEvent(new CustomEvent('ordermint-offline'));
+          console.log('[OrderMint PMS] Offline mode active');
         `).catch(() => {});
       }
     }
@@ -235,9 +235,9 @@ function startSyncMonitor() {
       // Window mein online event bhejo (sync trigger karega)
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.executeJavaScript(`
-          window.__guestflow_offline = false;
-          window.dispatchEvent(new CustomEvent('guestflow-online'));
-          console.log('[GuestFlow] Back online — syncing...');
+          window.__ordermint_offline = false;
+          window.dispatchEvent(new CustomEvent('ordermint-online'));
+          console.log('[OrderMint PMS] Back online — syncing...');
         `).catch(() => {});
       }
 
@@ -250,7 +250,7 @@ function startSyncMonitor() {
 function showSyncNotification() {
   if (Notification.isSupported()) {
     const notif = new Notification({
-      title: 'GuestFlow PMS — Connectivity Restored 🌐',
+      title: 'OrderMint PMS — Connectivity Restored 🌐',
       body: 'Synchronizing offline transactions with cloud server...',
       icon: path.join(__dirname, 'icon-512.png'),
     });
@@ -290,7 +290,7 @@ function getLastUrl() {
 function buildApplicationMenu() {
   const template = [
     {
-      label: 'GuestFlow PMS',
+      label: 'OrderMint PMS',
       submenu: [
         {
           label: 'Version 1.0.0 (Offline Mode)',
@@ -304,7 +304,7 @@ function buildApplicationMenu() {
           click: (menuItem) => {
             app.setLoginItemSettings({
               openAtLogin: menuItem.checked,
-              name: 'GuestFlow PMS',
+              name: 'OrderMint PMS',
             });
           },
         },
@@ -333,13 +333,13 @@ function buildApplicationMenu() {
           label: 'App Info / Database Location',
           click: async () => {
             const userDataPath = app.getPath('userData');
-            const dbPath = path.join(userDataPath, 'guestflow.db');
+            const dbPath = path.join(userDataPath, 'ordermint.db');
             const dbSize = fs.existsSync(dbPath)
               ? (fs.statSync(dbPath).size / 1024 / 1024).toFixed(2) + ' MB'
               : 'File not found';
 
             await dialog.showMessageBox(mainWindow, {
-              title: 'GuestFlow PMS — App Info',
+              title: 'OrderMint PMS — App Info',
               message: 'Application Information',
               detail: [
                 `📁 Data Folder: ${userDataPath}`,
@@ -371,7 +371,7 @@ function buildApplicationMenu() {
 // 7. APP LIFECYCLE
 // ─────────────────────────────────────────────
 app.on('ready', async () => {
-  console.log('[Main] ✅ GuestFlow PMS shuru ho raha hai...');
+  console.log('[Main] ✅ OrderMint PMS shuru ho raha hai...');
   console.log('[Main] userData path:', app.getPath('userData'));
 
   // Splash screen dikhao
@@ -403,7 +403,7 @@ app.on('ready', async () => {
     // Show error dialog
     const { response } = await dialog.showMessageBox({
       type: 'error',
-      title: 'GuestFlow PMS — Server Startup Error',
+      title: 'OrderMint PMS — Server Startup Error',
       message: 'Failed to initialize the local server process.',
       detail: [
         'Error: ' + err.message,
@@ -450,7 +450,7 @@ app.on('activate', () => {
 // ─────────────────────────────────────────────
 ipcMain.handle('get-app-info', () => ({
   userDataPath: app.getPath('userData'),
-  dbPath: path.join(app.getPath('userData'), 'guestflow.db'),
+  dbPath: path.join(app.getPath('userData'), 'ordermint.db'),
   serverUrl: localServerUrl,
   version: app.getVersion(),
   platform: process.platform,

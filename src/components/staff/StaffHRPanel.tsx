@@ -363,7 +363,7 @@ export default function StaffHRPanel({
   // Direct PDF Download Handler
   const handleDownloadPDF = () => {
     downloadStaffSinglePDF({
-      hotelName: propertyName || 'GuestFlow Hotel',
+      hotelName: propertyName || 'OrderMint PMS Hotel',
       propertyCode: propertyCode || undefined,
       staffName: displayName,
       designation: displayRole,

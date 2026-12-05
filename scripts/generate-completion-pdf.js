@@ -42,7 +42,7 @@ function generatePDF() {
     doc.text(subtitle, 14, 19);
 
     doc.setFontSize(8.5);
-    doc.text(`Generated: ${new Date().toLocaleDateString('en-GB')} | OrderMint PMS (GuestFlow)`, pageWidth - 14, 19, { align: 'right' });
+    doc.text(`Generated: ${new Date().toLocaleDateString('en-GB')} | OrderMint PMS`, pageWidth - 14, 19, { align: 'right' });
   }
 
   // Helper: Footer with Page Number
@@ -61,7 +61,7 @@ function generatePDF() {
   // ─────────────────────────────────────────────────────────────
   // PAGE 1: Executive Summary & Work Package Status Table
   // ─────────────────────────────────────────────────────────────
-  addHeader('OrderMint PMS (GuestFlow) - System Completion Report', 'Comprehensive Overview of Completed Engineering Work & Bug Fixes');
+  addHeader('OrderMint PMS - System Completion Report', 'Comprehensive Overview of Completed Engineering Work & Bug Fixes');
 
   let currentY = 36;
 
@@ -119,7 +119,7 @@ function generatePDF() {
     ['WP-0.10', 'POS & KDS Order Correctness', 'Room-posted orders excluded from cash drawer totals. Masked guest names on public display.'],
     ['WP-0.11', 'Room Portal Checkout Security', 'Room QR tokens expire instantly upon checkout. Ex-guests cannot control room or view folio.'],
     ['WP-0.12', 'Cloud Backups & Alerts', 'Server-side automated backups recorded with size, timestamp, and 26-hour staleness alerts.'],
-    ['WP-0.13', 'Production Domain Config', 'Replaced hardcoded localhost:3000 URLs with live domain https://ordermintpms.tech.'],
+    ['WP-0.13', 'Production Domain Config', 'Replaced hardcoded localhost:3000 URLs with live domain https://ordermintpms.in.'],
     ['WP-0.14', 'Indian KYC & Input Validators', 'Strict validation for 10-digit Indian mobile, 12-digit Verhoeff Aadhaar, PAN, and GSTIN.'],
   ];
 
@@ -151,7 +151,7 @@ function generatePDF() {
   // PAGE 2: Detailed Feature Breakdown (Simple English)
   // ─────────────────────────────────────────────────────────────
   doc.addPage();
-  addHeader('OrderMint PMS (GuestFlow) - Detailed Feature Breakdown', 'Section 2: Clear Explanation of What is Built & Working');
+  addHeader('OrderMint PMS - Detailed Feature Breakdown', 'Section 2: Clear Explanation of What is Built & Working');
 
   currentY = 36;
 
@@ -232,7 +232,7 @@ function generatePDF() {
   // PAGE 3: Operations, Security, Backups & Verification
   // ─────────────────────────────────────────────────────────────
   doc.addPage();
-  addHeader('OrderMint PMS (GuestFlow) - Operations, Security & Testing Guide', 'Section 3: Operations, Security Safeguards & How to Test');
+  addHeader('OrderMint PMS - Operations, Security & Testing Guide', 'Section 3: Operations, Security Safeguards & How to Test');
 
   currentY = 36;
 

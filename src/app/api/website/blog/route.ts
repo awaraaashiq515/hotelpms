@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
         excerpt: body.excerpt,
         content: body.content,
         imageUrl: body.imageUrl,
-        author: body.author || 'GuestFlow Solutions',
+        author: body.author || 'OrderMint PMS',
         category: body.category || 'Local Attractions',
         metaTitle: body.metaTitle,
         metaDescription: body.metaDescription,

@@ -100,7 +100,7 @@ export function SettingsTab({ driver, token, onLogout, isOnline, onToggleOnline 
           <Shield size={14} className="text-blue-400 shrink-0" />
           <div className="flex-1">
             <p className="text-xs font-black text-white">Transport Driver Portal</p>
-            <p className="text-[10px] text-slate-500">GuestFlow v1.0</p>
+            <p className="text-[10px] text-slate-500">OrderMint PMS v1.0</p>
           </div>
           <ChevronRight size={14} className="text-slate-600" />
         </div>

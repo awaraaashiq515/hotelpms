@@ -65,20 +65,20 @@ android {
         pms {
             dimension "app"
             applicationId "com.ordermint.pos"
-            versionCode 2
-            versionName "1.1"
+            versionCode 3
+            versionName "1.2"
         }
         display {
             dimension "app"
             applicationId "com.ordermint.display"
-            versionCode 1
-            versionName "1.0"
+            versionCode 2
+            versionName "1.1"
         }
         staff {
             dimension "app"
             applicationId "com.ordermint.staff"
-            versionCode 1
-            versionName "1.0"
+            versionCode 2
+            versionName "1.1"
         }
     }
     buildTypes {
