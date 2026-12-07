@@ -257,6 +257,30 @@ function BookingsContent() {
   const [selectedDrawerBooking, setSelectedDrawerBooking] = useState<any>(null);
   const [kycModalBooking, setKycModalBooking] = useState<any>(null);
 
+  const handleReCheckIn = async (b: any) => {
+    const guestLabel = `${b.guest?.firstName || 'Guest'} ${b.guest?.lastName || ''}`.trim();
+    if (!confirm(`Re-check in ${guestLabel} (#${b.bookingNo})? This will undo the accidental checkout and re-open their room & folio.`)) {
+      return;
+    }
+    try {
+      const res = await fetch('/api/hotel/recheckin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reservationId: b.id }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        toast.success(json.message || 'Guest re-checked in successfully!');
+        loadData();
+        loadAgentBookings();
+      } else {
+        toast.error(json.message || 'Could not re-check in guest');
+      }
+    } catch {
+      toast.error('Network error while re-checking in guest');
+    }
+  };
+
   const startCheckIn = (b: any) => {
     try {
       setActiveCheckInReservation(b);
@@ -2024,9 +2048,9 @@ function BookingsContent() {
                                   <span className="font-bold text-slate-100 text-xs truncate max-w-[120px]" title={b.roomType?.name || 'Standard Room'}>
                                     {b.roomType?.name || 'Standard Room'}
                                   </span>
-                                  {b.rooms?.[0]?.room ? (
+                                  {b.rooms && b.rooms.some((rm: any) => rm.room?.roomNumber) ? (
                                     <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/20 whitespace-nowrap">
-                                      Rm {b.rooms[0].room.roomNumber}
+                                      Rm {b.rooms.map((rm: any) => rm.room?.roomNumber).filter(Boolean).join(', ')}
                                     </span>
                                   ) : (
                                     <span className="text-[10px] text-slate-500 italic whitespace-nowrap">Unassigned</span>
@@ -2237,6 +2261,16 @@ function BookingsContent() {
                                       title="Extend Stay"
                                     >
                                       <CalendarPlus size={10} /> Extend
+                                    </button>
+                                  )}
+                                  {b.status === 'CHECKED_OUT' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleReCheckIn(b)}
+                                      className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 hover:bg-emerald-500/25 text-emerald-300 font-extrabold text-[10px] uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap"
+                                      title="Undo accidental checkout and re-check in guest"
+                                    >
+                                      <RotateCcw size={10} /> Re-Check-In
                                     </button>
                                   )}
                                 </>

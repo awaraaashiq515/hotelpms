@@ -1223,6 +1223,50 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                         const sacCode = isRoom ? '996311' : isPos ? '996331' : isGst ? 'TAX' : '9963';
                         const mealPlanText = isRoom && (folio.reservation as any)?.mealPlan ? ` [Plan: ${(folio.reservation as any).mealPlan}]` : '';
 
+                        // Expand lump-sum multi-night room rent into day-by-day rows
+                        const isLumpSumRoomRent =
+                          (txn.sourceModule === 'ROOM_RENT' || txn.description?.toLowerCase().includes('planned stay')) &&
+                          txn.debitAmount > 0 &&
+                          nights > 1 &&
+                          Boolean(folio.reservation?.arrivalDate);
+
+                        if (isLumpSumRoomRent && folio.reservation?.arrivalDate) {
+                          const start = new Date(folio.reservation.arrivalDate);
+                          const perNight = Math.round((txn.debitAmount / nights) * 100) / 100;
+                          const baseLabel = txn.description.replace(/\s*[—-]\s*planned stay/i, '').trim();
+                          const nightRows = Array.from({ length: nights }, (_, idx) => {
+                            const d = new Date(start);
+                            d.setDate(d.getDate() + idx);
+                            const amount =
+                              idx === nights - 1
+                                ? Math.round((txn.debitAmount - perNight * (nights - 1)) * 100) / 100
+                                : perNight;
+                            return {
+                              key: `${txn.id}-night-${idx + 1}`,
+                              dateStr: fmtDate(d.toISOString()),
+                              desc: `${baseLabel} — Night ${idx + 1} of ${nights}${mealPlanText}`,
+                              amount,
+                            };
+                          });
+
+                          return (
+                            <React.Fragment key={txn.id}>
+                              {nightRows.map((nr) => (
+                                <tr key={nr.key}>
+                                  <td>{nr.dateStr}</td>
+                                  <td style={{ fontWeight: 700, fontSize: '10px', color: '#475569' }}>{sacCode}</td>
+                                  <td style={{ textTransform: 'uppercase', fontSize: '9px', fontWeight: 'bold' }}>
+                                    {txn.sourceModule}
+                                  </td>
+                                  <td>{nr.desc}</td>
+                                  <td className="amount debit">{fmt(nr.amount)}</td>
+                                  <td className="amount credit">—</td>
+                                </tr>
+                              ))}
+                            </React.Fragment>
+                          );
+                        }
+
                         return (
                           <React.Fragment key={txn.id}>
                             <tr>

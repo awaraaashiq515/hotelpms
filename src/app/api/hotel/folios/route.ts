@@ -393,7 +393,88 @@ export async function PATCH(request: NextRequest) {
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const body = await request.json();
-    const { folioId, guestId, reservationId, gstNumber, companyName, billingAddress } = body;
+    const {
+      folioId,
+      transactionId,
+      description,
+      debitAmount,
+      creditAmount,
+      guestId,
+      reservationId,
+      gstNumber,
+      companyName,
+      billingAddress,
+    } = body;
+
+    // ── Edit an existing FolioTransaction (description / amount) ──────────────
+    if (folioId && transactionId) {
+      try { await assertFolioAccess(session, folioId); } catch (e: any) { return apiError(e, e.status || 404); }
+
+      const folio = await prisma.folio.findFirst({
+        where: { deletedAt: null, id: folioId },
+        include: { transactions: true },
+      });
+      if (!folio) return apiError(new Error('Folio not found'), 404);
+      if (folio.status !== 'OPEN') {
+        return apiError(new Error('This bill is closed. Entries on a closed bill cannot be edited.'), 400);
+      }
+
+      const existingTxn = folio.transactions.find((t) => t.id === transactionId);
+      if (!existingTxn) return apiError(new Error('Transaction not found'), 404);
+
+      const MANAGER_ROLES = ['SUPER_ADMIN', 'HOTEL_ADMIN', 'RESTAURANTS_ADMIN', 'ADMIN', 'OWNER', 'HOTEL_MANAGER', 'MANAGER'];
+      const isPayment = existingTxn.txnType === 'CREDIT' && existingTxn.sourceModule !== 'DISCOUNT';
+      if (isPayment && !MANAGER_ROLES.includes((session as any).role)) {
+        return apiError(new Error('Only a manager can edit a payment entry.'), 403);
+      }
+
+      const nextDebit =
+        debitAmount !== undefined && debitAmount !== null
+          ? Number(debitAmount)
+          : existingTxn.debitAmount;
+      const nextCredit =
+        creditAmount !== undefined && creditAmount !== null
+          ? Number(creditAmount)
+          : existingTxn.creditAmount;
+
+      if (!Number.isFinite(nextDebit) || nextDebit < 0 || !Number.isFinite(nextCredit) || nextCredit < 0) {
+        return apiError(new Error('Amount must be a valid non-negative number.'), 400);
+      }
+
+      const nextDescription =
+        typeof description === 'string' && description.trim()
+          ? description.trim()
+          : existingTxn.description;
+
+      const updatedTxn = await prisma.folioTransaction.update({
+        where: { id: transactionId },
+        data: {
+          description: nextDescription,
+          debitAmount: nextDebit,
+          creditAmount: nextCredit,
+        },
+      });
+
+      const allTxns = await prisma.folioTransaction.findMany({ where: { folioId } });
+      const newTotalCharges = allTxns.reduce((s, t) => s + (t.debitAmount || 0), 0);
+      const newTotalPayments = allTxns.reduce((s, t) => s + (t.creditAmount || 0), 0);
+      const newClosingBalance = newTotalCharges - newTotalPayments;
+
+      const updatedFolio = await prisma.folio.update({
+        where: { id: folioId },
+        data: {
+          totalCharges: newTotalCharges,
+          totalPayments: newTotalPayments,
+          closingBalance: newClosingBalance,
+        },
+        include: {
+          transactions: { orderBy: { txnDate: 'desc' } },
+        },
+      });
+
+      await refreshStoredTotals(prisma, folioId).catch(() => null);
+      return apiResponse({ transaction: updatedTxn, folio: updatedFolio }, 'Invoice item updated successfully');
+    }
 
     if (!folioId && !guestId && !reservationId) {
       return apiError(new Error('folioId or guestId or reservationId is required'), 400);

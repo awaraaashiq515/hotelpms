@@ -218,6 +218,8 @@ export async function POST(request: NextRequest) {
       ownerBillingType = null,
       waiveBill = false,
       checkInImmediately = false,
+      rooms: requestedRooms,
+      agentData,
     } = body;
 
     // Extract GST fields from guestData or root body
@@ -350,19 +352,75 @@ export async function POST(request: NextRequest) {
       return apiError(new Error('Check-out date must be strictly after check-in date.'), 400);
     }
 
-    // C14: Block double booking of assigned room (WP-0.2 / BKG-07)
-    if (assignedRoomId) {
-      const rm = await prisma.room.findUnique({ where: { id: assignedRoomId }, select: { propertyId: true } });
+    // Normalize multi-room selection (supports new `rooms` array + legacy `assignedRoomId` / `linkedRoomId`)
+    const stayNights = Math.max(1, Math.round((depDateObj.getTime() - arrDateObj.getTime()) / (1000 * 60 * 60 * 24)));
+    const rawRooms: Array<{ roomId?: string | null; roomTypeId?: string; ratePerNight?: number; adults?: number; children?: number }> =
+      Array.isArray(requestedRooms) && requestedRooms.length > 0
+        ? requestedRooms
+        : [
+            {
+              roomId: assignedRoomId || null,
+              roomTypeId,
+              ratePerNight: Number(body.ratePerNight) || 0,
+              adults: Number(adults || 1),
+              children: Number(children || 0),
+            },
+            ...(linkedRoomId && linkedRoomId !== assignedRoomId
+              ? [
+                  {
+                    roomId: linkedRoomId,
+                    ratePerNight: Number(body.linkedRoomRatePerNight || body.ratePerNight || 0),
+                    adults: 1,
+                    children: 0,
+                  },
+                ]
+              : []),
+          ];
+
+    // Deduplicate physical roomIds while keeping unassigned room rows
+    const seenRoomIds = new Set<string>();
+    const normalizedRooms = rawRooms.filter((r) => {
+      if (!r.roomId) return true;
+      if (seenRoomIds.has(r.roomId)) return false;
+      seenRoomIds.add(r.roomId);
+      return true;
+    });
+
+    const primaryAssignedRoomId = normalizedRooms.find((r) => r.roomId)?.roomId || assignedRoomId || null;
+
+    // Validate Travel Agent if provided
+    let verifiedAgent: any = null;
+    if (agentData?.agentId) {
+      verifiedAgent = await prisma.travelAgent.findUnique({
+        where: { id: String(agentData.agentId) },
+        include: {
+          hotelRelations: {
+            where: { propertyId },
+          },
+        },
+      });
+      if (!verifiedAgent) {
+        return apiError(new Error('Selected travel agent was not found.'), 404);
+      }
+      if (verifiedAgent.hotelRelations?.[0]?.isBlocked) {
+        return apiError(new Error(`Travel agent "${verifiedAgent.name}" is blocked for this property.`), 400);
+      }
+    }
+
+    // C14: Block double booking on all assigned rooms (WP-0.2 / BKG-07)
+    for (const rItem of normalizedRooms) {
+      if (!rItem.roomId) continue;
+      const rm = await prisma.room.findUnique({ where: { id: rItem.roomId }, select: { propertyId: true, roomNumber: true } });
       if (!rm || rm.propertyId !== propertyId) return apiError(new Error('Room not found in this hotel.'), 404);
       const avail = await checkRoomAvailability({
         propertyId,
-        roomId: assignedRoomId,
+        roomId: rItem.roomId,
         checkIn: arrDateObj,
         checkOut: depDateObj,
       });
       if (!avail.available) {
         return apiError(
-          new Error(`Double booking blocked: ${avail.reason || 'Room is already booked for overlapping stay.'}`),
+          new Error(`Double booking blocked for Room ${rm.roomNumber}: ${avail.reason || 'Room is already booked for overlapping stay.'}`),
           409
         );
       }
@@ -378,11 +436,11 @@ export async function POST(request: NextRequest) {
     const initialStatus = (checkInImmediately || body.status === 'CHECKED_IN') ? 'CHECKED_IN' : (body.status || 'CONFIRMED');
 
     if (initialStatus === 'CHECKED_IN') {
-      if (!assignedRoomId) {
+      if (!primaryAssignedRoomId) {
         return apiError(new Error('Cannot check-in without an assigned room. Please assign a room first.'), 400);
       }
       const existingOcc = await prisma.checkIn.findFirst({
-        where: { roomId: assignedRoomId, status: 'ACTIVE' },
+        where: { roomId: primaryAssignedRoomId, status: 'ACTIVE' },
       });
       if (existingOcc) {
         return apiError(new Error('The assigned room is currently occupied by an active guest.'), 400);
@@ -397,9 +455,9 @@ export async function POST(request: NextRequest) {
     }
 
     let targetRoomTypeId = roomTypeId;
-    if (assignedRoomId && (!targetRoomTypeId || targetRoomTypeId === 'default')) {
+    if (primaryAssignedRoomId && (!targetRoomTypeId || targetRoomTypeId === 'default')) {
       const rm = await prisma.room.findUnique({
-        where: { id: assignedRoomId },
+        where: { id: primaryAssignedRoomId },
         select: { roomTypeId: true },
       });
       if (rm?.roomTypeId) targetRoomTypeId = rm.roomTypeId;
@@ -451,7 +509,7 @@ export async function POST(request: NextRequest) {
         adults: Number(adults || 1),
         children: Number(children || 0),
         roomTypeId: targetRoomTypeId,
-        assignedRoomId: assignedRoomId || null,
+        assignedRoomId: primaryAssignedRoomId,
         status: initialStatus,
         totalAmount: total,
         advanceAmount: effectiveWaiveBill ? total : advance,
@@ -481,22 +539,17 @@ export async function POST(request: NextRequest) {
         gstNumber: resolvedGstNumber,
         companyName: resolvedCompanyName,
         billingAddress: resolvedBillingAddress,
-        // Create matching ReservationRoom detail
+        // Create matching ReservationRoom details for all selected rooms
         rooms: {
-          create: [
-            {
-              roomId: assignedRoomId || null,
-              ratePerNight: Number(body.ratePerNight) || (total / Math.max(1, Math.round((new Date(departureDate).getTime() - new Date(arrivalDate).getTime()) / (1000 * 60 * 60 * 24)))),
-              adults: Number(adults || 1),
-              children: Number(children || 0),
-            },
-            ...(linkedRoomId && linkedRoomId !== assignedRoomId ? [{
-              roomId: linkedRoomId,
-              ratePerNight: Number(body.linkedRoomRatePerNight || body.ratePerNight || 0),
-              adults: 1,
-              children: 0,
-            }] : [])
-          ]
+          create: normalizedRooms.map((rItem, idx) => ({
+            roomId: rItem.roomId || null,
+            ratePerNight:
+              Number(rItem.ratePerNight) > 0
+                ? Number(rItem.ratePerNight)
+                : Math.round(total / Math.max(1, stayNights * normalizedRooms.length)),
+            adults: idx === 0 ? Number(adults || rItem.adults || 1) : Number(rItem.adults || 1),
+            children: idx === 0 ? Number(children || rItem.children || 0) : Number(rItem.children || 0),
+          })),
         }
       },
       include: {
@@ -514,18 +567,67 @@ export async function POST(request: NextRequest) {
       }
     });
 
+    // ── Create linked AgentBooking if Travel Agent was selected ─────────────
+    let createdAgentBooking: any = null;
+    if (verifiedAgent) {
+      const relRate = verifiedAgent.hotelRelations?.[0]?.commissionRate ?? verifiedAgent.commissionRate ?? 10;
+      const effectiveCommRate =
+        agentData?.commissionRate !== undefined && agentData?.commissionRate !== null && Number.isFinite(Number(agentData.commissionRate))
+          ? Number(agentData.commissionRate)
+          : relRate;
+      const computedCommission =
+        agentData?.commissionAmount !== undefined && agentData?.commissionAmount !== null && Number.isFinite(Number(agentData.commissionAmount))
+          ? Math.max(0, Number(agentData.commissionAmount))
+          : Math.round((total * effectiveCommRate) / 100);
+
+      const agentNoteParts = [
+        agentData?.voucherNo ? `Voucher: ${String(agentData.voucherNo).trim()}` : '',
+        agentData?.billingMode === 'BILL_TO_AGENT' ? 'Billing: Bill to Agent' : 'Billing: Guest Pays at Hotel',
+        agentData?.notes ? String(agentData.notes).trim() : '',
+      ].filter(Boolean);
+
+      createdAgentBooking = await prisma.agentBooking.create({
+        data: {
+          propertyId,
+          agentId: verifiedAgent.id,
+          guestName: `${resolvedFirstName} ${resolvedLastName}`.trim() || 'Guest',
+          guestPhone: resolvedMobile || null,
+          guestEmail: resolvedEmail || null,
+          guestNationality: resolvedNationality || 'Indian',
+          adults: Number(adults || 1),
+          children: Number(children || 0),
+          checkIn: new Date(arrivalDate),
+          checkOut: new Date(departureDate),
+          roomType: reservation.roomType?.name || 'Standard',
+          totalAmount: total,
+          commission: computedCommission,
+          commissionPaid: false,
+          status: initialStatus === 'CHECKED_IN' ? 'CHECKED_IN' : 'CONFIRMED',
+          reservationId: reservation.id,
+          notes: agentNoteParts.join(' | ') || null,
+          includePoolAccess: Boolean(poolAccess),
+          includeSpaPackage: Boolean(spaPackage && spaPackage !== 'NONE'),
+          spaServiceType: spaPackage && spaPackage !== 'NONE' ? spaPackage : null,
+        },
+        include: { agent: true },
+      });
+    }
+
     // ── Instant Check-in & Folio for VIP / Direct Check-in ───────────────────
-    if (initialStatus === 'CHECKED_IN' && assignedRoomId) {
-      await prisma.room.update({
-        where: { id: assignedRoomId },
-        data: { status: 'OCCUPIED' },
-      }).catch(() => null);
+    if (initialStatus === 'CHECKED_IN' && primaryAssignedRoomId) {
+      const roomIdsToOccupy = normalizedRooms.map((r) => r.roomId).filter(Boolean) as string[];
+      if (roomIdsToOccupy.length > 0) {
+        await prisma.room.updateMany({
+          where: { id: { in: roomIdsToOccupy } },
+          data: { status: 'OCCUPIED' },
+        }).catch(() => null);
+      }
 
       await prisma.checkIn.create({
         data: {
           reservationId: reservation.id,
           guestId: finalGuestId,
-          roomId: assignedRoomId,
+          roomId: primaryAssignedRoomId,
           checkedInAt: new Date(),
           expectedCheckoutAt: new Date(departureDate),
           status: 'ACTIVE',
@@ -698,12 +800,22 @@ export async function POST(request: NextRequest) {
         totalAmount: Number(reservation.totalAmount || 0),
         advanceAmount: Number(reservation.advanceAmount || 0),
         dueAmount: Number(reservation.dueAmount || 0),
-        source: 'Direct Reservation',
+        source: verifiedAgent
+          ? `Travel Agent (${verifiedAgent.companyName || verifiedAgent.name})`
+          : 'Direct Reservation',
         notes: reservation.addOnNotes || null,
       }).catch((err) => console.error('[Direct Booking Email Error]:', err));
     }
 
-    return apiResponse(reservation, 'Booking created successfully', 201);
+    return apiResponse(
+      {
+        ...reservation,
+        agentBooking: createdAgentBooking,
+        agent: createdAgentBooking?.agent || null,
+      },
+      'Booking created successfully',
+      201
+    );
   } catch (error) {
     return apiError(error);
   }

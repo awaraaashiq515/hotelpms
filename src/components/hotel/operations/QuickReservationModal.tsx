@@ -40,6 +40,11 @@ import {
   Users,
   Search,
   UserCheck,
+  Briefcase,
+  Trash2,
+  UserPlus,
+  BadgePercent,
+  Receipt,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -54,6 +59,29 @@ export interface RoomOption {
   extraChildRate?: number;
   status?: string;
   floor?: string;
+}
+
+interface SelectedRoomRow {
+  key: string;
+  roomTypeId: string;
+  roomId: string;
+  ratePerNight: number;
+  adults: number;
+  children: number;
+}
+
+interface AgentOption {
+  id: string;
+  name: string;
+  agentCode: string;
+  phone: string;
+  email?: string | null;
+  companyName?: string | null;
+  gstNumber?: string | null;
+  address?: string | null;
+  commissionRate: number;
+  isActive: boolean;
+  isBlocked?: boolean;
 }
 
 interface QuickReservationModalProps {
@@ -380,16 +408,68 @@ export function QuickReservationModal({
   const [gstNumber, setGstNumber] = useState('');
   const [billingAddress, setBillingAddress] = useState('');
 
-  // 3. Stay & Room State
-  const [selectedRoomId, setSelectedRoomId] = useState(roomsList[0]?.id || '');
-  const [selectedRoomTypeId, setSelectedRoomTypeId] = useState(roomsList[0]?.roomTypeId || '');
+  // 0. Booking Source & Travel Agent State
+  const [bookingSource, setBookingSource] = useState<'DIRECT' | 'AGENT'>('DIRECT');
+  const [agentsList, setAgentsList] = useState<AgentOption[]>([]);
+  const [agentsLoading, setAgentsLoading] = useState(false);
+  const [agentSearchQuery, setAgentSearchQuery] = useState('');
+  const [selectedAgentId, setSelectedAgentId] = useState('');
+  const [agentCommissionRate, setAgentCommissionRate] = useState<number>(10);
+  const [agentVoucherNo, setAgentVoucherNo] = useState('');
+  const [agentBillingMode, setAgentBillingMode] = useState<'GUEST_PAYS' | 'BILL_TO_AGENT'>('GUEST_PAYS');
+  const [showQuickAddAgent, setShowQuickAddAgent] = useState(false);
+  const [quickAgentName, setQuickAgentName] = useState('');
+  const [quickAgentPhone, setQuickAgentPhone] = useState('');
+  const [quickAgentCompany, setQuickAgentCompany] = useState('');
+  const [quickAgentCommission, setQuickAgentCommission] = useState<number>(10);
+  const [quickAgentGst, setQuickAgentGst] = useState('');
+  const [creatingAgent, setCreatingAgent] = useState(false);
+
+  // 3. Stay & Multi-Room State
+  const [selectedRooms, setSelectedRooms] = useState<SelectedRoomRow[]>(() => [
+    {
+      key: 'room-1',
+      roomTypeId: roomsList[0]?.roomTypeId || '',
+      roomId: roomsList[0]?.id || '',
+      ratePerNight: roomsList[0]?.baseRate || 3500,
+      adults: 1,
+      children: 0,
+    },
+  ]);
+  const selectedRoomId = selectedRooms[0]?.roomId || '';
+  const selectedRoomTypeId = selectedRooms[0]?.roomTypeId || '';
+  const ratePerNight = selectedRooms[0]?.ratePerNight ?? 3500;
+  const setSelectedRoomId = (rId: string) => {
+    const rm = roomsList.find((r) => r.id === rId);
+    setSelectedRooms((prev) => {
+      const first = prev[0] || { key: 'room-1', roomTypeId: '', roomId: '', ratePerNight: 3500, adults: 1, children: 0 };
+      const updatedFirst: SelectedRoomRow = {
+        ...first,
+        roomId: rId,
+        roomTypeId: rm?.roomTypeId || first.roomTypeId,
+        ratePerNight: rm?.baseRate ?? first.ratePerNight,
+      };
+      return [updatedFirst, ...prev.slice(1)];
+    });
+  };
+  const setSelectedRoomTypeId = (typeId: string) => {
+    setSelectedRooms((prev) => {
+      const first = prev[0] || { key: 'room-1', roomTypeId: '', roomId: '', ratePerNight: 3500, adults: 1, children: 0 };
+      return [{ ...first, roomTypeId: typeId }, ...prev.slice(1)];
+    });
+  };
+  const setRatePerNight = (rate: number) => {
+    setSelectedRooms((prev) => {
+      const first = prev[0] || { key: 'room-1', roomTypeId: '', roomId: '', ratePerNight: 3500, adults: 1, children: 0 };
+      return [{ ...first, ratePerNight: rate }, ...prev.slice(1)];
+    });
+  };
   const [roomAllocMode, setRoomAllocMode] = useState<RoomAllocMode>('select');
   const [linkedRoomId, setLinkedRoomId] = useState('');
   const [arrivalDate, setArrivalDate] = useState(new Date().toISOString().split('T')[0]);
   const [departureDate, setDepartureDate] = useState(
     new Date(Date.now() + 86400000).toISOString().split('T')[0]
   );
-  const [ratePerNight, setRatePerNight] = useState<number>(3500);
   const [adults, setAdults] = useState(1);
   const [children, setChildren] = useState(0);
 
@@ -401,7 +481,7 @@ export function QuickReservationModal({
   const [chargeExtraChild, setChargeExtraChild] = useState<boolean>(false);
   const [customExtraChildRate, setCustomExtraChildRate] = useState<number | null>(null);
 
-  // Fetch complete room types metadata (including baseOccupancy & extra charges)
+  // Fetch complete room types metadata + active travel agents
   useEffect(() => {
     if (isOpen) {
       fetch('/api/hotel/room-types')
@@ -412,8 +492,150 @@ export function QuickReservationModal({
           }
         })
         .catch(() => {});
+
+      setAgentsLoading(true);
+      fetch('/api/hotel/agents')
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.success && Array.isArray(data.data)) {
+            setAgentsList(data.data.filter((a: AgentOption) => a.isActive && !a.isBlocked));
+          }
+        })
+        .catch(() => {})
+        .finally(() => setAgentsLoading(false));
     }
   }, [isOpen]);
+
+  const selectedAgentObj = useMemo(
+    () => agentsList.find((a) => a.id === selectedAgentId) || null,
+    [agentsList, selectedAgentId]
+  );
+
+  const filteredAgents = useMemo(() => {
+    const q = agentSearchQuery.trim().toLowerCase();
+    if (!q) return agentsList;
+    return agentsList.filter(
+      (a) =>
+        a.name.toLowerCase().includes(q) ||
+        (a.companyName || '').toLowerCase().includes(q) ||
+        a.agentCode.toLowerCase().includes(q) ||
+        a.phone.toLowerCase().includes(q)
+    );
+  }, [agentsList, agentSearchQuery]);
+
+  const handleSelectAgent = (agentId: string) => {
+    setSelectedAgentId(agentId);
+    const ag = agentsList.find((a) => a.id === agentId);
+    if (ag) {
+      setAgentCommissionRate(Number(ag.commissionRate ?? 10));
+    }
+  };
+
+  const handleQuickCreateAgent = async () => {
+    if (!quickAgentName.trim() || !quickAgentPhone.trim()) {
+      toast.error('Agent Name and Phone are required.');
+      return;
+    }
+    setCreatingAgent(true);
+    try {
+      const res = await fetch('/api/hotel/agents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: quickAgentName.trim(),
+          phone: quickAgentPhone.trim(),
+          companyName: quickAgentCompany.trim() || null,
+          commissionRate: Number(quickAgentCommission || 10),
+          gstNumber: quickAgentGst.trim().toUpperCase() || null,
+        }),
+      });
+      const json = await res.json();
+      if (json.success && json.data) {
+        const created: AgentOption = {
+          ...json.data,
+          isActive: true,
+          isBlocked: false,
+        };
+        setAgentsList((prev) => [created, ...prev]);
+        setSelectedAgentId(created.id);
+        setAgentCommissionRate(Number(created.commissionRate ?? 10));
+        setShowQuickAddAgent(false);
+        setQuickAgentName('');
+        setQuickAgentPhone('');
+        setQuickAgentCompany('');
+        setQuickAgentGst('');
+        toast.success(`Agent "${created.name}" added & selected!`);
+      } else {
+        toast.error(json.message || 'Failed to create agent.');
+      }
+    } catch {
+      toast.error('Network error while creating agent.');
+    } finally {
+      setCreatingAgent(false);
+    }
+  };
+
+  // Multi-room helpers
+  const addRoomRow = () => {
+    const usedIds = new Set(selectedRooms.map((r) => r.roomId).filter(Boolean));
+    const nextAvail = roomsList.find((r) => !usedIds.has(r.id) && r.status !== 'OCCUPIED');
+    setSelectedRooms((prev) => [
+      ...prev,
+      {
+        key: `room-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        roomTypeId: nextAvail?.roomTypeId || prev[0]?.roomTypeId || '',
+        roomId: nextAvail?.id || '',
+        ratePerNight: nextAvail?.baseRate ?? prev[0]?.ratePerNight ?? 3500,
+        adults: 1,
+        children: 0,
+      },
+    ]);
+  };
+
+  const removeRoomRow = (key: string) => {
+    setSelectedRooms((prev) => (prev.length > 1 ? prev.filter((r) => r.key !== key) : prev));
+  };
+
+  const updateRoomRowCategory = (key: string, typeId: string) => {
+    setSelectedRooms((prev) => {
+      const usedOtherIds = new Set(prev.filter((r) => r.key !== key).map((r) => r.roomId).filter(Boolean));
+      const firstAvail = roomsList.find(
+        (r) => r.roomTypeId === typeId && r.status !== 'OCCUPIED' && !usedOtherIds.has(r.id)
+      );
+      return prev.map((row) =>
+        row.key === key
+          ? {
+              ...row,
+              roomTypeId: typeId,
+              roomId: firstAvail?.id || '',
+              ratePerNight: firstAvail?.baseRate ?? row.ratePerNight,
+            }
+          : row
+      );
+    });
+  };
+
+  const updateRoomRowRoom = (key: string, roomId: string) => {
+    const rm = roomsList.find((r) => r.id === roomId);
+    setSelectedRooms((prev) =>
+      prev.map((row) =>
+        row.key === key
+          ? {
+              ...row,
+              roomId,
+              roomTypeId: rm?.roomTypeId || row.roomTypeId,
+              ratePerNight: rm?.baseRate ?? row.ratePerNight,
+            }
+          : row
+      )
+    );
+  };
+
+  const updateRoomRowRate = (key: string, rate: number) => {
+    setSelectedRooms((prev) =>
+      prev.map((row) => (row.key === key ? { ...row, ratePerNight: Math.max(0, rate) } : row))
+    );
+  };
 
   // Derived room type list (unique)
   const roomTypeOptions = useMemo(() => {
@@ -780,10 +1002,15 @@ export function QuickReservationModal({
     return POOL_OPTIONS.find((p) => p.id === poolPackageId) || POOL_OPTIONS[0];
   }, [poolPackageId]);
 
-  // Total Room Tariff
+  // Total Room Tariff (summed across ALL selected rooms)
   const roomTariffSubtotal = useMemo(() => {
-    return ratePerNight * nights;
-  }, [ratePerNight, nights]);
+    const roomsSum = selectedRooms.reduce((sum, r) => sum + (Number(r.ratePerNight) || 0) * nights, 0);
+    if (roomAllocMode === 'link' && linkedRoomId && !selectedRooms.some((r) => r.roomId === linkedRoomId)) {
+      const linkedRm = roomsList.find((r) => r.id === linkedRoomId);
+      return roomsSum + (linkedRm?.baseRate || 0) * nights;
+    }
+    return roomsSum;
+  }, [selectedRooms, nights, roomAllocMode, linkedRoomId, roomsList]);
 
   // Extra Person / Friend Sharing Charges Calculation
   const extraAdultChargeTotal = useMemo(() => {
@@ -864,11 +1091,22 @@ export function QuickReservationModal({
     }
   };
 
+  // Agent Commission Amount (calculated on Grand Total)
+  const agentCommissionAmount = useMemo(() => {
+    if (bookingSource !== 'AGENT' || !selectedAgentId) return 0;
+    return Math.round((computedGrandTotal * (Number(agentCommissionRate) || 0)) / 100);
+  }, [bookingSource, selectedAgentId, computedGrandTotal, agentCommissionRate]);
+
   if (!isOpen) return null;
 
   // Form Submit Handler
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (bookingSource === 'AGENT' && !selectedAgentId) {
+      toast.error('Please select a Travel Agent or switch to Direct Booking.');
+      scrollToSection('guest');
+      return;
+    }
     if (!guestFirstName.trim()) {
       alert('Please enter guest first name.');
       scrollToSection('guest');
@@ -929,6 +1167,27 @@ export function QuickReservationModal({
         .filter(Boolean)
         .join(' | ');
 
+      const roomsPayload = [
+        ...selectedRooms.map((r) => ({
+          roomId: r.roomId || null,
+          roomTypeId: r.roomTypeId || selectedRoom?.roomTypeId,
+          ratePerNight: Number(r.ratePerNight) || 0,
+          adults: Number(r.adults || 1),
+          children: Number(r.children || 0),
+        })),
+        ...(roomAllocMode === 'link' && linkedRoomId && !selectedRooms.some((r) => r.roomId === linkedRoomId)
+          ? [
+              {
+                roomId: linkedRoomId,
+                roomTypeId: roomsList.find((rm) => rm.id === linkedRoomId)?.roomTypeId || selectedRoom?.roomTypeId,
+                ratePerNight: roomsList.find((rm) => rm.id === linkedRoomId)?.baseRate || ratePerNight,
+                adults: 1,
+                children: 0,
+              },
+            ]
+          : []),
+      ];
+
       const payload = {
         guestId: selectedExistingGuest?.id || undefined,
         guestFirstName: guestFirstName.trim(),
@@ -946,10 +1205,21 @@ export function QuickReservationModal({
         idType: idType || 'Aadhaar Card',
         idNumber: idNumber.trim(),
         documentUrl: documentUrl || '',
-        assignedRoomId: selectedRoom?.id || null,
+        assignedRoomId: selectedRooms[0]?.roomId || selectedRoom?.id || null,
         linkedRoomId: roomAllocMode === 'link' && linkedRoomId ? linkedRoomId : null,
-        roomTypeId: selectedRoom?.roomTypeId,
-        ratePerNight,
+        rooms: roomsPayload,
+        roomTypeId: selectedRooms[0]?.roomTypeId || selectedRoom?.roomTypeId,
+        ratePerNight: selectedRooms[0]?.ratePerNight ?? ratePerNight,
+        agentData:
+          bookingSource === 'AGENT' && selectedAgentId
+            ? {
+                agentId: selectedAgentId,
+                commissionRate: Number(agentCommissionRate || 0),
+                commissionAmount: agentCommissionAmount,
+                voucherNo: agentVoucherNo.trim() || null,
+                billingMode: agentBillingMode,
+              }
+            : null,
         arrivalDate,
         departureDate,
         adults: Number(adults || 1),
@@ -980,7 +1250,7 @@ export function QuickReservationModal({
       let res: Response;
       if (initialEmailBooking?.id) {
         const assignedRoomIds = [
-          selectedRoom?.id,
+          ...selectedRooms.map((r) => r.roomId).filter(Boolean),
           roomAllocMode === 'link' && linkedRoomId ? linkedRoomId : '',
         ].filter(Boolean) as string[];
 
@@ -1061,6 +1331,21 @@ export function QuickReservationModal({
         setCustomTotalOverride(null);
         setLinkedRoomId('');
         setRoomAllocMode('select');
+        setBookingSource('DIRECT');
+        setSelectedAgentId('');
+        setAgentVoucherNo('');
+        setAgentBillingMode('GUEST_PAYS');
+        setShowQuickAddAgent(false);
+        setSelectedRooms([
+          {
+            key: 'room-1',
+            roomTypeId: roomsList[0]?.roomTypeId || '',
+            roomId: roomsList[0]?.id || '',
+            ratePerNight: roomsList[0]?.baseRate || 3500,
+            adults: 1,
+            children: 0,
+          },
+        ]);
       } else {
         alert(data.message || 'Error creating reservation in database.');
       }
@@ -1076,8 +1361,8 @@ export function QuickReservationModal({
   if (!mounted || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-sm animate-in fade-in overflow-y-auto">
-      <div className="bg-[#0f172a] rounded-2xl max-w-4xl w-full max-h-[92vh] my-auto flex flex-col shadow-2xl border border-slate-800 text-white overflow-hidden relative">
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in overflow-y-auto">
+      <div className="bg-[#0f172a] rounded-2xl max-w-6xl w-full max-h-[94vh] my-auto flex flex-col shadow-2xl border border-slate-800 text-white overflow-hidden relative">
         {/* ── Modal Header ── */}
         <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between shrink-0 bg-slate-900/70">
           <div className="flex items-center gap-3">
@@ -1195,13 +1480,14 @@ export function QuickReservationModal({
           </button>
         </div>
 
-        {/* ── Scrollable Form Body ── */}
+        {/* ── Scrollable Form Body + Live Summary Sidebar ── */}
         <form
           ref={formRef}
           onScroll={handleFormScroll}
           onSubmit={handleSubmit}
-          className="flex-1 overflow-y-auto p-6 space-y-6 scroll-smooth"
+          className="flex-1 flex flex-col lg:flex-row overflow-hidden"
         >
+          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 scroll-smooth">
           {initialEmailBooking?.id && (
             <div className="p-3.5 rounded-2xl bg-gradient-to-r from-indigo-950/70 via-slate-900 to-cyan-950/60 border border-cyan-500/30 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -1230,6 +1516,241 @@ export function QuickReservationModal({
               </div>
             </div>
           )}
+          {/* ══════════════════════════════════════════════════════════════════
+              SECTION 0: BOOKING SOURCE & TRAVEL AGENT (OPTIONAL)
+             ══════════════════════════════════════════════════════════════════ */}
+          <div className="p-5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-4">
+            <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <Briefcase className="w-4 h-4 text-amber-400" />
+                <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                  Booking Source (Direct / Travel Agent)
+                </h3>
+              </div>
+              <span className="text-[11px] text-slate-400">
+                Agent booking par bhi niche Guest KYC fill kar sakte hain
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setBookingSource('DIRECT')}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                  bookingSource === 'DIRECT'
+                    ? 'bg-[#00b894]/15 border-[#00b894] text-white shadow-sm'
+                    : 'bg-slate-800/40 border-slate-700/70 text-slate-400 hover:text-white hover:border-slate-600'
+                }`}
+              >
+                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${bookingSource === 'DIRECT' ? 'bg-[#00b894] text-white' : 'bg-slate-800 text-slate-400'}`}>
+                  <User className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold">Direct / Walk-in Guest</div>
+                  <div className="text-[10px] text-slate-400">No travel agent commission</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setBookingSource('AGENT')}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
+                  bookingSource === 'AGENT'
+                    ? 'bg-amber-500/15 border-amber-500 text-white shadow-sm'
+                    : 'bg-slate-800/40 border-slate-700/70 text-slate-400 hover:text-white hover:border-slate-600'
+                }`}
+              >
+                <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${bookingSource === 'AGENT' ? 'bg-amber-500 text-white' : 'bg-slate-800 text-slate-400'}`}>
+                  <Briefcase className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-xs font-bold">Travel Agent Booking</div>
+                  <div className="text-[10px] text-slate-400">Link agent, commission &amp; voucher</div>
+                </div>
+              </button>
+            </div>
+
+            {bookingSource === 'AGENT' && (
+              <div className="p-4 rounded-xl bg-amber-950/15 border border-amber-500/30 space-y-4 animate-in fade-in">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                    <BadgePercent className="w-4 h-4" />
+                    Select Travel Agent / Tour Operator
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickAddAgent((v) => !v)}
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition-colors cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>{showQuickAddAgent ? 'Close Quick Add' : '+ Quick Add New Agent'}</span>
+                  </button>
+                </div>
+
+                {showQuickAddAgent && (
+                  <div className="p-3.5 rounded-xl bg-slate-900/90 border border-amber-500/40 space-y-3">
+                    <div className="text-xs font-bold text-white">Register New Travel Agent</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                      <input
+                        type="text"
+                        value={quickAgentName}
+                        onChange={(e) => setQuickAgentName(e.target.value)}
+                        placeholder="Agent Name *"
+                        className="bg-[#1e293b] border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      />
+                      <input
+                        type="tel"
+                        value={quickAgentPhone}
+                        onChange={(e) => setQuickAgentPhone(e.target.value)}
+                        placeholder="Phone Number *"
+                        className="bg-[#1e293b] border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      />
+                      <input
+                        type="text"
+                        value={quickAgentCompany}
+                        onChange={(e) => setQuickAgentCompany(e.target.value)}
+                        placeholder="Agency / Company Name"
+                        className="bg-[#1e293b] border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        max="50"
+                        step="0.5"
+                        value={quickAgentCommission}
+                        onChange={(e) => setQuickAgentCommission(Math.max(0, Number(e.target.value)))}
+                        placeholder="Commission %"
+                        className="bg-[#1e293b] border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      />
+                      <input
+                        type="text"
+                        value={quickAgentGst}
+                        onChange={(e) => setQuickAgentGst(e.target.value.toUpperCase())}
+                        placeholder="Agent GSTIN (Optional)"
+                        className="bg-[#1e293b] border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white uppercase focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={creatingAgent}
+                        onClick={handleQuickCreateAgent}
+                        className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-lg px-3 py-1.5 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      >
+                        {creatingAgent ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                        <span>Save &amp; Select Agent</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1">
+                      Search &amp; Select Agent *
+                    </label>
+                    <input
+                      type="text"
+                      value={agentSearchQuery}
+                      onChange={(e) => setAgentSearchQuery(e.target.value)}
+                      placeholder="Filter agent by name, code or phone..."
+                      className="w-full mb-1.5 bg-[#0b1120] border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-amber-500"
+                    />
+                    <select
+                      value={selectedAgentId}
+                      onChange={(e) => handleSelectAgent(e.target.value)}
+                      className="w-full bg-[#1e293b]/80 border border-amber-500/40 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    >
+                      <option value="" className="bg-slate-900">
+                        {agentsLoading ? 'Loading agents...' : '— Choose Travel Agent —'}
+                      </option>
+                      {filteredAgents.map((ag) => (
+                        <option key={ag.id} value={ag.id} className="bg-slate-900 text-white">
+                          {ag.name} {ag.companyName ? `(${ag.companyName})` : ''} · {ag.agentCode} · {ag.commissionRate}%
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                        Commission (%)
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="50"
+                        step="0.5"
+                        value={agentCommissionRate}
+                        onChange={(e) => setAgentCommissionRate(Math.max(0, Number(e.target.value)))}
+                        className="w-full bg-[#1e293b]/80 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-bold focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                      <span className="text-[10px] text-amber-300 mt-1 block font-semibold">
+                        Est. Comm: ₹{agentCommissionAmount.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                        Agent Voucher / Ref #
+                      </label>
+                      <input
+                        type="text"
+                        value={agentVoucherNo}
+                        onChange={(e) => setAgentVoucherNo(e.target.value)}
+                        placeholder="e.g. VCH-9021"
+                        className="w-full bg-[#1e293b]/80 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between flex-wrap gap-2 pt-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-semibold text-slate-300">Payment Mode:</span>
+                    <button
+                      type="button"
+                      onClick={() => setAgentBillingMode('GUEST_PAYS')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                        agentBillingMode === 'GUEST_PAYS'
+                          ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                          : 'bg-slate-800 border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      Guest Pays at Hotel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAgentBillingMode('BILL_TO_AGENT')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                        agentBillingMode === 'BILL_TO_AGENT'
+                          ? 'bg-sky-500/20 border-sky-500/50 text-sky-300'
+                          : 'bg-slate-800 border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      Bill to Agent (BTC)
+                    </button>
+                  </div>
+
+                  {selectedAgentObj && (selectedAgentObj.gstNumber || selectedAgentObj.companyName) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCorporateBooking(true);
+                        if (selectedAgentObj.companyName) setCompanyName(selectedAgentObj.companyName);
+                        if (selectedAgentObj.gstNumber) setGstNumber(selectedAgentObj.gstNumber);
+                        if (selectedAgentObj.address) setBillingAddress(selectedAgentObj.address);
+                        toast.success('Agent GST & Company details copied to Section 2!');
+                      }}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/40 cursor-pointer"
+                    >
+                      Use Agent GST for B2B Invoice
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* ══════════════════════════════════════════════════════════════════
               SECTION 1: GUEST DETAILS & ID PROOF (KYC)
              ══════════════════════════════════════════════════════════════════ */}
@@ -1929,89 +2450,127 @@ export function QuickReservationModal({
               </div>
             )}
 
-            {/* Room Category + Physical Room Number — Two-Step Selection */}
+            {/* Multi-Room Selection — Add 1, 2, 3+ Rooms Together */}
             <div className="space-y-3 pt-2 border-t border-slate-800/80">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {/* Step 1: Room Category */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1 flex items-center gap-1">
-                    <Hash className="w-3 h-3 text-amber-400" />
-                    Room Category
-                  </label>
-                  <select
-                    value={selectedRoomTypeId}
-                    onChange={(e) => handleCategoryChange(e.target.value)}
-                    className="w-full bg-[#1e293b]/70 border border-slate-700/80 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#00b894]"
-                  >
-                    <option value="" className="bg-slate-900">— Select Category —</option>
-                    {roomTypeOptions.map((rt) => (
-                      <option key={rt.id} value={rt.id} className="bg-slate-900 text-white">
-                        {rt.name} — ₹{rt.baseRate?.toLocaleString('en-IN')}/night
-                      </option>
-                    ))}
-                  </select>
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2">
+                  <BedDouble className="w-4 h-4 text-[#00b894]" />
+                  <span className="text-xs font-bold text-white uppercase tracking-wider">
+                    Assigned Rooms ({selectedRooms.length} {selectedRooms.length === 1 ? 'Room' : 'Rooms'})
+                  </span>
                 </div>
-
-                {/* Step 2: Physical Room Number */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1 flex items-center gap-1">
-                    <BedDouble className="w-3 h-3 text-[#00b894]" />
-                    Assign Physical Room
-                  </label>
-                  <select
-                    value={selectedRoomId}
-                    onChange={(e) => handleRoomChange(e.target.value)}
-                    className="w-full bg-[#1e293b]/70 border border-slate-700/80 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#00b894]"
-                  >
-                    <option value="" className="bg-slate-900">Auto-Assign Later</option>
-                    {roomsForCategory.map((r) => {
-                      const statusColor = r.status === 'AVAILABLE' ? '🟢' : r.status === 'OCCUPIED' ? '🔴' : '🟡';
-                      return (
-                        <option key={r.id} value={r.id} className="bg-slate-900 text-white" disabled={r.status === 'OCCUPIED'}>
-                          {statusColor} Room {r.roomNumber}{r.floor ? ` · Floor ${r.floor}` : ''} [{r.status || 'AVAILABLE'}]
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-
-                {/* Rate per Night */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1 flex items-center justify-between">
-                    <span>Rate / Night (₹)</span>
-                    <span className="text-[10px] text-slate-400 font-normal">Editable</span>
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={ratePerNight}
-                    onChange={(e) => setRatePerNight(Math.max(0, Number(e.target.value)))}
-                    className="w-full bg-[#1e293b]/70 border border-slate-700/80 rounded-xl px-3.5 py-2 text-sm text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#00b894]"
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={addRoomRow}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#00b894]/15 hover:bg-[#00b894]/25 text-[#00b894] border border-[#00b894]/40 transition-all cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Another Room</span>
+                </button>
               </div>
 
-              {/* Selected Room Info Badge */}
-              {selectedRoomId && (() => {
-                const room = roomsList.find(r => r.id === selectedRoomId);
-                if (!room) return null;
-                return (
-                  <div className="flex items-center gap-2 p-2.5 rounded-xl bg-[#00b894]/8 border border-[#00b894]/25">
-                    <BedDouble className="w-4 h-4 text-[#00b894] shrink-0" />
-                    <div className="flex-1 text-xs">
-                      <span className="text-white font-bold">Room {room.roomNumber}</span>
-                      <span className="text-slate-400 mx-1.5">·</span>
-                      <span className="text-slate-300">{room.roomTypeName}</span>
-                      {room.floor && <span className="text-slate-500 ml-1.5">Floor {room.floor}</span>}
+              <div className="space-y-2.5">
+                {selectedRooms.map((row, idx) => {
+                  const rowRooms = row.roomTypeId
+                    ? roomsList.filter((r) => r.roomTypeId === row.roomTypeId)
+                    : roomsList;
+                  const usedInOtherRows = new Set(
+                    selectedRooms.filter((r) => r.key !== row.key).map((r) => r.roomId).filter(Boolean)
+                  );
+                  const matchedRoom = roomsList.find((r) => r.id === row.roomId);
+                  return (
+                    <div
+                      key={row.key}
+                      className="p-3 rounded-xl bg-slate-800/40 border border-slate-700/70 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider">
+                          Room #{idx + 1}
+                          {matchedRoom ? ` — Room ${matchedRoom.roomNumber}` : ''}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-mono text-slate-300">
+                            ₹{((row.ratePerNight || 0) * nights).toLocaleString('en-IN')} ({nights}N)
+                          </span>
+                          {selectedRooms.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeRoomRow(row.key)}
+                              className="p-1 rounded-lg text-rose-400 hover:bg-rose-500/15 transition-colors cursor-pointer"
+                              title="Remove room"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {/* Step 1: Room Category */}
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                            Room Category
+                          </label>
+                          <select
+                            value={row.roomTypeId}
+                            onChange={(e) => updateRoomRowCategory(row.key, e.target.value)}
+                            className="w-full bg-[#1e293b]/80 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-[#00b894]"
+                          >
+                            <option value="" className="bg-slate-900">— Select Category —</option>
+                            {roomTypeOptions.map((rt) => (
+                              <option key={rt.id} value={rt.id} className="bg-slate-900 text-white">
+                                {rt.name} — ₹{rt.baseRate?.toLocaleString('en-IN')}/night
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Step 2: Physical Room Number */}
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                            Assign Physical Room
+                          </label>
+                          <select
+                            value={row.roomId}
+                            onChange={(e) => updateRoomRowRoom(row.key, e.target.value)}
+                            className="w-full bg-[#1e293b]/80 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-[#00b894]"
+                          >
+                            <option value="" className="bg-slate-900">Auto-Assign Later</option>
+                            {rowRooms.map((r) => {
+                              const alreadyPicked = usedInOtherRows.has(r.id);
+                              const statusColor = r.status === 'AVAILABLE' ? '🟢' : r.status === 'OCCUPIED' ? '🔴' : '🟡';
+                              return (
+                                <option
+                                  key={r.id}
+                                  value={r.id}
+                                  className="bg-slate-900 text-white"
+                                  disabled={r.status === 'OCCUPIED' || alreadyPicked}
+                                >
+                                  {statusColor} Room {r.roomNumber}{r.floor ? ` · Floor ${r.floor}` : ''} [{alreadyPicked ? 'ALREADY ADDED' : (r.status || 'AVAILABLE')}]
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </div>
+
+                        {/* Rate per Night */}
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                            Rate / Night (₹)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={row.ratePerNight}
+                            onChange={(e) => updateRoomRowRate(row.key, Number(e.target.value))}
+                            className="w-full bg-[#1e293b]/80 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-white font-bold focus:outline-none focus:ring-2 focus:ring-[#00b894]"
+                          />
+                        </div>
+                      </div>
                     </div>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
-                      room.status === 'AVAILABLE' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' :
-                      room.status === 'OCCUPIED'  ? 'bg-rose-500/10 border-rose-500/30 text-rose-400' :
-                                                    'bg-amber-500/10 border-amber-500/30 text-amber-400'
-                    }`}>{room.status || 'AVAILABLE'}</span>
-                  </div>
-                );
-              })()}
+                  );
+                })}
+              </div>
 
               {/* Link / Replace / Upgrade Action Buttons */}
               <div className="flex items-center gap-2 flex-wrap">
@@ -2832,12 +3391,14 @@ export function QuickReservationModal({
             </div>
           </div>
 
-          {/* ── Sticky Bottom Action Bar ── */}
-          <div className="pt-2 flex items-center justify-between flex-wrap gap-3 border-t border-slate-800">
-            {/* Live summary snippet */}
-            <div className="flex items-center gap-3 text-xs">
+          {/* ── Mobile Bottom Action Bar (hidden on lg where sidebar shows) ── */}
+          <div className="lg:hidden pt-3 flex items-center justify-between flex-wrap gap-3 border-t border-slate-800">
+            <div className="flex items-center gap-2 text-xs flex-wrap">
               <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">
-                Duration: <strong className="text-white">{nights} Night(s)</strong>
+                Rooms: <strong className="text-white">{selectedRooms.length}</strong>
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">
+                Duration: <strong className="text-white">{nights}N</strong>
               </span>
               <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">
                 Total: <strong className="text-white">₹{computedGrandTotal.toLocaleString('en-IN')}</strong>
@@ -2863,7 +3424,7 @@ export function QuickReservationModal({
                 {submitting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Saving to Database...</span>
+                    <span>Saving...</span>
                   </>
                 ) : (
                   <>
@@ -2874,6 +3435,150 @@ export function QuickReservationModal({
               </button>
             </div>
           </div>
+          </div>
+
+          {/* ── Right-Hand Live Booking Summary Sidebar (Always Visible on Desktop) ── */}
+          <aside className="hidden lg:flex lg:w-80 xl:w-[340px] flex-col border-l border-slate-800 bg-slate-900/60 p-5 justify-between shrink-0 overflow-y-auto">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between pb-2.5 border-b border-slate-800">
+                <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                  <Receipt className="w-4 h-4 text-[#00b894]" />
+                  Live Booking Summary
+                </span>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-semibold">
+                  {nights}N / {daysCount}D
+                </span>
+              </div>
+
+              {/* Source & Agent */}
+              <div className="p-3 rounded-xl bg-slate-800/40 border border-slate-800 space-y-1">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Booking Source</div>
+                {bookingSource === 'AGENT' ? (
+                  <div>
+                    <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                      <Briefcase className="w-3.5 h-3.5" />
+                      <span>{selectedAgentObj ? `${selectedAgentObj.name}${selectedAgentObj.companyName ? ` (${selectedAgentObj.companyName})` : ''}` : 'Select an Agent'}</span>
+                    </div>
+                    {selectedAgentObj && (
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        Comm: {agentCommissionRate}% (₹{agentCommissionAmount.toLocaleString('en-IN')}) · {agentBillingMode === 'BILL_TO_AGENT' ? 'Bill to Agent' : 'Guest Pays'}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-xs font-bold text-emerald-400">Direct / Walk-in Guest</div>
+                )}
+              </div>
+
+              {/* Guest & KYC Status */}
+              <div className="p-3 rounded-xl bg-slate-800/40 border border-slate-800 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Guest &amp; KYC</span>
+                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${idNumber.trim() ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-300'}`}>
+                    {idNumber.trim() ? 'KYC Entered' : 'KYC Pending'}
+                  </span>
+                </div>
+                <div className="text-xs font-bold text-white truncate">
+                  {guestFirstName.trim() ? `${guestFirstName} ${guestLastName}`.trim() : 'Enter guest name...'}
+                </div>
+                {guestMobile.trim() && <div className="text-[11px] text-slate-400">{guestMobile}</div>}
+              </div>
+
+              {/* Selected Rooms */}
+              <div className="p-3 rounded-xl bg-slate-800/40 border border-slate-800 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+                    Rooms ({selectedRooms.length})
+                  </span>
+                  <span className="text-[10px] text-slate-400">{adults}A · {children}C</span>
+                </div>
+                <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                  {selectedRooms.map((r, i) => {
+                    const rm = roomsList.find((x) => x.id === r.roomId);
+                    const rt = roomTypeOptions.find((x) => x.id === r.roomTypeId);
+                    return (
+                      <div key={r.key} className="flex items-center justify-between text-xs bg-slate-900/60 px-2.5 py-1.5 rounded-lg">
+                        <span className="text-slate-200 font-medium truncate">
+                          {rm ? `Room ${rm.roomNumber}` : `Room #${i + 1} (Auto)`}
+                          {rt ? ` · ${rt.name}` : ''}
+                        </span>
+                        <span className="text-white font-mono font-bold shrink-0 ml-2">
+                          ₹{((r.ratePerNight || 0) * nights).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Price Breakdown */}
+              <div className="p-3 rounded-xl bg-slate-800/40 border border-slate-800 space-y-1.5 text-xs">
+                <div className="flex justify-between text-slate-300">
+                  <span>Rooms ({selectedRooms.length} × {nights}N)</span>
+                  <span className="font-mono">₹{roomTariffSubtotal.toLocaleString('en-IN')}</span>
+                </div>
+                {totalExtraSharingCharges > 0 && (
+                  <div className="flex justify-between text-slate-300">
+                    <span>Extra Guests / Bed</span>
+                    <span className="font-mono">₹{totalExtraSharingCharges.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+                {mealPlanTotalCost > 0 && (
+                  <div className="flex justify-between text-slate-300">
+                    <span>Meal Plan ({mealPlan})</span>
+                    <span className="font-mono">₹{mealPlanTotalCost.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+                {((selectedSpaObj?.price || 0) + (selectedPoolObj?.price || 0)) > 0 && (
+                  <div className="flex justify-between text-slate-300">
+                    <span>Spa &amp; Pool</span>
+                    <span className="font-mono">₹{((selectedSpaObj?.price || 0) + (selectedPoolObj?.price || 0)).toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+                <div className="pt-2 border-t border-slate-700 flex justify-between font-bold text-sm text-white">
+                  <span>Grand Total</span>
+                  <span className="font-mono">₹{computedGrandTotal.toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between text-emerald-400">
+                  <span>Advance Paid</span>
+                  <span className="font-mono">₹{(advanceAmount || 0).toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex justify-between font-bold text-sm">
+                  <span className="text-slate-300">Balance Due</span>
+                  <span className={`font-mono ${balanceDue > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                    ₹{balanceDue.toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 mt-4 border-t border-slate-800 space-y-2">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3 text-xs font-bold bg-[#00b894] hover:bg-[#00a884] active:scale-[0.98] text-white rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-[#00b894]/25 transition-all cursor-pointer"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Saving to Database...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Save Real Booking</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full py-2 text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </aside>
         </form>
       </div>
     </div>,

@@ -8,7 +8,7 @@ import {
   Printer, X, Banknote, Smartphone, Building2, Globe, DoorOpen,
   Clock, Phone, Hash, UtensilsCrossed, ShoppingBag, Sparkles,
   Percent, BadgePercent, PlusCircle, RefreshCw, XCircle, Eye, Shirt,
-  ChevronRight, FileText, ShieldAlert,
+  ChevronRight, FileText, ShieldAlert, Pencil, Trash2, Check,
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 
@@ -208,6 +208,110 @@ function CheckoutDetailContent() {
       })
       .catch(() => {});
   }, [folio?.reservation?.property]);
+
+  // Edit / Remove Invoice Item State
+  const [editingTxn, setEditingTxn] = useState<any | null>(null);
+  const [editTxnDesc, setEditTxnDesc] = useState('');
+  const [editTxnAmount, setEditTxnAmount] = useState('');
+  const [savingTxnEdit, setSavingTxnEdit] = useState(false);
+  const [deletingTxnId, setDeletingTxnId] = useState<string | null>(null);
+
+  const handleStartEditTxn = (txn: any) => {
+    const amt = txn.debitAmount > 0 ? txn.debitAmount : txn.creditAmount;
+    setEditingTxn(txn);
+    setEditTxnDesc(txn.description || '');
+    setEditTxnAmount(String(amt ?? 0));
+  };
+
+  const handleSaveEditTxn = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!folio || !editingTxn) return;
+    const parsedAmt = Number(editTxnAmount);
+    if (!Number.isFinite(parsedAmt) || parsedAmt < 0) {
+      toast.error('Please enter a valid non-negative amount.');
+      return;
+    }
+    setSavingTxnEdit(true);
+    try {
+      const isDebit = editingTxn.debitAmount > 0 || editingTxn.txnType === 'DEBIT';
+      const res = await fetch('/api/hotel/folios', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          folioId: folio.id,
+          transactionId: editingTxn.id,
+          description: editTxnDesc.trim() || editingTxn.description,
+          ...(isDebit ? { debitAmount: parsedAmt } : { creditAmount: parsedAmt }),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success('Invoice item updated');
+        setEditingTxn(null);
+        await loadFolio();
+      } else {
+        toast.error(data.message || 'Failed to update item');
+      }
+    } catch {
+      toast.error('Network error while updating item');
+    } finally {
+      setSavingTxnEdit(false);
+    }
+  };
+
+  const handleRemoveTxn = async (txn: any) => {
+    if (!folio) return;
+    const label = txn.description || txn.sourceModule || 'this item';
+    const amt = txn.debitAmount > 0 ? txn.debitAmount : txn.creditAmount;
+    if (!confirm(`Remove "${label}" (${fmt(amt)}) from this invoice?`)) return;
+    setDeletingTxnId(txn.id);
+    try {
+      const res = await fetch(`/api/hotel/folios?folioId=${folio.id}&transactionId=${txn.id}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success('Item removed from invoice');
+        if (editingTxn?.id === txn.id) setEditingTxn(null);
+        await loadFolio();
+      } else {
+        toast.error(data.message || 'Failed to remove item');
+      }
+    } catch {
+      toast.error('Network error while removing item');
+    } finally {
+      setDeletingTxnId(null);
+    }
+  };
+
+  const [reCheckingIn, setReCheckingIn] = useState(false);
+
+  const handleReCheckIn = async () => {
+    if (!folio) return;
+    if (!confirm('Undo accidental checkout and re-check in this guest? The folio and room will be re-opened.')) {
+      return;
+    }
+    setReCheckingIn(true);
+    try {
+      const res = await fetch('/api/hotel/recheckin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folioId: folio.id, checkInId }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success(data.message || 'Guest re-checked in! Folio is open again.');
+        setCheckedOut(false);
+        await loadFolio();
+      } else {
+        toast.error(data.message || 'Could not re-check in guest');
+      }
+    } catch {
+      toast.error('Network error while re-checking in guest');
+    } finally {
+      setReCheckingIn(false);
+    }
+  };
 
   // Save / Update Guest GST Details
   const handleSaveGstInfo = async () => {
@@ -860,6 +964,91 @@ function CheckoutDetailContent() {
         />
       )}
 
+      {/* Edit Invoice Item Popup Modal */}
+      {editingTxn && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          onClick={() => !savingTxnEdit && setEditingTxn(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-[#0f172a] border border-slate-700/80 shadow-2xl overflow-hidden text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/70">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-300">
+                  <Pencil size={15} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-white">Edit Invoice Item</h3>
+                  <p className="text-[11px] text-slate-400">
+                    {editingTxn.sourceModule || 'FOLIO'} · {editingTxn.debitAmount > 0 || editingTxn.txnType === 'DEBIT' ? 'Charge (Debit)' : 'Payment / Credit'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={savingTxnEdit}
+                onClick={() => setEditingTxn(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditTxn} className="p-5 space-y-4">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+                  Item Description
+                </label>
+                <input
+                  type="text"
+                  value={editTxnDesc}
+                  onChange={(e) => setEditTxnDesc(e.target.value)}
+                  placeholder="Enter item description"
+                  required
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1.5">
+                  Amount (₹)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={editTxnAmount}
+                  onChange={(e) => setEditTxnAmount(e.target.value)}
+                  required
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-base font-black text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  disabled={savingTxnEdit}
+                  onClick={() => setEditingTxn(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingTxnEdit}
+                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black flex items-center gap-1.5 shadow-lg shadow-indigo-600/25 transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {savingTxnEdit ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                  <span>Save Changes</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Discount Approval Modal */}
       <PosDiscountApprovalModal
         isOpen={showDiscountApprovalModal}
@@ -907,6 +1096,18 @@ function CheckoutDetailContent() {
 
         {/* User Requested Action Buttons */}
         <div className="flex items-center gap-2 flex-wrap">
+          {(folio.status === 'CLOSED' || (folio.reservation as any)?.status === 'CHECKED_OUT') && (
+            <button
+              type="button"
+              disabled={reCheckingIn}
+              onClick={handleReCheckIn}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-xs font-black transition-all shadow-sm active:scale-95 cursor-pointer disabled:opacity-50"
+              title="Undo accidental checkout and re-check in guest"
+            >
+              {reCheckingIn ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+              <span>Re-Check-In (Undo Checkout)</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowBookingModal(true)}
@@ -1249,9 +1450,32 @@ function CheckoutDetailContent() {
                     </div>
                   </div>
 
-                  <div className="text-right">
-                    <span className="text-sm font-black text-red-400 block">{fmt(t.debitAmount)}</span>
-                    <span className="text-[9px] text-slate-500">Folio Debit</span>
+                  <div className="flex items-center gap-3">
+                    <div className="text-right">
+                      <span className="text-sm font-black text-red-400 block">{fmt(t.debitAmount)}</span>
+                      <span className="text-[9px] text-slate-500">Folio Debit</span>
+                    </div>
+                    {folio.status === 'OPEN' && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditTxn(t)}
+                          title="Edit item"
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-indigo-500/20 text-slate-400 hover:text-indigo-300 border border-slate-700 transition-colors cursor-pointer"
+                        >
+                          <Pencil size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingTxnId === t.id}
+                          onClick={() => handleRemoveTxn(t)}
+                          title="Remove item"
+                          className="p-1.5 rounded-lg bg-slate-800 hover:bg-red-500/20 text-slate-400 hover:text-red-400 border border-slate-700 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {deletingTxnId === t.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -1370,17 +1594,18 @@ function CheckoutDetailContent() {
             ) : (
               <div className="space-y-1">
                 {/* Header */}
-                <div className="grid grid-cols-[1fr_2fr_auto_auto] gap-2 px-3 py-1.5 text-[10px] font-black text-slate-600 uppercase tracking-wider">
+                <div className={`grid ${folio.status === 'OPEN' ? 'grid-cols-[1fr_2fr_auto_auto_auto]' : 'grid-cols-[1fr_2fr_auto_auto]'} gap-2 px-3 py-1.5 text-[10px] font-black text-slate-600 uppercase tracking-wider`}>
                   <span>Date</span>
                   <span>Description</span>
                   <span className="text-right">Charges</span>
                   <span className="text-right">Payments</span>
+                  {folio.status === 'OPEN' && <span className="text-right">Actions</span>}
                 </div>
                 {/* Rows */}
                 {folio.transactions.map((txn) => (
                   <div
                     key={txn.id}
-                    className={`grid grid-cols-[1fr_2fr_auto_auto] gap-2 px-3 py-2 rounded-xl transition-colors ${
+                    className={`grid ${folio.status === 'OPEN' ? 'grid-cols-[1fr_2fr_auto_auto_auto]' : 'grid-cols-[1fr_2fr_auto_auto]'} gap-2 px-3 py-2 rounded-xl items-center transition-colors ${
                       txn.sourceModule === 'GST'
                         ? 'bg-amber-500/5 border border-amber-500/10'
                         : 'hover:bg-slate-800/30'
@@ -1401,6 +1626,27 @@ function CheckoutDetailContent() {
                     <span className="text-xs font-bold text-right text-emerald-400">
                       {txn.creditAmount > 0 ? fmt(txn.creditAmount) : '—'}
                     </span>
+                    {folio.status === 'OPEN' && (
+                      <div className="flex items-center justify-end gap-1 ml-2">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditTxn(txn)}
+                          title="Edit item"
+                          className="p-1 rounded-lg hover:bg-indigo-500/20 text-slate-500 hover:text-indigo-300 transition-colors cursor-pointer"
+                        >
+                          <Pencil size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingTxnId === txn.id}
+                          onClick={() => handleRemoveTxn(txn)}
+                          title="Remove item"
+                          className="p-1 rounded-lg hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {deletingTxnId === txn.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
