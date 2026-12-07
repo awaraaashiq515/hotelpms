@@ -1876,7 +1876,7 @@ function BookingsContent() {
                             title="Click to Complete KYC Photo / Details"
                           >
                             <Upload size={12} className="group-hover:-translate-y-0.5 transition-transform text-amber-400" />
-                            <span>Pending Upload</span>
+                            <span>{hasIdDetails && !hasDocUrl ? 'ID Captured (Add Scan)' : 'Pending Upload'}</span>
                           </button>
                         );
                       }
@@ -2170,21 +2170,27 @@ function BookingsContent() {
                                       Tariff: ₹{Number(b.totalAmount || 0).toLocaleString('en-IN')} (Hosted)
                                     </span>
                                   </>
-                                ) : (
-                                  <>
-                                    <span className={`text-xs font-black ${Number(b.dueAmount) > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
-                                      ₹{Number(b.dueAmount || 0).toLocaleString('en-IN')} Dues
-                                    </span>
-                                    <span className="text-[9px] text-slate-500 font-normal">
-                                      Paid: ₹{Number(b.advanceAmount || 0).toLocaleString('en-IN')} / ₹{Number(b.totalAmount || 0).toLocaleString('en-IN')}
-                                    </span>
-                                    {b.agent && (b.commission > 0 || b.agentBooking?.commission > 0) && (
-                                      <span className="text-[9px] text-violet-400 font-semibold flex items-center gap-0.5 mt-0.5">
-                                        <BadgePercent size={9} /> ₹{Number(b.commission || b.agentBooking?.commission || 0).toLocaleString('en-IN')} Comm
+                                ) : (() => {
+                                  const f = b.folios?.[0];
+                                  const grossTotal = Number(f?.totalCharges ?? b.totalAmount ?? 0);
+                                  const totalPaid = Number(f?.totalPayments ?? b.advanceAmount ?? 0);
+                                  const dues = Math.max(0, Number(f ? (f.closingBalance ?? (grossTotal - totalPaid)) : (b.dueAmount ?? (grossTotal - totalPaid))));
+                                  return (
+                                    <>
+                                      <span className={`text-xs font-black ${dues > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                                        ₹{dues.toLocaleString('en-IN')} Dues
                                       </span>
-                                    )}
-                                  </>
-                                )}
+                                      <span className="text-[9px] text-slate-500 font-normal">
+                                        Paid: ₹{totalPaid.toLocaleString('en-IN')} / ₹{grossTotal.toLocaleString('en-IN')}
+                                      </span>
+                                      {b.agent && (b.commission > 0 || b.agentBooking?.commission > 0) && (
+                                        <span className="text-[9px] text-violet-400 font-semibold flex items-center gap-0.5 mt-0.5">
+                                          <BadgePercent size={9} /> ₹{Number(b.commission || b.agentBooking?.commission || 0).toLocaleString('en-IN')} Comm
+                                        </span>
+                                      )}
+                                    </>
+                                  );
+                                })()}
                               </div>
                             )}
                           </td>

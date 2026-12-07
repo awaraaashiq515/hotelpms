@@ -46,10 +46,8 @@ export function computeRoomGst(
   const baseTaxable = tariffPerNight * nights;
   let taxRate = 0;
 
-  if (tariffPerNight < 1001) {
-    taxRate = 0;
-  } else if (tariffPerNight <= 7500) {
-    taxRate = 5; // 5% slab
+  if (tariffPerNight <= 7500) {
+    taxRate = 5; // 5% slab (up to Rs 7,500/night)
   } else {
     taxRate = 18; // 18% slab for luxury > 7,500
   }

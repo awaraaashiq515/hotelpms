@@ -68,7 +68,7 @@ export interface Invoice {
 
 
 export const invoicesApi = {
-  async list(params?: { guestId?: string, status?: string, propertyId?: string }): Promise<Invoice[]> {
+  async list(params?: { guestId?: string, status?: string, propertyId?: string, posOnly?: boolean }): Promise<Invoice[]> {
     return apiClient.get('/api/invoices', { params: params as any });
   },
 

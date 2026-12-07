@@ -75,18 +75,16 @@ function DailyOperationsWorkspace({ modules, dept }: { modules: any[]; dept: any
                 key={cat.id}
                 type="button"
                 onClick={() => setActiveCategory(cat.id)}
-                className={`h-8 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${
-                  isSelected
+                className={`h-8 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${isSelected
                     ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black shadow-md shadow-amber-500/25 scale-[1.02]'
                     : 'bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white border border-slate-700/60'
-                }`}
+                  }`}
               >
                 <span>{cat.emoji}</span>
                 <span>{cat.label}</span>
                 <span
-                  className={`text-[9.5px] px-1.5 py-0.5 rounded-full font-black ${
-                    isSelected ? 'bg-slate-950/30 text-slate-950' : 'bg-slate-700 text-slate-300'
-                  }`}
+                  className={`text-[9.5px] px-1.5 py-0.5 rounded-full font-black ${isSelected ? 'bg-slate-950/30 text-slate-950' : 'bg-slate-700 text-slate-300'
+                    }`}
                 >
                   {count}
                 </span>
@@ -434,11 +432,10 @@ function RestaurantPosWorkspace({ restaurantCode }: { restaurantCode: string | n
             <button
               key={cat.id}
               onClick={() => setActiveCategory(cat.id)}
-              className={`h-7 px-3 rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 transition-all cursor-pointer flex items-center gap-1.5 ${
-                isActive
+              className={`h-7 px-3 rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 transition-all cursor-pointer flex items-center gap-1.5 ${isActive
                   ? 'bg-orange-500 text-white shadow-md shadow-orange-500/30 ring-1 ring-orange-400'
                   : 'bg-slate-900/90 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700'
-              }`}
+                }`}
             >
               <span>{cat.label}</span>
               <span className={`text-[9px] px-1.5 py-0.2 rounded-full font-black ${isActive ? 'bg-black/30 text-white' : 'bg-slate-800 text-slate-500'}`}>
@@ -1154,48 +1151,48 @@ const DEPARTMENTS = [
     cardBorder: 'border-slate-800 hover:border-amber-500/40',
     modules: [
       // ── Front Desk & Guest Arrival (Daily) ──
-      { name: 'Check-In Terminal',        href: '/hotel/checkin',              icon: DoorOpen,        category: 'FRONT_DESK' },
-      { name: 'Check-Out Terminal',       href: '/hotel/checkout',             icon: DoorOpen,        category: 'FRONT_DESK' },
-      { name: 'Invoices & Billing',       href: '/hotel/invoices',             icon: Receipt,         category: 'FRONT_DESK' },
-      { name: 'Room Availability Matrix', href: '/hotel/calendar',             icon: Calendar,        category: 'FRONT_DESK' },
-      { name: 'Bookings Manager',         href: '/hotel/bookings',             icon: PlusCircle,      category: 'FRONT_DESK' },
-      { name: 'Customers & Guests',       href: '/hotel/guests',               icon: Users,           category: 'FRONT_DESK' },
-      { name: 'Room Door QR Placards',    href: '/hotel/rooms/qr-codes',       icon: QrCode,          category: 'FRONT_DESK' },
-      { name: 'Agent Bookings',           href: '/hotel/agent-bookings',       icon: Handshake,       category: 'FRONT_DESK' },
-      { name: 'Live Notifications',       href: '/hotel/notifications',        icon: Bell,            category: 'FRONT_DESK' },
+      { name: 'Check-In Terminal', href: '/hotel/checkin', icon: DoorOpen, category: 'FRONT_DESK' },
+      { name: 'Check-Out Terminal', href: '/hotel/checkout', icon: DoorOpen, category: 'FRONT_DESK' },
+      { name: 'Invoices & Billing', href: '/hotel/invoices', icon: Receipt, category: 'FRONT_DESK' },
+      { name: 'Room Availability Matrix', href: '/hotel/calendar', icon: Calendar, category: 'FRONT_DESK' },
+      { name: 'Bookings Manager', href: '/hotel/bookings', icon: PlusCircle, category: 'FRONT_DESK' },
+      { name: 'Customers & Guests', href: '/hotel/guests', icon: Users, category: 'FRONT_DESK' },
+      { name: 'Room Door QR Placards', href: '/hotel/rooms/qr-codes', icon: QrCode, category: 'FRONT_DESK' },
+      { name: 'Agent Bookings', href: '/hotel/agent-bookings', icon: Handshake, category: 'FRONT_DESK' },
+      { name: 'Live Notifications', href: '/hotel/notifications', icon: Bell, category: 'FRONT_DESK' },
 
       // ── Rooms, Housekeeping & Floor Routine (Daily / 2-4 Days) ──
-      { name: 'Room Status Board',        href: '/hotel/rooms?tab=board',      icon: MapPin,          category: 'ROOMS_HK' },
-      { name: 'Housekeeping Console',     href: '/hotel/housekeeping',         icon: BrushIcon,       category: 'ROOMS_HK' },
-      { name: 'Lost & Found Registry',    href: '/hotel/lost-found',           icon: MapPin,          category: 'ROOMS_HK' },
-      { name: 'Maintenance Control',      href: '/hotel/maintenance',          icon: Wrench,          category: 'ROOMS_HK' },
-      { name: 'Laundry Service',          href: '/hotel/laundry',              icon: Shirt,           category: 'ROOMS_HK' },
+      { name: 'Room Status Board', href: '/hotel/rooms?tab=board', icon: MapPin, category: 'ROOMS_HK' },
+      { name: 'Housekeeping Console', href: '/hotel/housekeeping', icon: BrushIcon, category: 'ROOMS_HK' },
+      { name: 'Lost & Found Registry', href: '/hotel/lost-found', icon: MapPin, category: 'ROOMS_HK' },
+      { name: 'Maintenance Control', href: '/hotel/maintenance', icon: Wrench, category: 'ROOMS_HK' },
+      { name: 'Laundry Service', href: '/hotel/laundry', icon: Shirt, category: 'ROOMS_HK' },
 
       // ── Dining, Kitchen & POS Routine (Daily) ──
-      { name: 'POS Billing Terminal',      href: '/hotel/pos/billing',          icon: Monitor,         category: 'DINING_POS', isPosOnly: true },
-      { name: 'Table Layout & Floors',     href: '/hotel/pos/tables',           icon: LayoutGrid,      category: 'DINING_POS', isPosOnly: true },
-      { name: 'Room Service Orders',       href: '/hotel/pos/room-orders',      icon: Bed,             category: 'DINING_POS', isPosOnly: true },
-      { name: "Today's Meal Menus",        href: '/hotel/daily-menus',          icon: UtensilsCrossed, category: 'DINING_POS' },
-      { name: 'Master Order Display (TV)', href: '/master-order-display',       icon: Tv,              category: 'DINING_POS', isPosOnly: true },
-      { name: 'Kitchen Display (KDS)',     href: '/hotel/pos/kitchen-display',  icon: ChefHat,         category: 'DINING_POS', isPosOnly: true },
-      { name: 'Counter Payments',          href: '/hotel/pos/counter-payments', icon: Store,           category: 'DINING_POS', isPosOnly: true },
-      { name: 'Day Closing',               href: '/hotel/pos/day-closing',      icon: History,         category: 'DINING_POS', isPosOnly: true },
+      { name: 'POS Billing Terminal', href: '/hotel/pos/billing', icon: Monitor, category: 'DINING_POS', isPosOnly: true },
+      { name: 'Table Layout & Floors', href: '/hotel/pos/tables', icon: LayoutGrid, category: 'DINING_POS', isPosOnly: true },
+      { name: 'Room Service Orders', href: '/hotel/pos/room-orders', icon: Bed, category: 'DINING_POS', isPosOnly: true },
+      { name: "Today's Meal Menus", href: '/hotel/daily-menus', icon: UtensilsCrossed, category: 'DINING_POS' },
+      { name: 'Master Order Display (TV)', href: '/master-order-display', icon: Tv, category: 'DINING_POS', isPosOnly: true },
+      { name: 'Kitchen Display (KDS)', href: '/hotel/pos/kitchen-display', icon: ChefHat, category: 'DINING_POS', isPosOnly: true },
+      { name: 'Counter Payments', href: '/hotel/pos/counter-payments', icon: Store, category: 'DINING_POS', isPosOnly: true },
+      { name: 'Day Closing', href: '/hotel/pos/day-closing', icon: History, category: 'DINING_POS', isPosOnly: true },
 
       // ── Finance, Cash & Night Audit Routine (Daily / 2-4 Days) ──
-      { name: 'Night Audit Console',       href: '/hotel/night-audit',             icon: Moon,        category: 'FINANCE' },
-      { name: 'Daily Audit Report',        href: '/hotel/night-audit/daily-report', icon: BarChart3,   category: 'FINANCE' },
-      { name: 'Add New Expense',           href: '/hotel/expenses/new',            icon: PlusCircle,  category: 'FINANCE' },
-      { name: 'Expenses Controller',       href: '/hotel/expenses',                icon: Banknote,    category: 'FINANCE' },
-      { name: 'Cash Book',                 href: '/hotel/accounts/cash-book',      icon: Banknote,    category: 'FINANCE' },
-      { name: 'Day Book',                  href: '/hotel/accounts/day-book',       icon: BookOpen,    category: 'FINANCE' },
-      { name: 'Financial Vouchers',        href: '/hotel/vouchers',                icon: Receipt,     category: 'FINANCE' },
-      { name: 'Folios & Billing',          href: '/hotel/billing',                 icon: Receipt,     category: 'FINANCE' },
-      { name: 'Discount Approvals',        href: '/hotel/discounts',               icon: ShieldAlert, category: 'FINANCE' },
+      { name: 'Night Audit Console', href: '/hotel/night-audit', icon: Moon, category: 'FINANCE' },
+      { name: 'Daily Audit Report', href: '/hotel/night-audit/daily-report', icon: BarChart3, category: 'FINANCE' },
+      { name: 'Add New Expense', href: '/hotel/expenses/new', icon: PlusCircle, category: 'FINANCE' },
+      { name: 'Expenses Controller', href: '/hotel/expenses', icon: Banknote, category: 'FINANCE' },
+      { name: 'Cash Book', href: '/hotel/accounts/cash-book', icon: Banknote, category: 'FINANCE' },
+      { name: 'Day Book', href: '/hotel/accounts/day-book', icon: BookOpen, category: 'FINANCE' },
+      { name: 'Financial Vouchers', href: '/hotel/vouchers', icon: Receipt, category: 'FINANCE' },
+      { name: 'Folios & Billing', href: '/hotel/billing', icon: Receipt, category: 'FINANCE' },
+      { name: 'Discount Approvals', href: '/hotel/discounts', icon: ShieldAlert, category: 'FINANCE' },
 
       // ── Staff, Attendance & Daily Tracking ──
-      { name: 'Staff Attendance Hub',      href: '/hotel/staff/attendance',        icon: UserCheck,   category: 'STAFF' },
-      { name: 'Live GPS Tracking',         href: '/hotel/staff?tab=location',      icon: MapPin,      category: 'STAFF' },
-      { name: 'Operations Reports',        href: '/hotel/reports',                 icon: ScrollText,  category: 'STAFF' },
+      { name: 'Staff Attendance Hub', href: '/hotel/staff/attendance', icon: UserCheck, category: 'STAFF' },
+      { name: 'Live GPS Tracking', href: '/hotel/staff?tab=location', icon: MapPin, category: 'STAFF' },
+      { name: 'Operations Reports', href: '/hotel/reports', icon: ScrollText, category: 'STAFF' },
     ],
   },
   {
@@ -1212,18 +1209,18 @@ const DEPARTMENTS = [
     iconBg: 'bg-sky-500/15',
     cardBorder: 'border-slate-800 hover:border-sky-500/40',
     modules: [
-      { name: 'Check-In Terminal',     href: '/hotel/checkin',              icon: DoorOpen },
-      { name: 'Check-Out Terminal',    href: '/hotel/checkout',             icon: DoorOpen },
-      { name: 'Invoices & Billing',    href: '/hotel/invoices',             icon: Receipt },
-      { name: 'Room Door QR Placards', href: '/hotel/rooms/qr-codes',       icon: QrCode },
-      { name: 'Operations Dashboard',  href: '/hotel/operations-dashboard', icon: LayoutGrid },
-      { name: 'Bookings Manager',      href: '/hotel/bookings',             icon: PlusCircle },
-      { name: 'Customers & Guests',    href: '/hotel/guests',               icon: Users },
-      { name: 'Agent Bookings',        href: '/hotel/agent-bookings',       icon: Handshake },
-      { name: 'Room Availability',     href: '/hotel/calendar',             icon: Calendar },
-      { name: 'Email Bookings',        href: '/hotel/email-bookings',       icon: ScrollText },
-      { name: 'Booking Engine',        href: '/hotel/booking-engine',       icon: Globe },
-      { name: 'Live Notifications',    href: '/hotel/notifications',        icon: Bell },
+      { name: 'Check-In Terminal', href: '/hotel/checkin', icon: DoorOpen },
+      { name: 'Check-Out Terminal', href: '/hotel/checkout', icon: DoorOpen },
+      { name: 'Invoices & Billing', href: '/hotel/invoices', icon: Receipt },
+      { name: 'Room Door QR Placards', href: '/hotel/rooms/qr-codes', icon: QrCode },
+      { name: 'Operations Dashboard', href: '/hotel/operations-dashboard', icon: LayoutGrid },
+      { name: 'Bookings Manager', href: '/hotel/bookings', icon: PlusCircle },
+      { name: 'Customers & Guests', href: '/hotel/guests', icon: Users },
+      { name: 'Agent Bookings', href: '/hotel/agent-bookings', icon: Handshake },
+      { name: 'Room Availability', href: '/hotel/calendar', icon: Calendar },
+      { name: 'Email Bookings', href: '/hotel/email-bookings', icon: ScrollText },
+      { name: 'Booking Engine', href: '/hotel/booking-engine', icon: Globe },
+      { name: 'Live Notifications', href: '/hotel/notifications', icon: Bell },
     ],
   },
   {
@@ -1240,14 +1237,14 @@ const DEPARTMENTS = [
     iconBg: 'bg-violet-500/15',
     cardBorder: 'border-slate-800 hover:border-violet-500/40',
     modules: [
-      { name: 'Rooms & Types',         href: '/hotel/rooms',           icon: Bed },
-      { name: 'Room Status Board',     href: '/hotel/rooms?tab=board', icon: MapPin },
-      { name: 'Room Door QR Placards', href: '/hotel/rooms/qr-codes',  icon: QrCode },
-      { name: 'Housekeeping Console',  href: '/hotel/housekeeping',    icon: BrushIcon },
-      { name: 'Maintenance Control',   href: '/hotel/maintenance',     icon: Wrench },
-      { name: 'Lost & Found Registry', href: '/hotel/lost-found',      icon: MapPin },
-      { name: 'Laundry Service',       href: '/hotel/laundry',         icon: Shirt },
-      { name: 'Engineering Center',    href: '/hotel/engineering',     icon: Cpu },
+      { name: 'Rooms & Types', href: '/hotel/rooms', icon: Bed },
+      { name: 'Room Status Board', href: '/hotel/rooms?tab=board', icon: MapPin },
+      { name: 'Room Door QR Placards', href: '/hotel/rooms/qr-codes', icon: QrCode },
+      { name: 'Housekeeping Console', href: '/hotel/housekeeping', icon: BrushIcon },
+      { name: 'Maintenance Control', href: '/hotel/maintenance', icon: Wrench },
+      { name: 'Lost & Found Registry', href: '/hotel/lost-found', icon: MapPin },
+      { name: 'Laundry Service', href: '/hotel/laundry', icon: Shirt },
+      { name: 'Engineering Center', href: '/hotel/engineering', icon: Cpu },
     ],
   },
   {
@@ -1264,19 +1261,19 @@ const DEPARTMENTS = [
     iconBg: 'bg-rose-500/15',
     cardBorder: 'border-slate-800 hover:border-rose-500/40',
     modules: [
-      { name: 'Spa & Wellness',       href: '/hotel/spa',          icon: Sparkles },
-      { name: 'Spa Owners (B2B)',     href: '/hotel/spa-owners',   icon: Store },
-      { name: 'Swimming Pool',        href: '/hotel/pool',         icon: Waves },
-      { name: 'Banquet & Events',     href: '/hotel/banquet',      icon: Calendar },
-      { name: 'Live Music & Singers', href: '/hotel/singers',      icon: Music2 },
-      { name: 'Room Service Dining',  href: '/hotel/room-service', icon: ChefHat },
-      { name: "Today's Meal Menus",   href: '/hotel/daily-menus',  icon: UtensilsCrossed },
-      { name: 'Guest CRM Profiles',   href: '/hotel/crm',          icon: Heart },
-      { name: 'Local Sightseeing',    href: '/hotel/sightseeing',  icon: MapPin },
-      { name: 'Bike Rentals',         href: '/bike-rental-portal', icon: Bike },
-      { name: 'Travel Agents',        href: '/hotel/agents',       icon: Handshake },
-      { name: 'Guest Directory',      href: '/hotel/guests',       icon: Users },
-      { name: 'Loyalty & Rewards',    href: '/hotel/loyalty',      icon: Crown },
+      { name: 'Spa & Wellness', href: '/hotel/spa', icon: Sparkles },
+      { name: 'Spa Owners (B2B)', href: '/hotel/spa-owners', icon: Store },
+      { name: 'Swimming Pool', href: '/hotel/pool', icon: Waves },
+      { name: 'Banquet & Events', href: '/hotel/banquet', icon: Calendar },
+      { name: 'Live Music & Singers', href: '/hotel/singers', icon: Music2 },
+      { name: 'Room Service Dining', href: '/hotel/room-service', icon: ChefHat },
+      { name: "Today's Meal Menus", href: '/hotel/daily-menus', icon: UtensilsCrossed },
+      { name: 'Guest CRM Profiles', href: '/hotel/crm', icon: Heart },
+      { name: 'Local Sightseeing', href: '/hotel/sightseeing', icon: MapPin },
+      { name: 'Bike Rentals', href: '/bike-rental-portal', icon: Bike },
+      { name: 'Travel Agents', href: '/hotel/agents', icon: Handshake },
+      { name: 'Guest Directory', href: '/hotel/guests', icon: Users },
+      { name: 'Loyalty & Rewards', href: '/hotel/loyalty', icon: Crown },
     ],
   },
   {
@@ -1293,11 +1290,11 @@ const DEPARTMENTS = [
     iconBg: 'bg-emerald-500/15',
     cardBorder: 'border-slate-800 hover:border-emerald-500/40',
     modules: [
-      { name: 'AI Revenue Advisor', href: '/hotel/revenue',                  icon: TrendingUp },
-      { name: 'Channel Manager',    href: '/hotel/channel-manager',          icon: Globe },
-      { name: 'Analytics & BI',     href: '/hotel/analytics',                icon: BarChart3 },
-      { name: 'Operations Reports', href: '/hotel/reports',                  icon: ScrollText },
-      { name: 'Attendance Reports', href: '/hotel/reports/attendance',       icon: ScrollText },
+      { name: 'AI Revenue Advisor', href: '/hotel/revenue', icon: TrendingUp },
+      { name: 'Channel Manager', href: '/hotel/channel-manager', icon: Globe },
+      { name: 'Analytics & BI', href: '/hotel/analytics', icon: BarChart3 },
+      { name: 'Operations Reports', href: '/hotel/reports', icon: ScrollText },
+      { name: 'Attendance Reports', href: '/hotel/reports/attendance', icon: ScrollText },
       { name: 'Daily Audit Report', href: '/hotel/night-audit/daily-report', icon: BarChart3 },
     ],
   },
@@ -1315,25 +1312,25 @@ const DEPARTMENTS = [
     iconBg: 'bg-amber-500/15',
     cardBorder: 'border-slate-800 hover:border-amber-500/40',
     modules: [
-      { name: 'Folios & Billing',    href: '/hotel/billing',                 icon: Receipt },
-      { name: 'Invoices & Tax Bills', href: '/hotel/invoices',               icon: ScrollText },
-      { name: 'Night Audit Console', href: '/hotel/night-audit',             icon: Moon },
-      { name: 'Daily Audit Report',  href: '/hotel/night-audit/daily-report', icon: BarChart3 },
-      { name: 'Discount Approvals',  href: '/hotel/discounts',               icon: ShieldAlert },
-      { name: 'Expenses Controller', href: '/hotel/expenses',                icon: Banknote },
-      { name: 'Add New Expense',     href: '/hotel/expenses/new',            icon: PlusCircle },
-      { name: 'Expense Categories',  href: '/hotel/expenses/categories',     icon: Layers },
-      { name: 'Purchase Orders',     href: '/hotel/purchasing',              icon: ShoppingCart },
-      { name: 'Kitchen Indents',     href: '/hotel/purchasing?tab=kitchen',  icon: UtensilsCrossed },
-      { name: 'Payroll Structures',  href: '/hotel/payroll',                 icon: IndianRupee },
-      { name: 'Inventory & Stock',   href: '/hotel/inventory',               icon: Package },
-      { name: 'Vendor Directory',    href: '/hotel/vendor',                  icon: Building2 },
-      { name: 'Accounting Hub',      href: '/hotel/accounts',                icon: BookOpen },
-      { name: 'Cash Book',           href: '/hotel/accounts/cash-book',      icon: Banknote },
-      { name: 'Day Book',            href: '/hotel/accounts/day-book',       icon: BookOpen },
-      { name: 'Ledger',              href: '/hotel/accounts/ledger',         icon: BookOpen },
-      { name: 'Vouchers List',       href: '/hotel/vouchers',                icon: Receipt },
-      { name: 'New Voucher',         href: '/hotel/vouchers/new',            icon: PlusCircle },
+      { name: 'Folios & Billing', href: '/hotel/billing', icon: Receipt },
+      { name: 'Invoices & Tax Bills', href: '/hotel/invoices', icon: ScrollText },
+      { name: 'Night Audit Console', href: '/hotel/night-audit', icon: Moon },
+      { name: 'Daily Audit Report', href: '/hotel/night-audit/daily-report', icon: BarChart3 },
+      { name: 'Discount Approvals', href: '/hotel/discounts', icon: ShieldAlert },
+      { name: 'Expenses Controller', href: '/hotel/expenses', icon: Banknote },
+      { name: 'Add New Expense', href: '/hotel/expenses/new', icon: PlusCircle },
+      { name: 'Expense Categories', href: '/hotel/expenses/categories', icon: Layers },
+      { name: 'Purchase Orders', href: '/hotel/purchasing', icon: ShoppingCart },
+      { name: 'Kitchen Indents', href: '/hotel/purchasing?tab=kitchen', icon: UtensilsCrossed },
+      { name: 'Payroll Structures', href: '/hotel/payroll', icon: IndianRupee },
+      { name: 'Inventory & Stock', href: '/hotel/inventory', icon: Package },
+      { name: 'Vendor Directory', href: '/hotel/vendor', icon: Building2 },
+      { name: 'Accounting Hub', href: '/hotel/accounts', icon: BookOpen },
+      { name: 'Cash Book', href: '/hotel/accounts/cash-book', icon: Banknote },
+      { name: 'Day Book', href: '/hotel/accounts/day-book', icon: BookOpen },
+      { name: 'Ledger', href: '/hotel/accounts/ledger', icon: BookOpen },
+      { name: 'Vouchers List', href: '/hotel/vouchers', icon: Receipt },
+      { name: 'New Voucher', href: '/hotel/vouchers/new', icon: PlusCircle },
     ],
   },
   {
@@ -1350,10 +1347,10 @@ const DEPARTMENTS = [
     iconBg: 'bg-indigo-500/15',
     cardBorder: 'border-slate-800 hover:border-indigo-500/40',
     modules: [
-      { name: 'AI Concierge Desk',   href: '/hotel/ai-concierge',     icon: Brain },
+      { name: 'AI Concierge Desk', href: '/hotel/ai-concierge', icon: Brain },
       { name: 'Room Tablet Manager', href: '/hotel/room-portal-admin', icon: Tablet },
-      { name: 'Smart Hotel IoT',     href: '/hotel/smart-hotel',      icon: Wifi },
-      { name: 'Booking Engine',      href: '/hotel/booking-engine',   icon: Globe },
+      { name: 'Smart Hotel IoT', href: '/hotel/smart-hotel', icon: Wifi },
+      { name: 'Booking Engine', href: '/hotel/booking-engine', icon: Globe },
     ],
   },
   {
@@ -1370,15 +1367,15 @@ const DEPARTMENTS = [
     iconBg: 'bg-emerald-500/15',
     cardBorder: 'border-slate-800 hover:border-emerald-500/40',
     modules: [
-      { name: 'Live GPS Tracking',        href: '/hotel/staff?tab=location',        icon: MapPin },
-      { name: 'Staff Attendance Hub',     href: '/hotel/staff/attendance',          icon: UserCheck },
+      { name: 'Live GPS Tracking', href: '/hotel/staff?tab=location', icon: MapPin },
+      { name: 'Staff Attendance Hub', href: '/hotel/staff/attendance', icon: UserCheck },
       { name: 'Punch Locations Verifier', href: '/hotel/staff/attendance-location', icon: Navigation },
-      { name: 'Live Proximity Radar',     href: '/hotel/staff/location',            icon: Radio },
-      { name: 'Staff Directory & Roster', href: '/hotel/staff',                     icon: Users },
-      { name: 'Staff Mobile Portal',      href: '/staff-portal',                    icon: Tablet },
-      { name: 'Attendance Reports',       href: '/hotel/reports/attendance',        icon: ScrollText },
-      { name: 'HR & Leaves Hub',          href: '/hotel/hr',                        icon: Calendar },
-      { name: 'Payroll Structures',       href: '/hotel/payroll',                   icon: IndianRupee },
+      { name: 'Live Proximity Radar', href: '/hotel/staff/location', icon: Radio },
+      { name: 'Staff Directory & Roster', href: '/hotel/staff', icon: Users },
+      { name: 'Staff Mobile Portal', href: '/staff-portal', icon: Tablet },
+      { name: 'Attendance Reports', href: '/hotel/reports/attendance', icon: ScrollText },
+      { name: 'HR & Leaves Hub', href: '/hotel/hr', icon: Calendar },
+      { name: 'Payroll Structures', href: '/hotel/payroll', icon: IndianRupee },
     ],
   },
   {
@@ -1395,38 +1392,38 @@ const DEPARTMENTS = [
     iconBg: 'bg-orange-500/15',
     cardBorder: 'border-slate-800 hover:border-orange-500/40',
     modules: [
-      { name: 'POS Billing Terminal',   href: '/hotel/pos/billing',              icon: Monitor },
-      { name: 'Table Layout & Floors',  href: '/hotel/pos/tables',               icon: LayoutGrid },
-      { name: 'Master Order Display',   href: '/master-order-display',           icon: Tv },
-      { name: 'Kitchen Staff App',      href: '/kitchen-portal',                 icon: ChefHat },
-      { name: 'Kitchen Display (KDS)',  href: '/hotel/pos/kitchen-display',       icon: ChefHat },
-      { name: 'Meal Display (Live)',    href: '/hotel/pos/meal-display',          icon: UtensilsCrossed },
-      { name: 'Meal & Service Hub',     href: '/hotel/meal-and-service-hub',      icon: ConciergeBell },
-      { name: 'Room Service Orders',    href: '/hotel/pos/room-orders',          icon: Bed },
-      { name: 'Live Overview',          href: '/hotel/pos/live-overview',        icon: LayoutGrid },
-      { name: 'Day Closing',            href: '/hotel/pos/day-closing',          icon: History },
-      { name: 'Orders Control',         href: '/hotel/pos/orders',               icon: ShoppingCart },
-      { name: 'KOTs List',              href: '/hotel/pos/kots',                 icon: ClipboardList },
-      { name: 'Table Bookings',         href: '/hotel/pos/table-reservations',   icon: CalendarDays },
-      { name: 'Counter Payments',       href: '/hotel/pos/counter-payments',     icon: Store },
-      { name: 'Bar POS Terminal',       href: '/hotel/pos/bar-pos',              icon: Wine },
-      { name: 'Cafe POS Terminal',      href: '/hotel/pos/cafe-pos',             icon: Coffee },
-      { name: 'Bar Display (BDS)',      href: '/hotel/pos/bar-display',          icon: Wine },
-      { name: 'Customer Display (CDS)', href: '/order-display',                  icon: Monitor },
-      { name: 'Live Occupancy Radar',   href: '/hotel/pos/occupancy',            icon: Eye },
-      { name: 'Live Notifications',     href: '/hotel/pos/notifications',        icon: Bell },
-      { name: 'Menu Items',             href: '/hotel/pos/products',             icon: UtensilsCrossed },
-      { name: 'Menu Categories',        href: '/hotel/pos/categories',           icon: Layers },
-      { name: "Today's Meal Menus",     href: '/hotel/daily-menus',              icon: UtensilsCrossed },
-      { name: 'Table QR Gallery',       href: '/hotel/pos/tables/qr-gallery',    icon: Printer },
-      { name: 'QR Downloads',           href: '/hotel/pos/qr-download',          icon: Download },
-      { name: 'Valet Parking',          href: '/hotel/pos/parking',              icon: MapPin },
-      { name: 'Waste Management',       href: '/hotel/pos/waste-management',     icon: Trash2 },
-      { name: 'Restaurant Invoices',    href: '/hotel/invoices',                 icon: FileText },
-      { name: 'Payments & Billing',     href: '/hotel/billing',                  icon: Receipt },
-      { name: 'Staff Portal',           href: '/staff-portal',                   icon: Tablet },
-      { name: 'Restaurant POS Hub',     href: '/hotel/pos',                      icon: UtensilsCrossed },
-      { name: 'Restaurant Settings',    href: '/hotel/pos/settings',             icon: Settings },
+      { name: 'POS Billing Terminal', href: '/hotel/pos/billing', icon: Monitor },
+      { name: 'Table Layout & Floors', href: '/hotel/pos/tables', icon: LayoutGrid },
+      { name: 'Master Order Display', href: '/master-order-display', icon: Tv },
+      { name: 'Kitchen Staff App', href: '/kitchen-portal', icon: ChefHat },
+      { name: 'Kitchen Display (KDS)', href: '/hotel/pos/kitchen-display', icon: ChefHat },
+      { name: 'Meal Display (Live)', href: '/hotel/pos/meal-display', icon: UtensilsCrossed },
+      { name: 'Meal & Service Hub', href: '/hotel/meal-and-service-hub', icon: ConciergeBell },
+      { name: 'Room Service Orders', href: '/hotel/pos/room-orders', icon: Bed },
+      { name: 'Live Overview', href: '/hotel/pos/live-overview', icon: LayoutGrid },
+      { name: 'Day Closing', href: '/hotel/pos/day-closing', icon: History },
+      { name: 'Orders Control', href: '/hotel/pos/orders', icon: ShoppingCart },
+      { name: 'KOTs List', href: '/hotel/pos/kots', icon: ClipboardList },
+      { name: 'Table Bookings', href: '/hotel/pos/table-reservations', icon: CalendarDays },
+      { name: 'Counter Payments', href: '/hotel/pos/counter-payments', icon: Store },
+      { name: 'Bar POS Terminal', href: '/hotel/pos/bar-pos', icon: Wine },
+      { name: 'Cafe POS Terminal', href: '/hotel/pos/cafe-pos', icon: Coffee },
+      { name: 'Bar Display (BDS)', href: '/hotel/pos/bar-display', icon: Wine },
+      { name: 'Customer Display (CDS)', href: '/order-display', icon: Monitor },
+      { name: 'Live Occupancy Radar', href: '/hotel/pos/occupancy', icon: Eye },
+      { name: 'Live Notifications', href: '/hotel/pos/notifications', icon: Bell },
+      { name: 'Menu Items', href: '/hotel/pos/products', icon: UtensilsCrossed },
+      { name: 'Menu Categories', href: '/hotel/pos/categories', icon: Layers },
+      { name: "Today's Meal Menus", href: '/hotel/daily-menus', icon: UtensilsCrossed },
+      { name: 'Table QR Gallery', href: '/hotel/pos/tables/qr-gallery', icon: Printer },
+      { name: 'QR Downloads', href: '/hotel/pos/qr-download', icon: Download },
+      { name: 'Valet Parking', href: '/hotel/pos/parking', icon: MapPin },
+      { name: 'Waste Management', href: '/hotel/pos/waste-management', icon: Trash2 },
+      { name: 'Restaurant Invoices', href: '/hotel/invoices', icon: FileText },
+      { name: 'Payments & Billing', href: '/hotel/billing', icon: Receipt },
+      { name: 'Staff Portal', href: '/staff-portal', icon: Tablet },
+      { name: 'Restaurant POS Hub', href: '/hotel/pos', icon: UtensilsCrossed },
+      { name: 'Restaurant Settings', href: '/hotel/pos/settings', icon: Settings },
     ],
   },
   {
@@ -1443,30 +1440,30 @@ const DEPARTMENTS = [
     iconBg: 'bg-slate-700/40',
     cardBorder: 'border-slate-800 hover:border-slate-600/60',
     modules: [
-      { name: 'Backup & Restore',     href: '/hotel/backup',            icon: ShieldCheck },
-      { name: 'My Subscription',      href: '/hotel/subscription',      icon: Sparkles },
-      { name: 'Hotel Settings',       href: '/hotel/settings',          icon: Settings },
-      { name: 'Printer Settings',     href: '/hotel/settings/printers', icon: Printer },
-      { name: 'Staff & Team',         href: '/hotel/staff',             icon: Users },
-      { name: 'Tablet Devices',       href: '/hotel/room-portal-admin', icon: Tablet },
-      { name: 'Display Users',        href: '/hotel/display-users',     icon: UserCheck },
-      { name: 'OrderMint Display',    href: '/ordermint-display',         icon: Tv },
+      { name: 'Backup & Restore', href: '/hotel/backup', icon: ShieldCheck },
+      { name: 'My Subscription', href: '/hotel/subscription', icon: Sparkles },
+      { name: 'Hotel Settings', href: '/hotel/settings', icon: Settings },
+      { name: 'Printer Settings', href: '/hotel/settings/printers', icon: Printer },
+      { name: 'Staff & Team', href: '/hotel/staff', icon: Users },
+      { name: 'Tablet Devices', href: '/hotel/room-portal-admin', icon: Tablet },
+      { name: 'Display Users', href: '/hotel/display-users', icon: UserCheck },
+      { name: 'OrderMint Display', href: '/ordermint-display', icon: Tv },
     ],
   },
 ];
 
 export default function HotelDashboard() {
-  const [searchQuery, setSearchQuery]   = useState('');
-  const [activeDept, setActiveDept]     = useState<string | null>(null);
-  const [session, setSession]           = useState<any>(null);
-  const [property, setProperty]         = useState<any>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeDept, setActiveDept] = useState<string | null>(null);
+  const [session, setSession] = useState<any>(null);
+  const [property, setProperty] = useState<any>(null);
 
   // Demo Data Management
-  const [hasDemoData, setHasDemoData]   = useState(false);
-  const [demoInfo, setDemoInfo]         = useState<any>(null);
+  const [hasDemoData, setHasDemoData] = useState(false);
+  const [demoInfo, setDemoInfo] = useState<any>(null);
   const [showClearModal, setShowClearModal] = useState(false);
-  const [clearMode, setClearMode]       = useState<'bookings' | 'all'>('bookings');
-  const [clearing, setClearing]         = useState(false);
+  const [clearMode, setClearMode] = useState<'bookings' | 'all'>('bookings');
+  const [clearing, setClearing] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [pendingLeavesCount, setPendingLeavesCount] = useState(0);
   const [pendingAgentBookings, setPendingAgentBookings] = useState<any[]>([]);
@@ -1485,7 +1482,7 @@ export default function HotelDashboard() {
           setDemoInfo(null);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   };
 
   const [restaurantCode, setRestaurantCode] = useState<string | null>(null);
@@ -1506,20 +1503,20 @@ export default function HotelDashboard() {
                   if (rst?.code) setRestaurantCode(rst.code);
                 }
               })
-              .catch(() => {});
+              .catch(() => { });
           }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     fetch('/api/setup/properties/current')
       .then(r => r.json())
       .then(d => { if (d.success) setProperty(d.data); })
-      .catch(() => {});
+      .catch(() => { });
     checkDemoData();
     fetch('/api/leave-requests?status=PENDING')
       .then(r => r.json())
       .then(d => { if (d.success && Array.isArray(d.data)) setPendingLeavesCount(d.data.length); })
-      .catch(() => {});
+      .catch(() => { });
 
     const loadPendingAgentBookings = () => {
       fetch('/api/hotel/agent-bookings?status=PENDING')
@@ -1529,7 +1526,7 @@ export default function HotelDashboard() {
             setPendingAgentBookings(d.data);
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     };
 
     const loadPendingRoomOrders = () => {
@@ -1540,7 +1537,7 @@ export default function HotelDashboard() {
             setPendingRoomOrders(d.data);
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     };
 
     loadPendingAgentBookings();
@@ -1634,10 +1631,12 @@ export default function HotelDashboard() {
   const greeting = kolkataHour < 12 ? 'Good Morning' : kolkataHour < 17 ? 'Good Afternoon' : 'Good Evening';
   const greetingEmoji = kolkataHour < 12 ? '🌅' : kolkataHour < 17 ? '☀️' : '🌙';
 
-  const hotelName = property?.name || session?.organizationName || 'Your Hotel';
-  const userName = session?.role === 'HOTEL_RECEPTIONIST'
-    ? (session?.fullName || 'Reception Desk')
-    : (session?.fullName || session?.name || 'Hotel Admin');
+  const hotelName = property?.name || session?.organizationName || 'OrderMint PMS';
+  const userName = !session
+    ? 'Loading...'
+    : session.role === 'HOTEL_RECEPTIONIST'
+      ? (session.fullName || 'Reception Desk')
+      : (session.fullName || session.name || 'Hotel Admin');
 
   return (
     <div className="pb-4 max-w-[1500px] mx-auto select-none">

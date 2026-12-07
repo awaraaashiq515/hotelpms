@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { FileText, Search, Printer, Trash2, Eye, Filter, Building2, ChevronDown, ReceiptText, RotateCcw, Star } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { DataTable } from '@/components/shared/data-table';
@@ -15,6 +16,8 @@ import { InvoiceFilters } from '@/components/invoices/invoice-filters';
 
 export default function InvoicesPage() {
   const { showToast } = useToast();
+  const pathname = usePathname();
+  const isPosRoute = Boolean(pathname?.includes('/hotel/pos/'));
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -45,6 +48,7 @@ export default function InvoicesPage() {
       const data = await invoicesApi.list({
         status: statusFilter === 'ALL' ? undefined : statusFilter,
         propertyId: selectedPropertyId === 'all' ? undefined : selectedPropertyId,
+        posOnly: isPosRoute ? true : undefined,
         ...filters
       });
       setInvoices(data || []);
@@ -488,32 +492,6 @@ export default function InvoicesPage() {
                 </button>
               ))}
             </div>
-            <button 
-              onClick={async () => {
-                if (confirm('This will re-assign sequential numbers to ALL invoices chronologically. This action cannot be undone. Proceed?')) {
-                  setIsSubmitting(true);
-                  try {
-                    const res = await fetch('/api/invoices/renumber', { method: 'POST' });
-                    const data = await res.json();
-                    if (data.success) {
-                      showToast('Invoices renumbered successfully', 'success');
-                      fetchInvoices();
-                    } else {
-                      throw new Error(data.message);
-                    }
-                  } catch (err: any) {
-                    showToast(err.message || 'Failed to renumber', 'error');
-                  } finally {
-                    setIsSubmitting(false);
-                  }
-                }
-              }}
-              disabled={isSubmitting}
-              className="px-4 py-2 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-800 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-indigo-600 hover:text-white transition-all shadow-sm active:scale-95 disabled:opacity-50"
-              title="Fix invoice number sequence"
-            >
-              Fix Sequence
-            </button>
             <button 
               onClick={() => setIsFiltersOpen(!isFiltersOpen)}
               className={`p-2 border rounded-xl transition-all ${

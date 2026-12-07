@@ -7,6 +7,7 @@ import { sendMetaWhatsAppTemplate } from '@/lib/whatsapp';
 import { canAccessProperty } from '@/lib/property-access';
 import { settleFolioLines } from '@/lib/hotel/folio-service';
 import { buildInvoiceLines, DUE_TOLERANCE, r2 } from '@/lib/hotel/folio-ledger';
+import { extractSupplierGstin } from '@/lib/hotel/gst-validation';
 
 /**
  * Guest checkout.
@@ -38,7 +39,7 @@ export async function POST(request: NextRequest) {
       include: {
         guest: true,
         reservation: { include: { folios: { where: { status: 'OPEN' } } } },
-        room: { include: { property: true } },
+        room: { include: { property: { include: { organization: { select: { gstNumber: true } } } } } },
       },
     });
     if (!checkIn) return apiError(new Error('Active check-in record not found.'), 404);
@@ -111,6 +112,13 @@ export async function POST(request: NextRequest) {
       // GST tax invoice (always created; total = folio total)
       const roomLabel = `Room ${checkIn.room?.roomNumber || ''}`.trim();
       const inv = buildInvoiceLines(settled.transactions, ctx, roomLabel);
+      const supplierGstin = extractSupplierGstin(checkIn.room?.property as any);
+      if (!supplierGstin && inv.tax > 0) {
+        throw new CheckoutError(
+          'Hotel GSTIN is not configured in Hotel Settings. Please add a valid 15-digit GSTIN in Settings before issuing a Tax Invoice.',
+          400
+        );
+      }
       const invoiceNo = await getNextInvoiceNumber(propertyId, tx);
       const paymentStatus = ctx.complimentary ? 'COMPLIMENTARY' : summary.balance > DUE_TOLERANCE ? 'DUE' : 'PAID';
       const invoice = await tx.invoice.create({

@@ -11,10 +11,10 @@ describe('GST Engine', () => {
    * [TAX-01] Correct tax slab selection
    */
   describe('[TAX-01] Room GST slabs', () => {
-    it('[TAX-01] ₹1,000/night (below ₹1,001) → 0% GST', () => {
+    it('[TAX-01] ₹1,000/night (up to ₹7,500) → 5% GST', () => {
       const result = computeRoomGst(1000, 1);
-      expect(result.taxRate).toBe(0);
-      expect(result.totalTax).toBe(0);
+      expect(result.taxRate).toBe(5);
+      expect(result.totalTax).toBe(50);
     });
 
     it('[TAX-01] ₹6,000/night (₹1,001–₹7,500) → 5% GST', () => {

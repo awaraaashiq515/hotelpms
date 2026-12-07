@@ -37,12 +37,12 @@ describe('retest case N9: ₹3,500 room + ₹300 paneer', () => {
 
 describe('GST slabs', () => {
   const room = (amt: number) => [debit({ sourceModule: 'ROOM_RENT', debitAmount: amt })]
-  it('≤ ₹1,000/night is exempt', () => {
-    expect(summarizeFolio(room(2000), { ...ctx, roomRatePerNight: 1000 }).tax).toBe(0)
+  it('≤ ₹1,000/night is 5% (nil slab withdrawn)', () => {
+    expect(summarizeFolio(room(2000), { ...ctx, roomRatePerNight: 1000, nights: 2 }).tax).toBe(100)
   })
   it('₹7,500 is 5%, ₹7,501 is 18% (per night, not stay total)', () => {
-    expect(summarizeFolio(room(15000), { ...ctx, roomRatePerNight: 7500 }).tax).toBe(750)
-    expect(summarizeFolio(room(7501), { ...ctx, roomRatePerNight: 7501 }).tax).toBe(1350.18)
+    expect(summarizeFolio(room(15000), { ...ctx, roomRatePerNight: 7500, nights: 2 }).tax).toBe(750)
+    expect(summarizeFolio(room(7501), { ...ctx, roomRatePerNight: 7501, nights: 1 }).tax).toBe(1350.18)
   })
   it('F&B is 18% at specified premises', () => {
     const s = summarizeFolio([debit({ sourceModule: 'POS', debitAmount: 1000 })], { ...ctx, specifiedPremises: true })

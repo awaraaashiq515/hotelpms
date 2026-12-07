@@ -3,6 +3,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { CheckCircle2, Printer, X, Download, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { extractSupplierGstin } from '@/lib/hotel/gst-validation';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -723,7 +724,7 @@ export function computeGstBreakdown(folio: FolioDetail | any, nights: number = 1
   };
 }
 
-export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = true, onClose }: ReceiptModalProps) {
+export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = false, onClose }: ReceiptModalProps) {
   const printRef = useRef<HTMLDivElement>(null);
   const property = folio?.reservation?.property;
   const displayInvoiceNo = invoiceNo || `INV-${folio?.folioNo?.replace(/\D/g, '') || '1'}`;
@@ -732,9 +733,10 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
 
   // Compute full GST breakdown and tax values
   const gstDetails = computeGstBreakdown(folio, nights);
-  const hotelGstin = property?.taxDetails || (folio?.reservation?.property as any)?.taxDetails || 'Not Registered / Pending in Settings';
+  const supplierGstin = extractSupplierGstin(property || (folio?.reservation?.property as any));
+  const hotelGstin = supplierGstin || 'Unregistered Supplier (Bill of Supply)';
   const guestGstin = folio?.reservation?.gstNumber || folio?.guest?.gstNumber || '';
-  const isB2B = Boolean(guestGstin || folio?.reservation?.companyName || folio?.guest?.companyName);
+  const isB2B = Boolean(supplierGstin && (guestGstin || folio?.reservation?.companyName || folio?.guest?.companyName));
 
   const isRestaurantOrder = Boolean(
     (folio as any)?.isRestaurant ||
@@ -1036,8 +1038,8 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                                 .join(', ')}
                             </p>
                             {property?.phone && <p>Tel: {property.phone}</p>}
-                            <p style={{ marginTop: '4px', fontWeight: 800, color: '#0f172a' }}>
-                              Hotel GSTIN: {hotelGstin}
+                            <p style={{ marginTop: '4px', fontWeight: 800, color: supplierGstin ? '#0f172a' : '#b45309' }}>
+                              {supplierGstin ? `Hotel GSTIN: ${hotelGstin}` : hotelGstin}
                             </p>
                             <p style={{ fontSize: '10px', color: '#64748b' }}>
                               State: {property?.state || 'Himachal Pradesh'} (Code: {property?.stateCode || '02'}) | Place of Supply: {gstDetails.placeOfSupply}
@@ -1046,7 +1048,7 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                         </td>
                         <td className="invoice-title-sec">
                           <div className="invoice-title">
-                            {isB2B ? 'TAX INVOICE (B2B)' : 'TAX INVOICE (B2C)'}
+                            {!supplierGstin ? 'BILL OF SUPPLY' : isB2B ? 'TAX INVOICE (B2B)' : 'TAX INVOICE (B2C)'}
                           </div>
                           <div className="invoice-meta">
                             <p style={{ fontWeight: 800, color: '#0f172a' }}>
@@ -1216,11 +1218,12 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                       </tr>
                     </thead>
                     <tbody>
-                      {folio.transactions.map((txn) => {
-                        const isRoom = txn.sourceModule === 'HMS' || txn.sourceModule === 'ROOM_RENT' || txn.description?.toLowerCase().includes('room');
-                        const isPos = txn.sourceModule === 'POS' || txn.sourceModule === 'ROOM_SERVICE';
+                      {folio.transactions.filter((txn) => txn.sourceModule !== 'GST').map((txn) => {
+                        const isPayment = txn.txnType === 'CREDIT' && txn.sourceModule !== 'DISCOUNT';
+                        const isRoom = !isPayment && (txn.sourceModule === 'HMS' || txn.sourceModule === 'ROOM_RENT' || txn.description?.toLowerCase().includes('room'));
+                        const isPos = !isPayment && (txn.sourceModule === 'POS' || txn.sourceModule === 'ROOM_SERVICE');
                         const isGst = txn.sourceModule === 'GST';
-                        const sacCode = isRoom ? '996311' : isPos ? '996331' : isGst ? 'TAX' : '9963';
+                        const sacCode = isPayment ? '—' : isRoom ? '996311' : isPos ? '996331' : '9963';
                         const mealPlanText = isRoom && (folio.reservation as any)?.mealPlan ? ` [Plan: ${(folio.reservation as any).mealPlan}]` : '';
 
                         // Expand lump-sum multi-night room rent into day-by-day rows
@@ -1366,7 +1369,8 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                   </div>
                 )}
 
-                {/* ── Official GST Tax Breakdown Table (SAC / HSN Wise) ── */}
+                {/* ── Official GST Tax Breakdown Table (SAC / HSN Wise) — only on Tax Invoice ── */}
+                {supplierGstin && (
                 <div style={{ marginTop: '22px', marginBottom: '18px' }}>
                   <div className="section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span>GST Tax Breakdown Summary (GST Compliant)</span>
@@ -1461,6 +1465,7 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                     </span>
                   </div>
                 </div>
+                )}
 
                 {/* Invoice Summary */}
                 <div className="divider"></div>
@@ -1494,7 +1499,7 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                                 <td className="amount">{fmt(fnbAmount)}</td>
                               </tr>
                             )}
-                            {gstDetails.grandTax > 0 && (
+                            {supplierGstin && gstDetails.grandTax > 0 && (
                               <>
                                 <tr>
                                   <td>Taxable Net Amount</td>
@@ -1523,10 +1528,27 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = tru
                                 </tr>
                               </>
                             )}
-                            <tr className="grand-total" style={{ borderTop: '2px solid #cbd5e1' }}>
-                              <td style={{ fontWeight: 900 }}>Total Bill Amount</td>
-                              <td className="amount" style={{ fontWeight: 900 }}>{fmt(folio.totalCharges)}</td>
-                            </tr>
+                            {(() => {
+                              const rawBill = supplierGstin ? Number(folio.totalCharges || 0) : Math.max(0, Number(folio.totalCharges || 0) - gstDetails.grandTax);
+                              const roundedBill = Math.round(rawBill);
+                              const roundOff = Math.round((roundedBill - rawBill) * 100) / 100;
+                              return (
+                                <>
+                                  {Math.abs(roundOff) >= 0.01 && (
+                                    <tr>
+                                      <td style={{ color: '#64748b', fontSize: '10px' }}>Round Off (Sec. 170 CGST)</td>
+                                      <td className="amount" style={{ color: '#64748b' }}>
+                                        {roundOff >= 0 ? `+${fmt(roundOff)}` : `-${fmt(Math.abs(roundOff))}`}
+                                      </td>
+                                    </tr>
+                                  )}
+                                  <tr className="grand-total" style={{ borderTop: '2px solid #cbd5e1' }}>
+                                    <td style={{ fontWeight: 900 }}>Total Bill Amount</td>
+                                    <td className="amount" style={{ fontWeight: 900 }}>{fmt(roundedBill)}</td>
+                                  </tr>
+                                </>
+                              );
+                            })()}
                             {paymentTxns.map((p) => (
                               <tr key={p.id} style={{ background: '#f0fdf4' }}>
                                 <td style={{ color: '#166534', fontSize: '10px' }}>

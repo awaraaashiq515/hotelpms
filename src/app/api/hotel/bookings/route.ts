@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { isComplimentaryStay } from '@/lib/hotel/folio-ledger';
 import { canAccessProperty } from '@/lib/property-access';
+import { validateGstin } from '@/lib/hotel/gst-validation';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { sendAuthKeyWhatsAppTemplate, sendWhatsAppMessage, sendMetaWhatsAppTemplate } from '@/lib/whatsapp';
@@ -224,6 +225,12 @@ export async function POST(request: NextRequest) {
 
     // Extract GST fields from guestData or root body
     const resolvedGstNumber = (gstNumber || guestData?.gstNumber || body.guestGstNumber || '').trim().toUpperCase() || null;
+    if (resolvedGstNumber) {
+      const gstCheck = validateGstin(resolvedGstNumber);
+      if (!gstCheck.valid) {
+        return apiError(new Error(gstCheck.error || 'Invalid Recipient GSTIN'), 400);
+      }
+    }
     const resolvedCompanyName = (companyName || guestData?.companyName || body.guestCompanyName || '').trim() || null;
     const resolvedBillingAddress = (billingAddress || guestData?.billingAddress || body.guestBillingAddress || '').trim() || null;
 

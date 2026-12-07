@@ -10,12 +10,13 @@ export const PWAInstallBanner = () => {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [showBanner, setShowBanner] = useState(false);
 
-  // Only show on POS/Admin related routes
-  const isPosRoute = pathname.startsWith('/admin') || 
+  // Only show on POS/Admin related routes (never over /hotel billing/checkout modals)
+  const isPosRoute = !pathname.startsWith('/hotel') && (
+                    pathname.startsWith('/admin') || 
                     pathname.includes('/operations') || 
                     pathname.includes('/kitchen-display') || 
                     pathname.includes('/invoices') ||
-                    pathname.includes('/kots');
+                    pathname.includes('/kots'));
 
   useEffect(() => {
     if (!isPosRoute) {
@@ -50,7 +51,7 @@ export const PWAInstallBanner = () => {
           initial={{ y: 100, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 100, opacity: 0 }}
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] w-[95%] max-w-lg"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30 w-[95%] max-w-lg"
         >
           <div className="bg-gray-900/95 backdrop-blur-xl border border-white/10 rounded-2xl p-5 shadow-[0_20px_50px_rgba(0,0,0,0.5)] flex items-center justify-between gap-4">
             <div className="flex items-center gap-4">

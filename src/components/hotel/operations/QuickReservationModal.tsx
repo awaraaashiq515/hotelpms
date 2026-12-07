@@ -47,6 +47,7 @@ import {
   Receipt,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { validateGstin } from '@/lib/hotel/gst-validation';
 
 export interface RoomOption {
   id: string;
@@ -1116,6 +1117,14 @@ export function QuickReservationModal({
       alert('Please enter guest mobile number.');
       scrollToSection('guest');
       return;
+    }
+    if (isCorporateBooking && gstNumber.trim()) {
+      const gstCheck = validateGstin(gstNumber);
+      if (!gstCheck.valid) {
+        toast.error(gstCheck.error || 'Invalid Recipient GSTIN');
+        scrollToSection('gst');
+        return;
+      }
     }
 
     setSubmitting(true);

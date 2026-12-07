@@ -110,7 +110,7 @@ export type SimpleFilterType =
 
 function fmt(n: number | undefined | null) {
   const val = typeof n === 'number' && !isNaN(n) ? n : 0;
-  return `₹${val.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+  return `₹${val.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 function fmtDate(d: string) {
@@ -197,7 +197,7 @@ function getSafeFolio(inv: HotelInvoiceRecord): FolioDetail {
       property: {
         name: inv.propertyName || 'OrderMint Hotel & Resort',
         state: 'Himachal Pradesh',
-        taxDetails: inv.propertyTaxDetails || '02BMAPG7310Q2Z6',
+        taxDetails: inv.propertyTaxDetails || null,
       } as any,
       roomType: {
         name: inv.roomTypeName || (isRestaurant ? 'Restaurant POS' : 'Standard Room'),
@@ -442,10 +442,11 @@ export default function HotelInvoicesPage() {
 
     const rows = filteredInvoices.map((inv) => {
       let modeText = 'Cash';
-      if (inv.isB2B && inv.cashPaid > 0) modeText = 'Cash (GST Bill)';
-      else if (!inv.isB2B && inv.cashPaid > 0) modeText = 'Cash (Normal Bill)';
-      else if (inv.isB2B && inv.onlinePaid > 0) modeText = 'Online (GST Bill)';
-      else if (!inv.isB2B && inv.onlinePaid > 0) modeText = 'Online (Normal Bill)';
+      if (inv.cashPaid > 0 && inv.onlinePaid > 0) modeText = `Split (${inv.isB2B ? 'B2B' : 'B2C'})`;
+      else if (inv.isB2B && inv.cashPaid > 0) modeText = 'Cash (B2B)';
+      else if (!inv.isB2B && inv.cashPaid > 0) modeText = 'Cash (B2C)';
+      else if (inv.isB2B && inv.onlinePaid > 0) modeText = 'Online (B2B)';
+      else if (!inv.isB2B && inv.onlinePaid > 0) modeText = 'Online (B2C)';
       else if (inv.dueBalance > 0) modeText = 'Unpaid / Due';
 
       return [
@@ -456,7 +457,7 @@ export default function HotelInvoicesPage() {
         `"${inv.guestName.replace(/"/g, '""')}"`,
         inv.guestMobile,
         inv.roomNumber,
-        inv.isB2B ? 'GST Bill (Tax Invoice)' : 'Normal Bill',
+        inv.isB2B ? 'B2B Tax Invoice (GSTIN)' : 'B2C Tax Invoice',
         inv.gstNumber || '—',
         `"${(inv.companyName || '').replace(/"/g, '""')}"`,
         modeText,
@@ -835,7 +836,7 @@ export default function HotelInvoicesPage() {
             >
               <option value="ALL">All Bills (GST + Normal)</option>
               <option value="WITH_GST">🏢 GST Bills (With GSTIN)</option>
-              <option value="WITHOUT_GST">👤 Normal Bills (Without GST)</option>
+              <option value="WITHOUT_GST">👤 B2C Bills (No Recipient GSTIN)</option>
             </select>
           </div>
 
@@ -990,7 +991,7 @@ export default function HotelInvoicesPage() {
             <span className="text-[10px] font-bold text-slate-400 uppercase">Active Filters:</span>
             {gstFilter !== 'ALL' && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold">
-                GST: {gstFilter === 'WITH_GST' ? 'GST Bills (With GSTIN)' : 'Normal Bills (No GST)'}
+                GST: {gstFilter === 'WITH_GST' ? 'B2B Bills (With GSTIN)' : 'B2C Bills (Unregistered Guest)'}
                 <button onClick={() => setGstFilter('ALL')} className="hover:text-white">✕</button>
               </span>
             )}
@@ -1160,12 +1161,12 @@ export default function HotelInvoicesPage() {
                       )}
                     </td>
 
-                    {/* Bill Type (GST Bill vs Normal Bill) */}
+                    {/* Bill Type (B2B vs B2C) */}
                     <td className="py-3.5 px-4 align-top">
                       {inv.isB2B ? (
                         <div>
                           <span className="inline-flex items-center gap-1 text-[10px] font-black text-amber-300 bg-amber-500/15 border border-amber-500/40 px-2.5 py-1 rounded-lg">
-                            <Building2 size={11} /> GST Bill
+                            <Building2 size={11} /> B2B Invoice
                           </span>
                           <p className="text-[9px] text-amber-400 font-bold mt-1">
                             Tax: {fmt(inv.totalTax)}
@@ -1174,22 +1175,32 @@ export default function HotelInvoicesPage() {
                       ) : (
                         <div>
                           <span className="inline-flex items-center gap-1 text-[10px] font-black text-slate-300 bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-lg">
-                            <User size={11} className="text-slate-400" /> Normal Bill
+                            <User size={11} className="text-slate-400" /> B2C Bill
                           </span>
-                          <p className="text-[9px] text-slate-500 font-medium mt-1">
-                            No GST number
+                          <p className="text-[9px] text-slate-400 font-bold mt-1">
+                            {inv.totalTax > 0 ? `Tax: ${fmt(inv.totalTax)}` : 'No Recipient GSTIN'}
                           </p>
                         </div>
                       )}
                     </td>
 
-                    {/* Payment Method (Clear & Simple) */}
+                    {/* Payment Method (Clear & Split-Aware) */}
                     <td className="py-3.5 px-4 align-top">
-                      {inv.isB2B && inv.cashPaid > 0 ? (
+                      {inv.cashPaid > 0 && inv.onlinePaid > 0 ? (
+                        <div className="space-y-0.5">
+                          <span className={`inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-lg border ${inv.isB2B ? 'text-amber-300 bg-amber-500/10 border-amber-500/40' : 'text-violet-300 bg-violet-500/10 border-violet-500/30'}`}>
+                            <Banknote size={11} />
+                            Split ({inv.isB2B ? 'B2B' : 'B2C'})
+                          </span>
+                          <p className="text-[10px] text-slate-300 font-bold">
+                            {fmt(inv.cashPaid)} Cash + {fmt(inv.onlinePaid)} Online
+                          </p>
+                        </div>
+                      ) : inv.isB2B && inv.cashPaid > 0 ? (
                         <div className="space-y-0.5">
                           <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-300 bg-emerald-500/10 border border-amber-500/40 px-2 py-0.5 rounded-lg">
                             <Banknote size={11} className="text-emerald-400" />
-                            Cash (GST Bill)
+                            Cash (B2B)
                           </span>
                           <p className="text-[10px] text-slate-300 font-bold">
                             {fmt(inv.cashPaid)} Cash
@@ -1199,7 +1210,7 @@ export default function HotelInvoicesPage() {
                         <div className="space-y-0.5">
                           <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-lg">
                             <IndianRupee size={11} className="text-emerald-400" />
-                            Cash (Normal Bill)
+                            Cash (B2C)
                           </span>
                           <p className="text-[10px] text-slate-300 font-bold">
                             {fmt(inv.cashPaid)} Cash
@@ -1209,7 +1220,7 @@ export default function HotelInvoicesPage() {
                         <div className="space-y-0.5">
                           <span className="inline-flex items-center gap-1 text-[10px] font-black text-indigo-300 bg-indigo-500/15 border border-indigo-500/40 px-2 py-0.5 rounded-lg">
                             <Globe size={11} className="text-sky-400" />
-                            Online (GST Bill)
+                            Online (B2B)
                           </span>
                           <p className="text-[10px] text-slate-300 font-bold">
                             {fmt(inv.onlinePaid)} UPI/Card
@@ -1219,7 +1230,7 @@ export default function HotelInvoicesPage() {
                         <div className="space-y-0.5">
                           <span className="inline-flex items-center gap-1 text-[10px] font-black text-sky-300 bg-sky-500/10 border border-sky-500/25 px-2 py-0.5 rounded-lg">
                             <Smartphone size={11} className="text-sky-400" />
-                            Online (Normal Bill)
+                            Online (B2C)
                           </span>
                           <p className="text-[10px] text-slate-300 font-bold">
                             {fmt(inv.onlinePaid)} UPI/Card

@@ -402,17 +402,13 @@ export const HotelSidebar: React.FC = () => {
     // N8: everyone who is not owner/admin/manager gets the front-desk menu (before: only the
     // exact role name HOTEL_RECEPTIONIST was limited, so other staff roles saw payroll etc.)
     const MANAGEMENT = ['SUPER_ADMIN', 'RESTAURANTS_ADMIN', 'HOTEL_ADMIN', 'ADMIN', 'OWNER', 'HOTEL_MANAGER', 'MANAGER', 'GM'];
-    if (userRole && !MANAGEMENT.includes(userRole)) {
-      // Reception keeps one Settings entry — the read-only Backup & Restore screen,
-      // where they can see backup history and ask an admin to restore one. Every other
-      // Settings entry, and the whole group for all other non-management roles, stays hidden.
-      const keepsBackup = userRole === 'HOTEL_RECEPTIONIST';
+    const isMgmt = Boolean(userRole && MANAGEMENT.includes(userRole));
+    if (!isMgmt) {
+      // Until session resolves or for non-management staff (Receptionist, etc.),
+      // hide Settings, Backup, Owner Hub, Payroll, and Ledger from the sidebar.
       return base
-        .filter((g) => g.label !== 'Settings' || keepsBackup)
+        .filter((g) => g.label !== 'Settings' && g.label !== 'Owner & Admin')
         .map((g) => {
-          if (g.label === 'Settings') {
-            return { ...g, items: g.items.filter((item) => item.path === '/hotel/backup') };
-          }
           if (g.label === 'Finance & Accounting') {
             return {
               ...g,
@@ -427,7 +423,10 @@ export const HotelSidebar: React.FC = () => {
               items: g.items.filter((item) => !item.name.includes('Payroll') && !['Staff & Team', 'HR & Leaves Hub'].includes(item.name)),
             };
           }
-          return g;
+          return {
+            ...g,
+            items: g.items.filter((item) => !['Owner Hub', 'Hotel Settings', 'Backup & Restore', 'General Ledger'].includes(item.name)),
+          };
         });
     }
 

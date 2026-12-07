@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma';
 import {
   AUTO_GST_FOOD, AUTO_GST_ROOM, LedgerContext, LedgerTxn, isComplimentaryStay, isDebit, lineKind, perNightRate, summarizeFolio,
 } from '@/lib/hotel/folio-ledger';
+import { parseSpecifiedPremises } from '@/lib/hotel/gst-validation';
 
 type Db = typeof prisma | any;
 
@@ -28,21 +29,28 @@ export async function loadFolioForLedger(db: Db, folioId: string) {
   });
 }
 
-/** Is this hotel "specified premises" (any room tariff above ₹7,500)? Decides F&B GST (18% vs 5%). */
+/** Declared "specified premises" status from Hotel Settings (decides F&B GST 18% vs 5%). */
 export async function isSpecifiedPremises(db: Db, propertyId: string): Promise<boolean> {
-  const [room, type] = await Promise.all([
-    db.room.findFirst({ where: { propertyId }, orderBy: { customRate: 'desc' }, select: { customRate: true } }),
-    db.roomType.findFirst({ where: { propertyId }, orderBy: { baseRate: 'desc' }, select: { baseRate: true } }).catch(() => null),
-  ]);
-  return Math.max(Number(room?.customRate) || 0, Number(type?.baseRate) || 0) > 7500;
+  const property = await db.property.findFirst({
+    where: { id: propertyId },
+    select: { taxDetails: true },
+  });
+  return parseSpecifiedPremises(property?.taxDetails);
 }
 
 export async function ledgerContext(db: Db, folio: any): Promise<LedgerContext> {
   const res = folio?.reservation;
+  const nights =
+    res?.arrivalDate && res?.departureDate
+      ? Math.max(1, Math.round((new Date(res.departureDate).getTime() - new Date(res.arrivalDate).getTime()) / 86_400_000))
+      : 1;
+  const roomCount = Math.max(1, Array.isArray(res?.rooms) ? res.rooms.length : 1);
   return {
     roomRatePerNight: perNightRate(res),
     specifiedPremises: res?.propertyId ? await isSpecifiedPremises(db, res.propertyId) : false,
     complimentary: isComplimentaryStay(res),
+    nights,
+    roomCount,
   };
 }
 

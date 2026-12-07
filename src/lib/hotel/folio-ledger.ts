@@ -10,8 +10,8 @@
  *    night audit store tax in netAmount; POS lines already include tax in debitAmount.)
  *  - taxAmount on a line = GST already inside that line.
  *  - Room and F&B lines that have no GST inside them get GST added automatically:
- *      room: by the per-night tariff slab (≤1,000: 0%, 1,001–7,500: 5%, >7,500: 18%)
- *      F&B:  5%, or 18% at "specified premises" (any room tariff above ₹7,500)
+ *      room: by the per-night tariff slab (≤7,500: 5%, >7,500: 18%)
+ *      F&B:  5%, or 18% at declared "specified premises"
  *    These are posted as sourceModule 'GST' lines with sourceRefId 'auto-gst:ROOM' / 'auto-gst:FOOD'.
  *    Staff no longer pick a GST rate by hand.
  *  - Credits with sourceModule 'DISCOUNT' are discounts (they reduce the taxable value);
@@ -41,6 +41,8 @@ export interface LedgerContext {
   roomRatePerNight: number;
   specifiedPremises: boolean;
   complimentary: boolean;
+  nights?: number;
+  roomCount?: number;
 }
 
 export const AUTO_GST_ROOM = 'auto-gst:ROOM';
@@ -109,7 +111,9 @@ export function requiredAutoGst(txns: LedgerTxn[], ctx: LedgerContext): AutoGstL
     if (k === 'FOOD') foodBase += grossOf(t);
   }
   const out: AutoGstLine[] = [];
-  const rRate = roomGstRate(ctx.roomRatePerNight);
+  const roomNights = Math.max(1, (ctx.nights ?? 1) * (ctx.roomCount ?? 1));
+  const billedRatePerNight = roomBase > 0 ? r2(roomBase / roomNights) : ctx.roomRatePerNight;
+  const rRate = roomGstRate(billedRatePerNight);
   if (roomBase > 0 && rRate > 0) {
     const base = r2(roomBase * factor);
     out.push({ sourceRefId: AUTO_GST_ROOM, kind: 'ROOM', base, rate: rRate, tax: r2((base * rRate) / 100),
@@ -233,7 +237,8 @@ export function buildInvoiceLines(txns: LedgerTxn[], ctx: LedgerContext, roomLab
     lines.push({ description: 'Discount', qty: 1, unitPrice: -discounts, taxable: -discounts, taxAmount: 0, cgst: 0, sgst: 0, totalAmount: -discounts, sacCode: '996311', hsnCode: '996311', status: 'DISCOUNT' });
   }
   const tax = r2(lines.reduce((s, l) => s + l.taxAmount, 0));
-  const total = r2(lines.reduce((s, l) => s + l.totalAmount, 0));
+  const rawTotal = r2(lines.reduce((s, l) => s + l.totalAmount, 0));
+  const total = Math.round(rawTotal);
   return { lines, subtotal: r2(total - tax), tax, total };
 }
 

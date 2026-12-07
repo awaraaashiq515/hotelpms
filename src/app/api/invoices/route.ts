@@ -93,9 +93,11 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status')
     const startDate = searchParams.get('startDate')
     const endDate = searchParams.get('endDate')
+    const posOnly = searchParams.get('posOnly') === 'true'
 
     const where: any = getMultiTenantWhere(session, propertyIdParam);
 
+    if (posOnly) where.posOrderId = { not: null };
     if (guestId) where.guestId = guestId;
     if (status && status !== 'ALL' && status !== 'undefined' && status !== 'null') {
       where.paymentStatus = status;
@@ -121,6 +123,14 @@ export async function GET(request: NextRequest) {
       include: {
         guest: { select: { firstName: true, lastName: true, mobile: true } },
         property: { select: { name: true, city: true } },
+        folio: {
+          select: {
+            transactions: {
+              where: { txnType: 'CREDIT' },
+              select: { creditAmount: true, description: true, sourceModule: true },
+            },
+          },
+        },
         _count: { select: { items: true } }
       },
       orderBy: { invoiceDate: 'desc' },
@@ -157,20 +167,53 @@ export async function GET(request: NextRequest) {
         (inv.posOrderId && (s.sourceId === inv.posOrderId || s.orderId === inv.posOrderId))
       );
       let paidAmount = invSettlements.reduce((sum: any, s: any) => sum + (s.paidAmount || 0), 0);
+      const folioPayments = (inv.folio?.transactions || []).filter(
+        (t: any) => (t.creditAmount || 0) > 0 && String(t.sourceModule || '').toUpperCase() !== 'DISCOUNT'
+      );
+      if (paidAmount === 0 && folioPayments.length > 0) {
+        paidAmount = folioPayments.reduce((sum: number, t: any) => sum + (Number(t.creditAmount) || 0), 0);
+      }
       if (paidAmount === 0 && inv.paymentStatus === 'PAID') {
         paidAmount = inv.totalAmount || 0;
       }
-      
+
+      let cashPaid = 0;
+      let onlinePaid = 0;
       let paymentMethod = 'Pay Later';
       if (inv.paymentStatus === 'PAID' || paidAmount > 0) {
         const modesUsed = invSettlements
           .map((s: any) => s.paymentModeId ? modeMap.get(s.paymentModeId)?.name : null)
           .filter(Boolean);
-        
+
+        if (invSettlements.length > 0) {
+          for (const s of invSettlements) {
+            const mName = (s.paymentModeId ? modeMap.get(s.paymentModeId)?.name : '') || '';
+            const amt = Number(s.paidAmount) || 0;
+            if (/upi|card|online|bank|neft|rtgs|imps|razorpay|qr/i.test(mName)) {
+              onlinePaid += amt;
+            } else {
+              cashPaid += amt;
+            }
+          }
+        } else if (folioPayments.length > 0) {
+          for (const t of folioPayments) {
+            const desc = String(t.description || '');
+            const amt = Number(t.creditAmount) || 0;
+            if (/upi|card|online|bank|neft|rtgs|imps|razorpay|qr/i.test(desc)) {
+              onlinePaid += amt;
+              modesUsed.push('Online');
+            } else {
+              cashPaid += amt;
+              modesUsed.push('Cash');
+            }
+          }
+        }
+
         if (modesUsed.length > 0) {
           paymentMethod = Array.from(new Set(modesUsed)).join(', ');
         } else {
           paymentMethod = inv.paymentStatus === 'PAID' ? 'Cash' : 'Pay Later';
+          if (inv.paymentStatus === 'PAID') cashPaid = paidAmount;
         }
       } else if (inv.paymentStatus === 'UNPAID' || inv.paymentStatus === 'PARTIAL') {
         paymentMethod = 'Pay Later';
@@ -179,6 +222,8 @@ export async function GET(request: NextRequest) {
       return {
         ...inv,
         paidAmount,
+        cashPaid: Math.round(cashPaid * 100) / 100,
+        onlinePaid: Math.round(onlinePaid * 100) / 100,
         dueAmount: Math.max(0, (inv.totalAmount || 0) - paidAmount),
         paymentMethod
       };

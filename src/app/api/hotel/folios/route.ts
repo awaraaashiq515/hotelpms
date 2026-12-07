@@ -4,6 +4,7 @@ import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from
 import { getSession } from '@/lib/session';
 import { canAccessProperty } from '@/lib/property-access';
 import { previewFolio, refreshStoredTotals } from '@/lib/hotel/folio-service';
+import { validateGstin } from '@/lib/hotel/gst-validation';
 
 async function folioPropertyId(folioId: string): Promise<string | null> {
   const f = await prisma.folio.findFirst({ where: { deletedAt: null, id: folioId }, select: { reservation: { select: { propertyId: true } } } });
@@ -500,6 +501,13 @@ export async function PATCH(request: NextRequest) {
       if (folio) {
         targetGuestId = targetGuestId || folio.guestId;
         targetReservationId = targetReservationId || folio.reservationId;
+      }
+    }
+
+    if (gstNumber !== undefined && String(gstNumber).trim() !== '') {
+      const gstCheck = validateGstin(gstNumber);
+      if (!gstCheck.valid) {
+        return apiError(new Error(gstCheck.error || 'Invalid Recipient GSTIN'), 400);
       }
     }
 

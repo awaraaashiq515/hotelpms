@@ -11,6 +11,7 @@ import {
   ChevronRight, FileText, ShieldAlert, Pencil, Trash2, Check,
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
+import { validateGstin } from '@/lib/hotel/gst-validation';
 
 // ─── Modular Component Imports ──────────────────────────────────────────────
 import ReceiptModal, { FolioDetail, computeGstBreakdown } from '@/components/hotel/checkout/ReceiptModal';
@@ -316,6 +317,13 @@ function CheckoutDetailContent() {
   // Save / Update Guest GST Details
   const handleSaveGstInfo = async () => {
     if (!folio) return;
+    if (gstNumber.trim()) {
+      const gstCheck = validateGstin(gstNumber);
+      if (!gstCheck.valid) {
+        toast.error(gstCheck.error || 'Invalid Recipient GSTIN');
+        return;
+      }
+    }
     setSavingGstInfo(true);
     try {
       const res = await fetch('/api/hotel/folios', {
