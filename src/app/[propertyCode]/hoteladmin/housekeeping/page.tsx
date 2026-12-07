@@ -24,6 +24,16 @@ interface HousekeepingRoom {
   lastCleanedAt?: string;
 }
 
+// Normalize the room's raw housekeepingStatus down to the four buckets this
+// page's filter tabs and badges understand: CLEAN | DIRTY | CLEANING | INSPECTED.
+function normalizeHkStatus(raw?: string): string {
+  const v = (raw || 'CLEAN').toUpperCase();
+  if (v === 'IN_PROGRESS' || v === 'INSPECTING' || v === 'CLEANING') return 'CLEANING';
+  if (v === 'INSPECTED') return 'INSPECTED';
+  if (v === 'DIRTY') return 'DIRTY';
+  return 'CLEAN';
+}
+
 function HotelAdminHousekeepingContent() {
   const params = useParams();
   const searchParams = useSearchParams();
