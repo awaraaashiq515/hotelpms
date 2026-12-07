@@ -5,6 +5,24 @@ import type { GeneratedReportData } from '@/types/hotel/report.types';
 import { exportHotelPDF } from '@/lib/export-utils';
 import { toast } from 'sonner';
 
+/**
+ * Whether a column holds money, decided by its header rather than by the size of the number.
+ * The old rule was `cell > 500`, so a CGST of 438 printed bare while an 876 beside it got a
+ * rupee sign — on a document meant for a tax filing, where every amount must look the same.
+ */
+function isMoneyColumn(header?: string): boolean {
+  const h = String(header || '').toLowerCase();
+  if (!h) return false;
+  if (h.includes('(%)') || h.includes('percent') || h.includes('score')) return false;
+  return h.includes('(inr)') || h.includes('₹') || h.includes('amount') ||
+    h.includes('revenue') || h.includes('cost') || h.includes('salary') || h.includes('payout');
+}
+
+/** One formatter for every money cell, so figures never differ in style between columns. */
+function formatInr(value: number): string {
+  return `₹${value.toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
 interface ReportPreviewModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -209,22 +227,23 @@ export function ReportPreviewModal({
               ) : (
                 paginatedRows.map((row, rowIdx) => (
                   <tr key={rowIdx} className="hover:bg-white/[0.02] transition-colors">
-                    {row.map((cell, cellIdx) => (
-                      <td
-                        key={cellIdx}
-                        className={`px-4 py-3 whitespace-nowrap ${
-                          cellIdx === 0
-                            ? 'font-black text-white'
-                            : typeof cell === 'number' && cell > 500
-                            ? 'font-bold text-emerald-400'
-                            : 'text-slate-300'
-                        }`}
-                      >
-                        {typeof cell === 'number' && cell > 500 && !reportData.headers[cellIdx].includes('(%)')
-                          ? `₹${cell.toLocaleString('en-IN')}`
-                          : String(cell)}
-                      </td>
-                    ))}
+                    {row.map((cell, cellIdx) => {
+                      const isMoney = isMoneyColumn(reportData.headers[cellIdx]) && typeof cell === 'number';
+                      return (
+                        <td
+                          key={cellIdx}
+                          className={`px-4 py-3 whitespace-nowrap ${
+                            cellIdx === 0
+                              ? 'font-black text-white'
+                              : isMoney
+                              ? 'font-bold text-emerald-400'
+                              : 'text-slate-300'
+                          }`}
+                        >
+                          {isMoney ? formatInr(cell as number) : String(cell)}
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))
               )}

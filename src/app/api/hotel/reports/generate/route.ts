@@ -3,6 +3,12 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { previewFolio } from '@/lib/hotel/folio-service';
+import { extractSupplierGstin } from '@/lib/hotel/gst-validation';
+import { summarizeGstInvoices, money, type GstInvoiceInput } from '@/lib/hotel/gst-report';
+
+/** Indian currency, for summary cards. Every money figure on a report uses this one helper. */
+const inr = (n: number): string =>
+  `₹${money(n).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
 export async function POST(request: NextRequest) {
   try {
@@ -32,8 +38,14 @@ export async function POST(request: NextRequest) {
     const where = propertyId ? { propertyId } : {};
 
     const property = propertyId
-      ? await prisma.property.findUnique({ where: { id: propertyId } }).catch(() => null)
+      ? await prisma.property.findUnique({
+          where: { id: propertyId },
+          include: { organization: { select: { gstNumber: true } } },
+        }).catch(() => null)
       : null;
+    // Null when the property has not recorded a valid GSTIN. Reports that imply a filing
+    // say so rather than printing figures that cannot lawfully go on a return.
+    const supplierGstin = extractSupplierGstin(property);
     const hotelName = property?.name || 'Grand Luxury Hotel & Resort';
     const hotelAddress = [property?.address, property?.city, property?.state].filter(Boolean).join(', ') || 'Hotel PMS Property & Suites';
     const generatedBy = (session as any).fullName || (session.email ? session.email.split('@')[0] : 'Hotel General Manager');
@@ -188,37 +200,64 @@ export async function POST(request: NextRequest) {
       }
 
       // 3. GST Filing Report
+      //
+      // Built from the invoices the hotel actually issued and the tax actually posted on
+      // them. It used to take Reservation.totalAmount, treat it as GST-inclusive at a flat
+      // 12% (`Math.round(amt / 1.12)`) and print an invoice number made up from the loop
+      // index — so the filing document disagreed with every bill the hotel handed out, at a
+      // rate that was withdrawn in July 2022. Nothing here is derived or assumed any more:
+      // taxable value, CGST, SGST and IGST all come from the stored invoice lines.
       case 'r3': {
         title = 'GST Tax Summary & Filing Audit';
         category = 'Financial';
-        headers = ['Invoice / Bill No', 'Guest Name', 'GSTIN (If B2B)', 'Taxable Amount (INR)', 'CGST 6% / 9%', 'SGST 6% / 9%', 'Total GST (INR)', 'Grand Total (INR)'];
-        let totalGst = 0;
-        let taxableTotal = 0;
+        headers = [
+          'Invoice No', 'Date', 'Recipient', 'Recipient GSTIN', 'Taxable Value (INR)',
+          'Rate', 'CGST (INR)', 'SGST (INR)', 'IGST (INR)', 'Total GST (INR)', 'Invoice Total (INR)',
+        ];
 
-        reservations.slice(0, 30).forEach((r, idx) => {
-          const amt = r.totalAmount || 4500;
-          const taxable = Math.round(amt / 1.12);
-          const gst = amt - taxable;
-          const halfGst = Math.round(gst / 2);
-          taxableTotal += taxable;
-          totalGst += gst;
+        const gstInvoices = await prisma.invoice.findMany({
+          where: {
+            ...where,
+            deletedAt: null,
+            invoiceStatus: { notIn: ['CANCELLED', 'VOID'] },
+            invoiceDate: { gte: periodStart, lte: periodEnd },
+          },
+          include: {
+            guest: { select: { firstName: true, lastName: true, companyName: true, gstNumber: true } },
+            items: { select: { taxable: true, taxAmount: true, cgst: true, sgst: true, igst: true, sacCode: true, hsnCode: true } },
+            folio: { select: { reservation: { select: { gstNumber: true, companyName: true } } } },
+          },
+          orderBy: { invoiceNo: 'asc' },
+        }).catch((): GstInvoiceInput[] => []);
 
-          rows.push([
-            `INV-${202600 + idx}`,
-            r.guest ? `${r.guest.firstName} ${r.guest.lastName || ''}`.trim() : 'Guest Customer',
-            r.gstNumber || 'URP (Consumer)',
-            taxable,
-            halfGst,
-            halfGst,
-            gst,
-            amt,
-          ]);
-        });
+        const gst = summarizeGstInvoices(gstInvoices);
+        rows = gst.rows.map((r) => [
+          r.invoiceNo, r.date, r.recipient, r.recipientGstin,
+          r.taxable, r.rateLabel, r.cgst, r.sgst, r.igst, r.tax, r.total,
+        ]);
 
         summaryCards = [
-          { label: 'Taxable Turnover', value: `₹${taxableTotal.toLocaleString('en-IN')}` },
-          { label: 'Total Output GST', value: `₹${totalGst.toLocaleString('en-IN')}` },
+          { label: 'Taxable Turnover', value: inr(gst.taxableTotal), subtext: `${gst.rows.length} invoice${gst.rows.length === 1 ? '' : 's'} in period` },
+          { label: 'CGST', value: inr(gst.cgstTotal) },
+          { label: 'SGST', value: inr(gst.sgstTotal) },
+          { label: 'Total Output GST', value: inr(gst.outputGst), subtext: gst.igstTotal > 0 ? `includes IGST ${inr(gst.igstTotal)}` : 'intra-state supply' },
+          { label: 'Invoice Total', value: inr(gst.invoiceTotal) },
         ];
+        // Rate-wise totals: GSTR-1 is filed rate by rate, not on a blended figure.
+        for (const b of gst.byRate) {
+          summaryCards.push({ label: `Rate ${b.rate}%`, value: inr(b.tax), subtext: `on ${inr(b.taxable)} taxable` });
+        }
+
+        // A tax invoice is only valid with the supplier's own GSTIN on it (Rule 46). If the
+        // property has not recorded one, say so rather than letting the figures imply that a
+        // return can be filed from them.
+        if (!supplierGstin) {
+          summaryCards.unshift({
+            label: 'Not GST registered',
+            value: 'Cannot file',
+            subtext: 'Add the property GSTIN in Hotel Settings — until then these supplies are a Bill of Supply, not a tax invoice',
+          });
+        }
         break;
       }
 
