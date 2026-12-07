@@ -323,6 +323,13 @@ export function QuickReservationModal({
   const [guestNationality, setGuestNationality] = useState('Indian');
   const [idType, setIdType] = useState('Aadhaar Card');
   const [idNumber, setIdNumber] = useState('');
+
+  // Group Booking (Multiple Guest Names & ID Proofs)
+  const [isGroupBooking, setIsGroupBooking] = useState(false);
+  const [groupName, setGroupName] = useState('');
+  const [groupMembers, setGroupMembers] = useState<
+    { key: string; name: string; phone: string; idType: string; idNumber: string; roomLabel: string }[]
+  >([{ key: 'gm-1', name: '', phone: '', idType: 'Aadhaar Card', idNumber: '', roomLabel: '' }]);
   const [documentUrl, setDocumentUrl] = useState('');
   const [documentFileName, setDocumentFileName] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1167,8 +1174,30 @@ export function QuickReservationModal({
             : `Advance Paid: ₹${advanceAmount.toLocaleString('en-IN')} via ${advancePaymentMode}`
           : '';
 
+      const validGroupMembers = isGroupBooking
+        ? groupMembers.filter((m) => m.name.trim() || m.idNumber.trim())
+        : [];
+      const groupNote = isGroupBooking
+        ? [
+            `[GROUP BOOKING${groupName.trim() ? `: ${groupName.trim()}` : ''}]`,
+            validGroupMembers.length > 0
+              ? `Members (${validGroupMembers.length}): ${validGroupMembers
+                  .map(
+                    (m, idx) =>
+                      `${idx + 1}. ${m.name.trim() || 'Guest'} (${m.idType}: ${m.idNumber.trim() || 'Pending'}${
+                        m.phone.trim() ? `, Ph: ${m.phone.trim()}` : ''
+                      }${m.roomLabel.trim() ? `, Rm: ${m.roomLabel.trim()}` : ''})`
+                  )
+                  .join('; ')}`
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : '';
+
       const fullNotes = [
         guestNotes.trim() ? `Requests: ${guestNotes.trim()}` : '',
+        groupNote,
         perksList.length > 0 ? `Complimentary: ${perksList.join(', ')}` : '',
         customComplimentaryNotes.trim() ? `Special Perks: ${customComplimentaryNotes.trim()}` : '',
         advanceNote,
@@ -2048,6 +2077,186 @@ export function QuickReservationModal({
                   </span>
                 </button>
               </div>
+            </div>
+
+            {/* Group Booking Section (Add Multiple Guest Names & ID Proofs) */}
+            <div className="p-3.5 rounded-2xl bg-[#1e293b]/40 border border-indigo-500/30 space-y-3">
+              <label className="flex items-center justify-between cursor-pointer">
+                <div className="flex items-center gap-2.5">
+                  <Users className="w-4 h-4 text-indigo-400 shrink-0" />
+                  <div>
+                    <p className="text-xs font-black text-white">Group Booking (Multiple Guests &amp; IDs)</p>
+                    <p className="text-[11px] text-slate-400">
+                      Enable for agent/family/corporate group bookings to enter all guest names &amp; ID proofs
+                    </p>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={isGroupBooking}
+                  onChange={(e) => setIsGroupBooking(e.target.checked)}
+                  className="w-4 h-4 accent-indigo-500 shrink-0"
+                />
+              </label>
+
+              {isGroupBooking && (
+                <div className="space-y-3 pt-2 border-t border-slate-700/60">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-300 mb-1">
+                      Group / Tour / Company Name (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={groupName}
+                      onChange={(e) => setGroupName(e.target.value)}
+                      placeholder="e.g. Sharma Family Tour / ABC Corp Group"
+                      className="w-full bg-[#0f172a] border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[11px] font-bold text-indigo-300">
+                          Group Members ({groupMembers.length})
+                        </span>
+                        {(() => {
+                          const counts: Record<string, number> = {};
+                          for (const gm of groupMembers) {
+                            if (gm.roomLabel) {
+                              counts[gm.roomLabel] = (counts[gm.roomLabel] || 0) + 1;
+                            }
+                          }
+                          const entries = Object.entries(counts);
+                          if (entries.length === 0) return null;
+                          return (
+                            <span className="text-[10px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-full font-semibold">
+                              {entries.map(([rm, cnt]) => `${rm}: ${cnt} guest${cnt > 1 ? 's' : ''}`).join(' · ')}
+                            </span>
+                          );
+                        })()}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setGroupMembers((prev) => [
+                            ...prev,
+                            {
+                              key: `gm-${Date.now()}-${prev.length + 1}`,
+                              name: '',
+                              phone: '',
+                              idType: 'Aadhaar Card',
+                              idNumber: '',
+                              roomLabel: '',
+                            },
+                          ])
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        <Plus size={12} /> Add Member
+                      </button>
+                    </div>
+
+                    <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                      {groupMembers.map((gm, idx) => (
+                        <div
+                          key={gm.key}
+                          className="p-2.5 rounded-xl bg-[#0f172a] border border-slate-700/80 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                        >
+                          <div className="sm:col-span-3">
+                            <input
+                              type="text"
+                              value={gm.name}
+                              onChange={(e) =>
+                                setGroupMembers((prev) =>
+                                  prev.map((x) => (x.key === gm.key ? { ...x, name: e.target.value } : x))
+                                )
+                              }
+                              placeholder={`Guest ${idx + 1} Name *`}
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <select
+                              value={gm.idType}
+                              onChange={(e) =>
+                                setGroupMembers((prev) =>
+                                  prev.map((x) => (x.key === gm.key ? { ...x, idType: e.target.value } : x))
+                                )
+                              }
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+                            >
+                              {ID_TYPES.map((t) => (
+                                <option key={t} value={t}>
+                                  {t}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="sm:col-span-3">
+                            <input
+                              type="text"
+                              value={gm.idNumber}
+                              onChange={(e) =>
+                                setGroupMembers((prev) =>
+                                  prev.map((x) => (x.key === gm.key ? { ...x, idNumber: e.target.value } : x))
+                                )
+                              }
+                              placeholder="ID Proof Number"
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <input
+                              type="text"
+                              value={gm.phone}
+                              onChange={(e) =>
+                                setGroupMembers((prev) =>
+                                  prev.map((x) => (x.key === gm.key ? { ...x, phone: e.target.value } : x))
+                                )
+                              }
+                              placeholder="Phone (opt)"
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500"
+                            />
+                          </div>
+                          <div className="sm:col-span-2 flex items-center gap-1">
+                            <select
+                              value={gm.roomLabel}
+                              onChange={(e) =>
+                                setGroupMembers((prev) =>
+                                  prev.map((x) => (x.key === gm.key ? { ...x, roomLabel: e.target.value } : x))
+                                )
+                              }
+                              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer"
+                            >
+                              <option value="">Select Room</option>
+                              {roomsList.map((r) => {
+                                const label = `Room ${r.roomNumber}`;
+                                const isSelectedInBooking = selectedRooms.some((sr) => sr.roomId === r.id);
+                                return (
+                                  <option key={r.id} value={label}>
+                                    {label} {r.roomTypeName ? `(${r.roomTypeName})` : ''}{isSelectedInBooking ? ' ★' : ''}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                            {groupMembers.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => setGroupMembers((prev) => prev.filter((x) => x.key !== gm.key))}
+                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600/30 text-slate-400 hover:text-rose-300 shrink-0 cursor-pointer"
+                                title="Remove member"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Address & Nationality */}

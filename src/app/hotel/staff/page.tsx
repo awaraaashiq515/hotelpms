@@ -314,6 +314,8 @@ function StaffPortalContent() {
   const [showAddStaffModal, setShowAddStaffModal] = useState(false);
   const [addStaffLoading, setAddStaffLoading] = useState(false);
   const [addStaffError, setAddStaffError] = useState('');
+  const [staffDiscountLimits, setStaffDiscountLimits] = useState<Record<string, number>>({});
+  const [savingDiscountStaffId, setSavingDiscountStaffId] = useState<string | null>(null);
 
   /* Location tracking states */
   const [locRows, setLocRows] = useState<LocRow[]>([]);
@@ -420,15 +422,19 @@ function StaffPortalContent() {
   const fetchStaffData = async () => {
     setLoading(true);
     try {
-      const [staffRes, propRes] = await Promise.all([
+      const [staffRes, propRes, discRes] = await Promise.all([
         fetch('/api/staff-members').then(r => r.json()),
-        fetch('/api/admin/properties').then(r => r.json())
+        fetch('/api/admin/properties').then(r => r.json()),
+        fetch('/api/hotel/staff-discount-permissions').then(r => r.json()).catch(() => ({}))
       ]);
       if (staffRes.success) {
         setStaffMembers(staffRes.data || []);
       }
       if (propRes.success) {
         setProperties(propRes.data || []);
+      }
+      if (discRes?.success && discRes.data?.permissions) {
+        setStaffDiscountLimits(discRes.data.permissions);
       }
     } catch (err) {
       console.error('Failed to load real staff database', err);
@@ -455,6 +461,26 @@ function StaffPortalContent() {
   }, []);
 
   const [clockingId, setClockingId] = useState<string | null>(null);
+
+  const handleSetStaffDiscountLimit = async (staffId: string, pct: number) => {
+    setSavingDiscountStaffId(staffId);
+    try {
+      const res = await fetch('/api/hotel/staff-discount-permissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'SET_LIMIT', staffId, maxDiscountPercent: pct }),
+      }).then(r => r.json());
+      if (res.success) {
+        setStaffDiscountLimits(prev => ({ ...prev, [staffId]: pct }));
+      } else {
+        alert(res.message || res.error || 'Failed to update discount permission');
+      }
+    } catch {
+      alert('Failed to update discount permission');
+    } finally {
+      setSavingDiscountStaffId(null);
+    }
+  };
 
   useEffect(() => {
     fetchStaffData();
@@ -1222,6 +1248,25 @@ function StaffPortalContent() {
                             <span className="font-bold text-emerald-400">₹{s.salary.toLocaleString('en-IN')}</span>
                           </div>
                         )}
+                        <div className="flex items-center justify-between pt-1 border-t border-slate-800/70">
+                          <span className="text-amber-300/90 font-semibold">Discount Permission:</span>
+                          <select
+                            disabled={savingDiscountStaffId === s.id}
+                            value={staffDiscountLimits[s.id] ?? 0}
+                            onChange={(e) => handleSetStaffDiscountLimit(s.id, Number(e.target.value))}
+                            className="bg-slate-950 border border-amber-500/30 rounded-lg px-2 py-0.5 text-[10px] font-black text-amber-300 focus:outline-none focus:border-amber-400 cursor-pointer"
+                          >
+                            <option value={0}>0% (No Discount)</option>
+                            <option value={5}>Up to 5%</option>
+                            <option value={10}>Up to 10%</option>
+                            <option value={15}>Up to 15%</option>
+                            <option value={20}>Up to 20%</option>
+                            <option value={25}>Up to 25%</option>
+                            <option value={30}>Up to 30%</option>
+                            <option value={50}>Up to 50%</option>
+                            <option value={100}>100% (Full)</option>
+                          </select>
+                        </div>
                       </div>
                     </div>
 

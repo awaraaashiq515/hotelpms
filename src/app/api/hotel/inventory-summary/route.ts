@@ -296,6 +296,60 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, currentQuantity: newQty });
     }
 
+    // 5. Seed missing default hotel inventory items across all categories
+    if (action === 'SEED_DEFAULTS') {
+      const existing = await prisma.inventoryItem.findMany({
+        where: { propertyId, isActive: true },
+        select: { name: true },
+      });
+      const existingNames = new Set(existing.map((e) => e.name.toLowerCase()));
+      const toCreate = DEFAULT_HOTEL_INVENTORY.filter(
+        (d) => !existingNames.has(d.name.toLowerCase())
+      );
+
+      if (toCreate.length > 0) {
+        await prisma.inventoryItem.createMany({
+          data: toCreate.map((item) => ({
+            propertyId,
+            name: item.name,
+            sku: item.category,
+            unit: item.unit,
+            currentQuantity: item.currentQuantity,
+            minThreshold: item.minThreshold,
+            costPrice: item.costPrice,
+            isActive: true,
+          })),
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        added: toCreate.length,
+        message: toCreate.length > 0 ? `${toCreate.length} hotel inventory items loaded!` : 'All default inventory items are already present.',
+      });
+    }
+
+    // 6. Soft-delete one or many inventory items
+    if (action === 'DELETE_ITEMS') {
+      const ids: string[] = Array.isArray(body.itemIds)
+        ? body.itemIds
+        : body.itemId
+          ? [body.itemId]
+          : [];
+      if (ids.length === 0) {
+        return NextResponse.json({ success: false, message: 'No item IDs provided' }, { status: 400 });
+      }
+      const res = await prisma.inventoryItem.updateMany({
+        where: { id: { in: ids }, propertyId },
+        data: { isActive: false },
+      });
+      return NextResponse.json({
+        success: true,
+        deleted: res.count,
+        message: `${res.count} inventory item(s) removed.`,
+      });
+    }
+
     return NextResponse.json({ success: false, message: 'Unknown action' }, { status: 400 });
   } catch (error: any) {
     console.error('[inventory-summary] POST error:', error);

@@ -104,6 +104,8 @@ const NAV_GROUPS: NavGroup[] = [
     emoji: '📊',
     color: 'text-indigo-400',
     items: [
+      { name: 'Quick Setup Wizard',   path: '/hotel/setup',                icon: Sparkles, badge: 'SETUP', badgeColor: 'bg-indigo-500/20 text-indigo-300' },
+      { name: 'How to Use (Guide)',   path: '/hotel/guide',                icon: BookOpen, badge: 'GUIDE', badgeColor: 'bg-amber-500/20 text-amber-300' },
       { name: 'Operations Dashboard', path: '/hotel/operations-dashboard', icon: LayoutGrid, badge: 'LIVE', badgeColor: 'bg-emerald-500/20 text-emerald-300' },
       { name: 'Dashboard', path: '/hotel', icon: LayoutDashboard },
       { name: 'Notifications', path: '/hotel/notifications', icon: Bell },

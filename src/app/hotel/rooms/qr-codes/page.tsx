@@ -40,6 +40,8 @@ import {
   CreditCard,
   MapPin,
   CheckCircle2,
+  Pencil,
+  RotateCcw,
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 
@@ -148,6 +150,44 @@ export default function UniversalQRCodesPage() {
 
   // Copied link indicator
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // QR Card Overrides & Edit Modals
+  const [cardOverrides, setCardOverrides] = useState<Record<string, Partial<UniversalQRItem>>>({});
+  const [footerTagline, setFooterTagline] = useState('24/7 OrderMint PMS Hospitality Systems');
+  const [editingItem, setEditingItem] = useState<UniversalQRItem | null>(null);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editForm, setEditForm] = useState({
+    roomNumber: '',
+    floor: '',
+    tag: '',
+    title: '',
+    subtitle: '',
+    instructionTitle: '',
+    instructionSubtitle: '',
+    feature1: '',
+    feature2: '',
+    feature3: '',
+    feature4: '',
+    qrUrl: '',
+  });
+  const [showHotelEditModal, setShowHotelEditModal] = useState(false);
+  const [hotelEditSaving, setHotelEditSaving] = useState(false);
+  const [hotelEditForm, setHotelEditForm] = useState({
+    name: '',
+    phone: '',
+    wifiSsid: '',
+    wifiPassword: '',
+    footerTagline: '24/7 OrderMint PMS Hospitality Systems',
+  });
+
+  useEffect(() => {
+    try {
+      const savedOverrides = localStorage.getItem('qr_placard_overrides');
+      if (savedOverrides) setCardOverrides(JSON.parse(savedOverrides));
+      const savedFooter = localStorage.getItem('qr_placard_footer_tagline');
+      if (savedFooter) setFooterTagline(savedFooter);
+    } catch {}
+  }, []);
 
   // Fetch all necessary data
   const loadData = async () => {
@@ -443,8 +483,16 @@ export default function UniversalQRCodesPage() {
       colorTheme: 'rose',
     });
 
-    return items;
-  }, [rooms, tables, parkingSlots, property, origin, portalMode]);
+    return items.map((item) => {
+      const ov = cardOverrides[item.id];
+      if (!ov) return item;
+      return {
+        ...item,
+        ...ov,
+        features: ov.features && ov.features.length > 0 ? ov.features : item.features,
+      };
+    });
+  }, [rooms, tables, parkingSlots, property, origin, portalMode, cardOverrides]);
 
   // Counts by category
   const categoryCounts = useMemo(() => {
@@ -492,6 +540,170 @@ export default function UniversalQRCodesPage() {
       return true;
     });
   }, [allUniversalItems, activeTab, searchQuery, selectedFloor]);
+
+  // Open Edit Modal for any QR Card
+  const openEditCardModal = (item: UniversalQRItem) => {
+    setEditingItem(item);
+    setEditForm({
+      roomNumber: item.rawRoom?.roomNumber || '',
+      floor: item.rawRoom?.floor || '',
+      tag: item.tag || '',
+      title: item.title || '',
+      subtitle: item.subtitle || '',
+      instructionTitle: item.instructionTitle || '',
+      instructionSubtitle: item.instructionSubtitle || '',
+      feature1: item.features?.[0] || '',
+      feature2: item.features?.[1] || '',
+      feature3: item.features?.[2] || '',
+      feature4: item.features?.[3] || '',
+      qrUrl: item.qrUrl || '',
+    });
+  };
+
+  const handleSaveCardEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem) return;
+    setEditSaving(true);
+    try {
+      let updatedRoomNumber = editingItem.rawRoom?.roomNumber || '';
+      if (editingItem.rawRoom) {
+        const nextNum = editForm.roomNumber.trim();
+        const nextFloor = editForm.floor.trim() || '1';
+        if (!nextNum) {
+          toast.error('Room number cannot be empty');
+          setEditSaving(false);
+          return;
+        }
+        const roomChanged =
+          nextNum !== editingItem.rawRoom.roomNumber ||
+          nextFloor !== (editingItem.rawRoom.floor || '1');
+
+        if (roomChanged) {
+          const res = await fetch('/api/hotel/rooms', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id: editingItem.rawRoom.id,
+              roomNumber: nextNum,
+              floor: nextFloor,
+            }),
+          }).then((r) => r.json());
+
+          if (!res.success) {
+            toast.error(res.message || res.error || 'Failed to update room');
+            setEditSaving(false);
+            return;
+          }
+          updatedRoomNumber = nextNum;
+          setRooms((prev) =>
+            prev.map((r) =>
+              r.id === editingItem.rawRoom!.id ? { ...r, roomNumber: nextNum, floor: nextFloor } : r
+            )
+          );
+        }
+      }
+
+      const featuresList = [
+        editForm.feature1.trim(),
+        editForm.feature2.trim(),
+        editForm.feature3.trim(),
+        editForm.feature4.trim(),
+      ].filter(Boolean);
+
+      const oldRoomNum = editingItem.rawRoom?.roomNumber || '';
+      let finalTitle = editForm.title.trim();
+      let finalQrUrl = editForm.qrUrl.trim();
+      if (editingItem.rawRoom && oldRoomNum && updatedRoomNumber !== oldRoomNum) {
+        if (finalTitle === `Room ${oldRoomNum}`) {
+          finalTitle = `Room ${updatedRoomNumber}`;
+        }
+        if (finalQrUrl.includes(encodeURIComponent(oldRoomNum)) || finalQrUrl.endsWith(`/${oldRoomNum}`)) {
+          finalQrUrl = finalQrUrl.replace(oldRoomNum, updatedRoomNumber);
+        }
+      }
+
+      const nextOverrides = {
+        ...cardOverrides,
+        [editingItem.id]: {
+          tag: editForm.tag.trim() || editingItem.tag,
+          title: finalTitle || editingItem.title,
+          subtitle: editForm.subtitle.trim() || editingItem.subtitle,
+          instructionTitle: editForm.instructionTitle.trim() || editingItem.instructionTitle,
+          instructionSubtitle: editForm.instructionSubtitle.trim() || editingItem.instructionSubtitle,
+          features: featuresList.length > 0 ? featuresList : editingItem.features,
+          qrUrl: finalQrUrl || editingItem.qrUrl,
+        },
+      };
+      setCardOverrides(nextOverrides);
+      try {
+        localStorage.setItem('qr_placard_overrides', JSON.stringify(nextOverrides));
+      } catch {}
+
+      toast.success('QR Placard updated!');
+      setEditingItem(null);
+    } catch {
+      toast.error('Error saving QR changes');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const handleResetCardOverride = () => {
+    if (!editingItem) return;
+    const nextOverrides = { ...cardOverrides };
+    delete nextOverrides[editingItem.id];
+    setCardOverrides(nextOverrides);
+    try {
+      localStorage.setItem('qr_placard_overrides', JSON.stringify(nextOverrides));
+    } catch {}
+    toast.success('Reset placard text to default');
+    setEditingItem(null);
+  };
+
+  const handleSaveHotelEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!property?.id) return;
+    setHotelEditSaving(true);
+    try {
+      const res = await fetch(`/api/setup/properties/${property.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: hotelEditForm.name.trim(),
+          phone: hotelEditForm.phone.trim(),
+          hotelWifiName: hotelEditForm.wifiSsid.trim(),
+          hotelWifiPassword: hotelEditForm.wifiPassword.trim(),
+        }),
+      }).then((r) => r.json());
+
+      if (res.success) {
+        setProperty((prev) =>
+          prev
+            ? {
+                ...prev,
+                name: hotelEditForm.name.trim(),
+                phone: hotelEditForm.phone.trim(),
+                wifiSsid: hotelEditForm.wifiSsid.trim(),
+                wifiPassword: hotelEditForm.wifiPassword.trim(),
+              }
+            : prev
+        );
+        const ft = hotelEditForm.footerTagline.trim() || '24/7 OrderMint PMS Hospitality Systems';
+        setFooterTagline(ft);
+        try {
+          localStorage.setItem('qr_placard_footer_tagline', ft);
+        } catch {}
+        toast.success('Hotel & Hotline info updated!');
+        setShowHotelEditModal(false);
+      } else {
+        toast.error(res.message || res.error || 'Failed to update hotel info');
+      }
+    } catch {
+      toast.error('Error saving hotel info');
+    } finally {
+      setHotelEditSaving(false);
+    }
+  };
 
   // Download QR Code as PNG
   const handleDownloadPNG = async (item: UniversalQRItem) => {
@@ -723,6 +935,25 @@ export default function UniversalQRCodesPage() {
 
             {/* Quick Action Buttons */}
             <div className="flex items-center gap-2.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setHotelEditForm({
+                    name: property?.name || '',
+                    phone: property?.phone || '',
+                    wifiSsid: property?.wifiSsid || '',
+                    wifiPassword: property?.wifiPassword || '',
+                    footerTagline,
+                  });
+                  setShowHotelEditModal(true);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-emerald-500/50 text-emerald-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                title="Edit Hotel Name, Reception Hotline, WiFi & Footer"
+              >
+                <Pencil size={13} />
+                <span>Edit Hotel &amp; Hotline</span>
+              </button>
+
               <Link
                 href={filteredItems[0]?.qrUrl || '/door'}
                 target="_blank"
@@ -1083,6 +1314,15 @@ export default function UniversalQRCodesPage() {
                       <div className="no-print pt-1 flex items-center justify-center gap-1.5">
                         <button
                           type="button"
+                          onClick={() => openEditCardModal(item)}
+                          className="px-2 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                          title="Edit QR Card & Room Number"
+                        >
+                          <Pencil size={10} />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => openPrintDialog('single', item)}
                           className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 hover:text-white border border-amber-500/30 text-[10px] font-black flex items-center gap-1 cursor-pointer"
                           title="Print options: All or this card"
@@ -1176,13 +1416,23 @@ export default function UniversalQRCodesPage() {
                           <span>Reception Hotline: {property?.phone || '+91 98765 43210'}</span>
                         </div>
                         <p className="text-[9px] text-slate-500 font-medium uppercase tracking-wider">
-                          24/7 OrderMint PMS Hospitality Systems
+                          {footerTagline}
                         </p>
                       </div>
 
                       {/* Action Bar (Hidden in Print) */}
                       <div className="no-print mt-4 pt-4 border-t border-slate-800/80 flex items-center justify-between gap-1.5 flex-wrap">
                         <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openEditCardModal(item)}
+                            className="px-2.5 py-1.5 rounded-xl bg-indigo-500/15 border border-indigo-500/35 hover:bg-indigo-500/25 text-indigo-300 hover:text-white text-xs font-bold flex items-center gap-1 transition-all cursor-pointer"
+                            title="Edit Room Number, Text, Features & QR Link"
+                          >
+                            <Pencil size={12} />
+                            <span>Edit</span>
+                          </button>
+
                           <button
                             type="button"
                             onClick={() => handleCopyLink(item)}
@@ -1466,6 +1716,257 @@ export default function UniversalQRCodesPage() {
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* ── Edit QR Placard Modal ── */}
+        {editingItem && (
+          <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto">
+            <form
+              onSubmit={handleSaveCardEdit}
+              className="bg-[#0b1222] border border-indigo-500/40 rounded-3xl max-w-xl w-full p-6 shadow-2xl space-y-4 my-8 text-left"
+            >
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-base font-black text-white flex items-center gap-2">
+                    <Pencil size={16} className="text-indigo-400" />
+                    Edit QR Placard
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Change room number, title, instructions, features, or QR link
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingItem(null)}
+                  className="w-8 h-8 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {editingItem.rawRoom && (
+                <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/30">
+                  <div>
+                    <label className="block text-[10px] font-black uppercase text-indigo-300 mb-1">
+                      Room Number (Updates DB &amp; QR) *
+                    </label>
+                    <input
+                      required
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-bold focus:outline-none focus:border-indigo-500"
+                      value={editForm.roomNumber}
+                      onChange={(e) => setEditForm({ ...editForm, roomNumber: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black uppercase text-indigo-300 mb-1">
+                      Floor
+                    </label>
+                    <input
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-sm font-bold focus:outline-none focus:border-indigo-500"
+                      value={editForm.floor}
+                      onChange={(e) => setEditForm({ ...editForm, floor: e.target.value })}
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Top Tag</label>
+                  <input
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                    value={editForm.tag}
+                    onChange={(e) => setEditForm({ ...editForm, tag: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Main Title</label>
+                  <input
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                    value={editForm.title}
+                    onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Subtitle</label>
+                  <input
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                    value={editForm.subtitle}
+                    onChange={(e) => setEditForm({ ...editForm, subtitle: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Scan Heading</label>
+                  <input
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                    value={editForm.instructionTitle}
+                    onChange={(e) => setEditForm({ ...editForm, instructionTitle: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Scan Sub-text</label>
+                  <input
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                    value={editForm.instructionSubtitle}
+                    onChange={(e) => setEditForm({ ...editForm, instructionSubtitle: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[10px] font-bold uppercase text-slate-400">4 Feature Highlights</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs"
+                    placeholder="Feature 1"
+                    value={editForm.feature1}
+                    onChange={(e) => setEditForm({ ...editForm, feature1: e.target.value })}
+                  />
+                  <input
+                    className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs"
+                    placeholder="Feature 2"
+                    value={editForm.feature2}
+                    onChange={(e) => setEditForm({ ...editForm, feature2: e.target.value })}
+                  />
+                  <input
+                    className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs"
+                    placeholder="Feature 3"
+                    value={editForm.feature3}
+                    onChange={(e) => setEditForm({ ...editForm, feature3: e.target.value })}
+                  />
+                  <input
+                    className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs"
+                    placeholder="Feature 4"
+                    value={editForm.feature4}
+                    onChange={(e) => setEditForm({ ...editForm, feature4: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">QR Code URL</label>
+                <input
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-300 text-xs font-mono focus:outline-none focus:border-indigo-500"
+                  value={editForm.qrUrl}
+                  onChange={(e) => setEditForm({ ...editForm, qrUrl: e.target.value })}
+                />
+              </div>
+
+              <div className="flex items-center justify-between pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={handleResetCardOverride}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white text-xs font-bold cursor-pointer"
+                >
+                  <RotateCcw size={13} /> Reset Text
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingItem(null)}
+                    className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={editSaving}
+                    className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black cursor-pointer disabled:opacity-50"
+                  >
+                    {editSaving ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* ── Edit Hotel & Hotline Global Info Modal ── */}
+        {showHotelEditModal && (
+          <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+            <form
+              onSubmit={handleSaveHotelEdit}
+              className="bg-[#0b1222] border border-emerald-500/40 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 text-left"
+            >
+              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-base font-black text-white">Edit Hotel &amp; Hotline Info</h3>
+                  <p className="text-xs text-slate-400">Updates all QR placards across the hotel</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowHotelEditModal(false)}
+                  className="w-8 h-8 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Hotel Name</label>
+                  <input
+                    required
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs font-semibold"
+                    value={hotelEditForm.name}
+                    onChange={(e) => setHotelEditForm({ ...hotelEditForm, name: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Reception Hotline Number</label>
+                  <input
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs font-semibold"
+                    value={hotelEditForm.phone}
+                    onChange={(e) => setHotelEditForm({ ...hotelEditForm, phone: e.target.value })}
+                    placeholder="+91 98765 43210"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">WiFi Name (SSID)</label>
+                    <input
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs font-semibold"
+                      value={hotelEditForm.wifiSsid}
+                      onChange={(e) => setHotelEditForm({ ...hotelEditForm, wifiSsid: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">WiFi Password</label>
+                    <input
+                      className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs font-semibold"
+                      value={hotelEditForm.wifiPassword}
+                      onChange={(e) => setHotelEditForm({ ...hotelEditForm, wifiPassword: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Footer Text</label>
+                  <input
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs font-semibold"
+                    value={hotelEditForm.footerTagline}
+                    onChange={(e) => setHotelEditForm({ ...hotelEditForm, footerTagline: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowHotelEditModal(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={hotelEditSaving}
+                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer disabled:opacity-50"
+                >
+                  {hotelEditSaving ? 'Saving...' : 'Save Info'}
+                </button>
+              </div>
+            </form>
           </div>
         )}
       </div>

@@ -85,6 +85,10 @@ function CheckoutDetailContent() {
   const [showDiscountForm, setShowDiscountForm] = useState(false);
   const [showDiscountApprovalModal, setShowDiscountApprovalModal] = useState(false);
   const [approvedDiscountId, setApprovedDiscountId] = useState<string | null>(null);
+  const [authorizedStaffList, setAuthorizedStaffList] = useState<
+    { id: string; name: string; designation?: string; maxDiscountPercent: number }[]
+  >([]);
+  const [selectedDiscountStaffId, setSelectedDiscountStaffId] = useState('');
   const [discountSettings, setDiscountSettings] = useState<{
     discountApprovalEnabled: boolean;
     maxStaffDiscountPercent: number;
@@ -208,6 +212,25 @@ function CheckoutDetailContent() {
         }
       })
       .catch(() => {});
+
+    Promise.all([
+      fetch('/api/staff-members').then((r) => r.json()).catch(() => ({})),
+      fetch('/api/hotel/staff-discount-permissions').then((r) => r.json()).catch(() => ({})),
+    ]).then(([staffRes, permRes]) => {
+      if (staffRes?.success && Array.isArray(staffRes.data)) {
+        const perms: Record<string, number> = permRes?.data?.permissions || {};
+        setAuthorizedStaffList(
+          staffRes.data
+            .filter((s: any) => s.isActive !== false)
+            .map((s: any) => ({
+              id: s.id,
+              name: s.name,
+              designation: s.designation || 'Staff',
+              maxDiscountPercent: Number(perms[s.id] ?? 0),
+            }))
+        );
+      }
+    });
   }, [folio?.reservation?.property]);
 
   // Edit / Remove Invoice Item State
@@ -697,7 +720,15 @@ function CheckoutDetailContent() {
     }
 
     const effectivePercent = folio.totalCharges > 0 ? (discAmt / folio.totalCharges) * 100 : 0;
-    const isApprovalNeeded = discountSettings.discountApprovalEnabled &&
+    const selectedStaff = authorizedStaffList.find((s) => s.id === selectedDiscountStaffId);
+    const coveredByStaffPermission =
+      Boolean(selectedStaff) &&
+      selectedStaff!.maxDiscountPercent > 0 &&
+      effectivePercent <= selectedStaff!.maxDiscountPercent;
+
+    const isApprovalNeeded =
+      !coveredByStaffPermission &&
+      discountSettings.discountApprovalEnabled &&
       (discAmt > discountSettings.maxStaffDiscountAmount || effectivePercent > discountSettings.maxStaffDiscountPercent);
 
     if (isApprovalNeeded && !overrideApprovedId && !approvedDiscountId) {
@@ -719,10 +750,11 @@ function CheckoutDetailContent() {
 
       const activeAppId = overrideApprovedId || approvedDiscountId;
       const approvalBadge = activeAppId ? ' [Authorized]' : '';
+      const staffBadge = selectedStaff ? ` [By: ${selectedStaff.name}]` : '';
 
       const label = discountType === 'PERCENTAGE'
-        ? `Discount @${discountValueNum}%${discountReason ? ` — ${discountReason}` : ''}${approvalBadge}`
-        : `Discount ₹${discAmt.toFixed(0)}${discountReason ? ` — ${discountReason}` : ''}${approvalBadge}`;
+        ? `Discount @${discountValueNum}%${discountReason ? ` — ${discountReason}` : ''}${staffBadge}${approvalBadge}`
+        : `Discount ₹${discAmt.toFixed(0)}${discountReason ? ` — ${discountReason}` : ''}${staffBadge}${approvalBadge}`;
 
       const res = await fetch('/api/hotel/folios', {
         method: 'POST',
@@ -737,10 +769,27 @@ function CheckoutDetailContent() {
       });
       const data = await res.json();
       if (data.success) {
+        if (selectedStaff) {
+          fetch('/api/hotel/staff-discount-permissions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'LOG_USAGE',
+              staffId: selectedStaff.id,
+              folioId: folio.id,
+              guestName: folio?.guest ? `${folio.guest.firstName || ''} ${folio.guest.lastName || ''}`.trim() || 'Guest' : 'Guest',
+              roomNumber: folio?.reservation?.rooms?.[0]?.room?.roomNumber || '',
+              discountAmount: discAmt,
+              discountPercent: Math.round(effectivePercent * 10) / 10,
+              reason: discountReason,
+            }),
+          }).catch(() => {});
+        }
         toast.success(`Discount of ₹${discAmt.toFixed(0)} applied to folio!`);
         setDiscountPosted(true);
         setShowDiscountForm(false);
         setApprovedDiscountId(null);
+        setSelectedDiscountStaffId('');
         await loadFolio();
       } else {
         toast.error(data.message || 'Failed to apply discount');
@@ -1743,7 +1792,7 @@ function CheckoutDetailContent() {
                       <p className="text-[10px] text-slate-500">No GST applies (room tariff up to ₹1,000 per night is exempt).</p>
                     )}
                     <p className="text-[9px] text-slate-600 pt-1">
-                      Room: ₹1,001–7,500/night 5%, above ₹7,500 18%. F&amp;B: 5% (18% if any room is above ₹7,500).
+                      Room: up to ₹7,500/night 5%, above ₹7,500 18%. F&amp;B: 5% (18% at specified premises).
                     </p>
                   </div>
                 );
@@ -1851,6 +1900,25 @@ function CheckoutDetailContent() {
                     )}
                   </div>
 
+                  {/* Given / Authorized By Staff Dropdown */}
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                      Discount Given By Staff (Optional)
+                    </label>
+                    <select
+                      value={selectedDiscountStaffId}
+                      onChange={(e) => setSelectedDiscountStaffId(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl bg-slate-800/60 border border-slate-700/40 focus:border-emerald-500/50 text-white font-bold text-xs outline-none transition-all cursor-pointer"
+                    >
+                      <option value="" className="bg-slate-900 text-slate-400">-- Select Staff Member (if any) --</option>
+                      {authorizedStaffList.map((st) => (
+                        <option key={st.id} value={st.id} className="bg-slate-900 text-white">
+                          {st.name} ({st.maxDiscountPercent > 0 ? `Max ${st.maxDiscountPercent}% Allowed` : '0% Limit'})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   {/* Reason Input */}
                   <input
                     type="text"
@@ -1863,6 +1931,26 @@ function CheckoutDetailContent() {
                   {/* Approval requirement indicator */}
                   {(() => {
                     const effectivePct = (folio?.totalCharges ?? 0) > 0 ? (previewDiscountAmount / (folio?.totalCharges ?? 1)) * 100 : 0;
+                    const selectedStaff = authorizedStaffList.find((s) => s.id === selectedDiscountStaffId);
+                    const coveredByStaff =
+                      Boolean(selectedStaff) &&
+                      selectedStaff!.maxDiscountPercent > 0 &&
+                      effectivePct <= selectedStaff!.maxDiscountPercent;
+
+                    if (coveredByStaff && previewDiscountAmount > 0) {
+                      return (
+                        <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-start gap-2">
+                          <CheckCircle2 size={14} className="text-emerald-400 shrink-0 mt-0.5" />
+                          <div className="text-[11px] text-emerald-200">
+                            <p className="font-bold">Authorized by {selectedStaff!.name}</p>
+                            <p className="text-emerald-400/80 text-[10px]">
+                              Within {selectedStaff!.name}&apos;s {selectedStaff!.maxDiscountPercent}% discount permission — will be logged in their portal.
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    }
+
                     const isApprovalRequired = discountSettings.discountApprovalEnabled && (
                       previewDiscountAmount > discountSettings.maxStaffDiscountAmount ||
                       effectivePct > discountSettings.maxStaffDiscountPercent
@@ -1876,7 +1964,9 @@ function CheckoutDetailContent() {
                         <div className="text-[11px] text-amber-200">
                           <p className="font-bold">Admin Approval Required</p>
                           <p className="text-amber-400/80 text-[10px]">
-                            Exceeds staff limit ({discountSettings.maxStaffDiscountPercent}% / ₹{discountSettings.maxStaffDiscountAmount}).
+                            {selectedStaff
+                              ? `Exceeds ${selectedStaff.name}'s ${selectedStaff.maxDiscountPercent}% limit. `
+                              : `Exceeds staff limit (${discountSettings.maxStaffDiscountPercent}% / ₹${discountSettings.maxStaffDiscountAmount}). `}
                             Manager PIN or remote Admin approval needed.
                           </p>
                         </div>
@@ -1896,10 +1986,16 @@ function CheckoutDetailContent() {
                       ? 'Applying…'
                       : (() => {
                           const effectivePct = (folio?.totalCharges ?? 0) > 0 ? (previewDiscountAmount / (folio?.totalCharges ?? 1)) * 100 : 0;
-                          const isApprovalRequired = discountSettings.discountApprovalEnabled && (
-                            previewDiscountAmount > discountSettings.maxStaffDiscountAmount ||
-                            effectivePct > discountSettings.maxStaffDiscountPercent
-                          );
+                          const selectedStaff = authorizedStaffList.find((s) => s.id === selectedDiscountStaffId);
+                          const coveredByStaff =
+                            Boolean(selectedStaff) &&
+                            selectedStaff!.maxDiscountPercent > 0 &&
+                            effectivePct <= selectedStaff!.maxDiscountPercent;
+                          const isApprovalRequired =
+                            !coveredByStaff &&
+                            discountSettings.discountApprovalEnabled &&
+                            (previewDiscountAmount > discountSettings.maxStaffDiscountAmount ||
+                              effectivePct > discountSettings.maxStaffDiscountPercent);
                           if (isApprovalRequired) {
                             return `Request Approval & Apply (${discountType === 'PERCENTAGE' ? `${discountValueNum}%` : `₹${discountValueNum}`})`;
                           }

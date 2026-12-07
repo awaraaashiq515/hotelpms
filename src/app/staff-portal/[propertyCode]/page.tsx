@@ -960,6 +960,23 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
   const [activeTab, setActiveTab] = useState<Tab>('ptt')
   const [showKycModal, setShowKycModal] = useState(false)
   const [selectedKycGuest, setSelectedKycGuest] = useState<any | null>(null)
+  const [myDiscountInfo, setMyDiscountInfo] = useState<{ maxDiscountPercent: number; usages: any[] }>({ maxDiscountPercent: 0, usages: [] })
+  const [showMyDiscounts, setShowMyDiscounts] = useState(false)
+
+  useEffect(() => {
+    if (!user) return
+    fetch('/api/hotel/staff-discount-permissions?me=true')
+      .then(r => r.json())
+      .then(res => {
+        if (res?.success && res.data) {
+          setMyDiscountInfo({
+            maxDiscountPercent: Number(res.data.maxDiscountPercent || 0),
+            usages: Array.isArray(res.data.usages) ? res.data.usages : [],
+          })
+        }
+      })
+      .catch(() => {})
+  }, [user])
 
   /* Keep activeTabRef in sync so socket handlers can read it */
   useEffect(() => { activeTabRef.current = activeTab }, [activeTab])
@@ -2676,6 +2693,74 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
 
       {/* ━━━ SCROLLABLE TAB CONTENT ━━━ */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '14px 13px 24px', WebkitOverflowScrolling: 'touch' }}>
+        {(myDiscountInfo.maxDiscountPercent > 0 || myDiscountInfo.usages.length > 0) && (
+          <div style={{
+            marginBottom: 12,
+            borderRadius: 14,
+            background: 'rgba(245, 158, 11, 0.08)',
+            border: '1px solid rgba(245, 158, 11, 0.28)',
+            padding: '10px 12px',
+          }}>
+            <div
+              onClick={() => setShowMyDiscounts(v => !v)}
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', gap: 8 }}
+            >
+              <div>
+                <div style={{ fontSize: 11, fontWeight: 900, color: '#fbbf24' }}>
+                  🏷️ Discount Permission: Up to {myDiscountInfo.maxDiscountPercent}%
+                </div>
+                <div style={{ fontSize: 10, color: '#cbd5e1', marginTop: 2 }}>
+                  {myDiscountInfo.usages.length > 0
+                    ? `Used ${myDiscountInfo.usages.length} time(s) on guest checkouts`
+                    : 'Not used on any checkout yet'}
+                </div>
+              </div>
+              <span style={{
+                fontSize: 10,
+                fontWeight: 800,
+                color: '#fbbf24',
+                background: 'rgba(245, 158, 11, 0.16)',
+                padding: '4px 8px',
+                borderRadius: 8,
+              }}>
+                {showMyDiscounts ? 'Hide' : `View (${myDiscountInfo.usages.length})`}
+              </span>
+            </div>
+
+            {showMyDiscounts && myDiscountInfo.usages.length > 0 && (
+              <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 180, overflowY: 'auto' }}>
+                {myDiscountInfo.usages.map((u: any) => (
+                  <div key={u.id} style={{
+                    background: 'rgba(15, 23, 42, 0.75)',
+                    border: '1px solid rgba(255,255,255,0.08)',
+                    borderRadius: 10,
+                    padding: '8px 10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                  }}>
+                    <div>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: '#fff' }}>
+                        {u.guestName || 'Guest'} {u.roomNumber ? `(Room ${u.roomNumber})` : ''}
+                      </div>
+                      <div style={{ fontSize: 9.5, color: '#94a3b8' }}>
+                        {u.reason ? `${u.reason} · ` : ''}
+                        {u.usedAt ? new Date(u.usedAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: 11, fontWeight: 900, color: '#34d399' }}>
+                        -₹{Number(u.discountAmount || 0).toFixed(0)} ({u.discountPercent || 0}%)
+                      </div>
+                      <div style={{ fontSize: 8.5, color: '#fbbf24', fontWeight: 700 }}>USED</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ══════════ PTT TAB ══════════ */}
         {activeTab === 'ptt' && (

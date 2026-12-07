@@ -29,6 +29,39 @@ function isBookingEmail(subject: string, text: string): boolean {
   return false;
 }
 
+export interface GmailAccountCreds {
+  email: string;
+  appPassword: string;
+}
+
+export function parseGmailAccounts(
+  bookingEmail?: string | null,
+  gmailAppPassword?: string | null
+): GmailAccountCreds[] {
+  const rawPass = (gmailAppPassword || '').trim();
+  if (rawPass.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(rawPass);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter((a: any) => a?.email && a?.appPassword)
+          .map((a: any) => ({
+            email: String(a.email).trim(),
+            appPassword: String(a.appPassword).replace(/\s+/g, ''),
+          }));
+      }
+    } catch {
+      // Fallback to single account below
+    }
+  }
+
+  const rawEmail = (bookingEmail || '').trim();
+  if (rawEmail && rawPass) {
+    return [{ email: rawEmail, appPassword: rawPass.replace(/\s+/g, '') }];
+  }
+  return [];
+}
+
 export async function syncGmailForProperty(propertyId: string): Promise<{ synced: number; errors: string[] }> {
   const property = await prisma.property.findFirst({
     where: {
@@ -45,18 +78,36 @@ export async function syncGmailForProperty(propertyId: string): Promise<{ synced
     }
   });
 
-  console.log('[DEBUG] syncGmailForProperty called for id/code:', propertyId, 'Retrieved property:', JSON.stringify(property));
-
-  if (!property?.bookingEmail || !property?.gmailAppPassword) {
+  const accounts = parseGmailAccounts(property?.bookingEmail, property?.gmailAppPassword);
+  if (!property || accounts.length === 0) {
     return { synced: 0, errors: ['Gmail credentials not configured for this property'] };
   }
 
+  let totalSynced = 0;
+  const allErrors: string[] = [];
+
+  for (const acc of accounts) {
+    const res = await syncSingleGmailAccount(property.id, acc.email, acc.appPassword);
+    totalSynced += res.synced;
+    if (res.errors.length > 0) {
+      allErrors.push(...res.errors.map(e => `[${acc.email}] ${e}`));
+    }
+  }
+
+  return { synced: totalSynced, errors: allErrors };
+}
+
+function syncSingleGmailAccount(
+  targetPropertyId: string,
+  rawEmail: string,
+  rawPassword: string
+): Promise<{ synced: number; errors: string[] }> {
   return new Promise((resolve) => {
     const errors: string[] = [];
     let syncedCount = 0;
 
-    const cleanEmail = property.bookingEmail!.trim();
-    const cleanPassword = property.gmailAppPassword!.replace(/\s+/g, '');
+    const cleanEmail = rawEmail.trim();
+    const cleanPassword = rawPassword.replace(/\s+/g, '');
 
     const imap = new Imap({
       user: cleanEmail,
@@ -138,7 +189,7 @@ export async function syncGmailForProperty(propertyId: string): Promise<{ synced
             console.log(`[DEBUG] ${bookingEmails.length} booking emails found out of ${rawEmails.length}`);
 
             const propertyRoomTypes = await prisma.roomType.findMany({
-              where: { propertyId: property.id },
+              where: { propertyId: targetPropertyId },
               select: { id: true, name: true },
             });
 
@@ -165,7 +216,7 @@ export async function syncGmailForProperty(propertyId: string): Promise<{ synced
                 if (bookingRef) {
                   existing = await prisma.emailBooking.findFirst({
                     where: {
-                      propertyId: property.id,
+                      propertyId: targetPropertyId,
                       OR: [
                         { subject: { contains: bookingRef } },
                         { body: { contains: bookingRef } },
@@ -178,7 +229,7 @@ export async function syncGmailForProperty(propertyId: string): Promise<{ synced
                 if (!existing) {
                   existing = await prisma.emailBooking.findFirst({
                     where: {
-                      propertyId: property.id,
+                      propertyId: targetPropertyId,
                       subject,
                       sender,
                       ...(booking.guestName && booking.guestName !== 'Unknown Guest'
@@ -221,7 +272,7 @@ export async function syncGmailForProperty(propertyId: string): Promise<{ synced
                 try {
                   await prisma.emailBooking.create({
                     data: {
-                      propertyId: property.id,
+                      propertyId: targetPropertyId,
                       sender,
                       subject,
                       body: text.slice(0, 5000),

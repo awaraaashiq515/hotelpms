@@ -4,6 +4,7 @@ import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { sendBookingConfirmationEmail } from '@/lib/mail';
 import { checkRoomsAvailability } from '@/server/services/availability.service';
+import { parseGmailAccounts } from '@/lib/gmail-imap-syncer';
 
 export async function GET(request: NextRequest) {
   try {
@@ -57,13 +58,16 @@ export async function GET(request: NextRequest) {
       rejected: emailBookings.filter(b => b.status === 'REJECTED').length,
     };
 
+    const parsedAccounts = parseGmailAccounts(property.bookingEmail, property.gmailAppPassword);
+
     const propertyConfig = {
       propertyId: property.id,
       propertyCode: property.code,
       propertyName: property.name,
       bookingEmail: property.bookingEmail || '',
       hasAppPassword: !!property.gmailAppPassword,
-      isConfigured: !!(property.bookingEmail && property.gmailAppPassword),
+      isConfigured: parsedAccounts.length > 0,
+      gmailAccounts: parsedAccounts.map(a => ({ email: a.email, hasPassword: true })),
     };
 
     return NextResponse.json({
@@ -88,9 +92,9 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { action } = body;
 
-    // 1. Save Gmail / Email settings for property
+    // 1. Save Gmail / Email settings for property (supports 1 or multiple Gmail accounts)
     if (action === 'SAVE_EMAIL_CONFIG') {
-      const { propertyId: propQuery, bookingEmail, gmailAppPassword } = body;
+      const { propertyId: propQuery, bookingEmail, gmailAppPassword, gmailAccounts } = body;
       const targetQuery = propQuery || session.propertyId;
       let targetProp = null;
       if (targetQuery) {
@@ -105,10 +109,37 @@ export async function POST(request: NextRequest) {
       }
       if (!targetProp) return apiError(new Error('Property not found'), 404);
 
-      const cleanEmail = bookingEmail ? String(bookingEmail).trim() : null;
-      const updateData: any = { bookingEmail: cleanEmail };
-      if (gmailAppPassword !== undefined) {
-        updateData.gmailAppPassword = gmailAppPassword ? String(gmailAppPassword).replace(/\s+/g, '') : null;
+      const updateData: any = {};
+
+      if (Array.isArray(gmailAccounts)) {
+        const existingCreds = parseGmailAccounts(targetProp.bookingEmail, targetProp.gmailAppPassword);
+        const existingMap = new Map(existingCreds.map(c => [c.email.toLowerCase(), c.appPassword]));
+
+        const cleanedAccounts = gmailAccounts
+          .map((item: any) => {
+            const em = String(item?.email || '').trim();
+            const passInput = item?.appPassword ? String(item.appPassword).replace(/\s+/g, '') : '';
+            const resolvedPass = passInput || existingMap.get(em.toLowerCase()) || '';
+            return { email: em, appPassword: resolvedPass };
+          })
+          .filter(a => a.email && a.appPassword);
+
+        if (cleanedAccounts.length === 0) {
+          updateData.bookingEmail = null;
+          updateData.gmailAppPassword = null;
+        } else if (cleanedAccounts.length === 1) {
+          updateData.bookingEmail = cleanedAccounts[0].email;
+          updateData.gmailAppPassword = cleanedAccounts[0].appPassword;
+        } else {
+          updateData.bookingEmail = cleanedAccounts.map(a => a.email).join(', ');
+          updateData.gmailAppPassword = JSON.stringify(cleanedAccounts);
+        }
+      } else {
+        const cleanEmail = bookingEmail ? String(bookingEmail).trim() : null;
+        updateData.bookingEmail = cleanEmail;
+        if (gmailAppPassword !== undefined) {
+          updateData.gmailAppPassword = gmailAppPassword ? String(gmailAppPassword).replace(/\s+/g, '') : null;
+        }
       }
 
       const updated = await prisma.property.update({

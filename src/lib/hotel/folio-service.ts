@@ -5,7 +5,7 @@
  */
 import { prisma } from '@/lib/prisma';
 import {
-  AUTO_GST_FOOD, AUTO_GST_ROOM, LedgerContext, LedgerTxn, isComplimentaryStay, isDebit, lineKind, perNightRate, summarizeFolio,
+  AUTO_GST_FOOD, AUTO_GST_ROOM, LedgerContext, LedgerTxn, calendarNights, isComplimentaryStay, isDebit, lineKind, perNightRate, summarizeFolio,
 } from '@/lib/hotel/folio-ledger';
 import { parseSpecifiedPremises } from '@/lib/hotel/gst-validation';
 
@@ -23,6 +23,7 @@ export async function loadFolioForLedger(db: Db, folioId: string) {
           roomType: true,
           rooms: { include: { room: true } },
           checkIns: { include: { room: true }, orderBy: { checkedInAt: 'desc' } },
+          folios: { where: { deletedAt: null }, select: { id: true } },
         },
       },
     },
@@ -40,11 +41,16 @@ export async function isSpecifiedPremises(db: Db, propertyId: string): Promise<b
 
 export async function ledgerContext(db: Db, folio: any): Promise<LedgerContext> {
   const res = folio?.reservation;
-  const nights =
-    res?.arrivalDate && res?.departureDate
-      ? Math.max(1, Math.round((new Date(res.departureDate).getTime() - new Date(res.arrivalDate).getTime()) / 86_400_000))
-      : 1;
-  const roomCount = Math.max(1, Array.isArray(res?.rooms) ? res.rooms.length : 1);
+  const nights = calendarNights(res?.arrivalDate, res?.departureDate);
+
+  // Deduplicate rooms by roomId and handle per-room folios (when a multi-room booking has >1 folio/check-in)
+  const uniqueRoomIds = new Set(
+    Array.isArray(res?.rooms) ? res.rooms.map((rm: any) => rm.roomId || rm.id).filter(Boolean) : []
+  );
+  const hasMultipleFolios = Array.isArray(res?.folios) && res.folios.length > 1;
+  const isSingleCheckInFolio = Boolean(folio?.checkInId) && Array.isArray(res?.checkIns) && res.checkIns.length > 1;
+  const roomCount = hasMultipleFolios || isSingleCheckInFolio ? 1 : Math.max(1, uniqueRoomIds.size || (Array.isArray(res?.rooms) ? res.rooms.length : 1));
+
   return {
     roomRatePerNight: perNightRate(res),
     specifiedPremises: res?.propertyId ? await isSpecifiedPremises(db, res.propertyId) : false,

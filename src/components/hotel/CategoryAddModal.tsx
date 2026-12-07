@@ -13,8 +13,20 @@ interface CategoryAddModalProps {
   initialData?: any | null;
 }
 
+const CATEGORY_PRESETS = [
+  { name: 'Standard Room', code: 'STD', baseRate: '2000', maxOccupancy: '2', baseOccupancy: '2', extraAdultRate: '400', extraChildRate: '200' },
+  { name: 'Deluxe Room', code: 'DLX', baseRate: '3500', maxOccupancy: '2', baseOccupancy: '2', extraAdultRate: '500', extraChildRate: '250' },
+  { name: 'Super Deluxe Room', code: 'SDLX', baseRate: '5000', maxOccupancy: '3', baseOccupancy: '2', extraAdultRate: '700', extraChildRate: '350' },
+  { name: 'Executive Room', code: 'EXEC', baseRate: '6500', maxOccupancy: '3', baseOccupancy: '2', extraAdultRate: '800', extraChildRate: '400' },
+  { name: 'Family Suite', code: 'SUITE', baseRate: '8500', maxOccupancy: '4', baseOccupancy: '2', extraAdultRate: '1000', extraChildRate: '500' },
+  { name: 'Dormitory Bed', code: 'DORM', baseRate: '800', maxOccupancy: '1', baseOccupancy: '1', extraAdultRate: '0', extraChildRate: '0' },
+];
+
 export default function CategoryAddModal({ onClose, onSave, initialData }: CategoryAddModalProps) {
   const [newTypeName, setNewTypeName] = useState(initialData?.name || '');
+  const [isCustomCategory, setIsCustomCategory] = useState(
+    Boolean(initialData?.name && !CATEGORY_PRESETS.some(p => p.name === initialData.name))
+  );
   const [newTypeCode, setNewTypeCode] = useState(initialData?.code || '');
   const [newTypeRate, setNewTypeRate] = useState(initialData?.baseRate !== undefined ? String(initialData.baseRate) : '');
   const [newTypeOccupancy, setNewTypeOccupancy] = useState(initialData?.maxOccupancy !== undefined ? String(initialData.maxOccupancy) : '2');
@@ -73,14 +85,50 @@ export default function CategoryAddModal({ onClose, onSave, initialData }: Categ
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Category Name *</label>
-            <input
-              type="text"
-              required
-              value={newTypeName}
-              onChange={(e) => setNewTypeName(e.target.value)}
-              placeholder="e.g. Deluxe Room"
+            <select
+              required={!isCustomCategory}
+              value={isCustomCategory ? '__CUSTOM__' : newTypeName}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === '__CUSTOM__') {
+                  setIsCustomCategory(true);
+                  setNewTypeName('');
+                  return;
+                }
+                setIsCustomCategory(false);
+                setNewTypeName(val);
+                const preset = CATEGORY_PRESETS.find(p => p.name === val);
+                if (preset) {
+                  setNewTypeCode(preset.code);
+                  setNewTypeRate(preset.baseRate);
+                  setNewTypeOccupancy(preset.maxOccupancy);
+                  setBaseOccupancy(preset.baseOccupancy);
+                  setExtraAdultRate(preset.extraAdultRate);
+                  setExtraChildRate(preset.extraChildRate);
+                }
+              }}
               className="w-full px-4 py-3 rounded-xl border border-slate-800 bg-slate-955 text-slate-100 text-xs focus:outline-none focus:border-indigo-500 transition-colors"
-            />
+            >
+              <option value="" className="bg-[#0f172a] text-slate-400">-- Select Category --</option>
+              {CATEGORY_PRESETS.map(preset => (
+                <option key={preset.code} value={preset.name} className="bg-[#0f172a] text-white">
+                  {preset.name} (₹{preset.baseRate})
+                </option>
+              ))}
+              <option value="__CUSTOM__" className="bg-[#0f172a] text-indigo-300">
+                + Custom Category Name...
+              </option>
+            </select>
+            {isCustomCategory && (
+              <input
+                type="text"
+                required
+                value={newTypeName}
+                onChange={(e) => setNewTypeName(e.target.value)}
+                placeholder="Enter custom category name"
+                className="mt-2 w-full px-4 py-3 rounded-xl border border-slate-800 bg-slate-955 text-slate-100 text-xs focus:outline-none focus:border-indigo-500 transition-colors"
+              />
+            )}
           </div>
 
           <div>

@@ -32,6 +32,29 @@ interface SeedCategory {
   products: SeedProduct[];
 }
 
+function getDefaultHsnAndTax(catName: string, menuType: string, itemName: string): { hsnCode: string; taxRate: number } {
+  const lower = itemName.toLowerCase();
+  const catLower = catName.toLowerCase();
+
+  if (menuType === 'BAR') {
+    if (catLower.includes('beer')) return { hsnCode: '2203', taxRate: 0 };
+    if (catLower.includes('wine')) return { hsnCode: '2204', taxRate: 0 };
+    if (catLower.includes('mixer') || catLower.includes('non-alcoholic')) {
+      if (lower.includes('water')) return { hsnCode: '2201', taxRate: 18 };
+      return { hsnCode: '2202', taxRate: 18 };
+    }
+    if (catLower.includes('snack')) return { hsnCode: '996331', taxRate: 5 };
+    return { hsnCode: '2208', taxRate: 0 };
+  }
+
+  if (lower.includes('mineral water') || lower.includes('soda')) return { hsnCode: '2201', taxRate: 18 };
+  if (lower.includes('cold drink') || lower.includes('red bull')) return { hsnCode: '2202', taxRate: 18 };
+  if (catLower.includes('dessert') || lower.includes('ice cream')) return { hsnCode: '2105', taxRate: 5 };
+
+  // Standard Restaurant & Hotel Food / Tea / Coffee (SAC 996331, 5% GST)
+  return { hsnCode: '996331', taxRate: 5 };
+}
+
 const RESTAURANT_MENU: SeedCategory[] = [
   /* ─── BREAKFAST ─── */
   {
@@ -451,6 +474,7 @@ export async function POST(request: NextRequest) {
           skipped++;
           continue;
         }
+        const { hsnCode, taxRate } = getDefaultHsnAndTax(catData.name, p.menuType ?? catData.menuType, p.name);
         await prisma.product.create({
           data: {
             propertyId,
@@ -465,6 +489,8 @@ export async function POST(request: NextRequest) {
             menuType: p.menuType ?? catData.menuType,
             productType: 'REVENUE',
             isActive: true,
+            hsnCode,
+            taxRate,
             taxType: 'EXCLUSIVE',
             pegSize: (p as any).pegSize ? Number((p as any).pegSize) : null,
             pegUnit: (p as any).pegSize ? 'ml' : null,

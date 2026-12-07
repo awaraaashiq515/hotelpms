@@ -1469,6 +1469,24 @@ export default function HotelDashboard() {
   const [pendingAgentBookings, setPendingAgentBookings] = useState<any[]>([]);
   const [pendingRoomOrders, setPendingRoomOrders] = useState<any[]>([]);
   const [showRestaurantOrderModal, setShowRestaurantOrderModal] = useState(false);
+  const [showSetupBanner, setShowSetupBanner] = useState(true);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('hide_pms_setup_banner') === '1') {
+        setShowSetupBanner(false);
+      }
+      const params = new URLSearchParams(window.location.search);
+      const deptParam = params.get('dept');
+      if (deptParam) {
+        if (deptParam.toLowerCase() === 'pos' || deptParam === 'Restaurant & POS') {
+          setActiveDept('Restaurant & POS');
+        } else {
+          setActiveDept(deptParam);
+        }
+      }
+    } catch {}
+  }, []);
 
   const checkDemoData = () => {
     fetch('/api/hotel/demo-data')
@@ -1733,6 +1751,25 @@ export default function HotelDashboard() {
               </Link>
             )}
 
+            {/* Setup Wizard & User Guide */}
+            <Link
+              href="/hotel/setup"
+              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-indigo-300 bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 transition-all duration-200 active:scale-95 shrink-0"
+              title="All-in-One Step-by-Step PMS Setup Wizard"
+            >
+              <Sparkles size={13} className="text-indigo-400 shrink-0" />
+              <span>Setup Wizard</span>
+            </Link>
+
+            <Link
+              href="/hotel/guide"
+              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 transition-all duration-200 active:scale-95 shrink-0"
+              title="Complete PMS User Guide (How to Use)"
+            >
+              <BookOpen size={13} className="text-amber-400 shrink-0" />
+              <span>User Guide</span>
+            </Link>
+
             {/* Purchase Orders & Stock Inward Button */}
             <Link
               href="/hotel/purchasing"
@@ -1803,6 +1840,59 @@ export default function HotelDashboard() {
         {/* Thin accent line at bottom */}
         <div className="h-px w-full" style={{ background: 'linear-gradient(90deg, rgba(99,102,241,0.5) 0%, rgba(139,92,246,0.3) 50%, transparent 100%)' }} />
       </div>
+
+      {/* ── Prominent First-Time Setup Wizard & User Guide Banner ── */}
+      {showSetupBanner && (
+        <div className="mb-3 rounded-2xl bg-gradient-to-r from-indigo-950/90 via-[#121830] to-emerald-950/70 border border-indigo-500/40 p-4 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center shrink-0">
+              <Sparkles size={20} className="text-indigo-300" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm sm:text-base font-black text-white">
+                  Complete PMS Setup &amp; User Guide
+                </h2>
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  Start Here
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 mt-0.5">
+                Configure your Hotel, Rooms, Staff, WiFi, OTA Sync &amp; Agents step-by-step in one place, or read how to use every feature.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+            <Link
+              href="/hotel/setup"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black shadow-lg shadow-indigo-600/25 transition-all active:scale-95"
+            >
+              <Sparkles size={14} />
+              <span>Start PMS Setup</span>
+              <ChevronRight size={14} />
+            </Link>
+            <Link
+              href="/hotel/guide"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition-all active:scale-95"
+            >
+              <BookOpen size={14} />
+              <span>How to Use (Guide)</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setShowSetupBanner(false);
+                try { localStorage.setItem('hide_pms_setup_banner', '1'); } catch {}
+              }}
+              title="Dismiss banner"
+              className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── Live Front Desk Notifications (Split 50-50: Agent Bookings & Room Orders) ── */}
       {(pendingAgentBookings.length > 0 || pendingRoomOrders.length > 0) && (

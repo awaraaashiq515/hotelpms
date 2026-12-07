@@ -316,6 +316,12 @@ export default function MenuTab({ token }: { token: string }) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [placing, setPlacing] = useState(false);
+  const [orderWindow, setOrderWindow] = useState<{
+    enabled: boolean;
+    isOpen: boolean;
+    formattedWindow: string;
+    displayMessage: string;
+  } | null>(null);
 
   useEffect(() => {
     fetch('/api/guest-portal/menu', { headers: { Authorization: `Bearer ${token}` } })
@@ -331,6 +337,13 @@ export default function MenuTab({ token }: { token: string }) {
       })
       .catch(() => setError('Could not load menu'))
       .finally(() => setLoading(false));
+
+    fetch('/api/hotel/order-timings')
+      .then(r => r.json())
+      .then(d => {
+        if (d.success && d.data) setOrderWindow(d.data);
+      })
+      .catch(() => {});
   }, [token]);
 
   const addToCart = useCallback((product: Product, variant?: Variant) => {
@@ -362,6 +375,10 @@ export default function MenuTab({ token }: { token: string }) {
     tableName: string;
     notes: string;
   }) => {
+    if (orderWindow && !orderWindow.isOpen) {
+      toast.error(orderWindow.displayMessage || 'Food ordering is currently closed.');
+      return;
+    }
     if (cart.length === 0) return;
     setPlacing(true);
     try {
@@ -407,6 +424,14 @@ export default function MenuTab({ token }: { token: string }) {
 
   return (
     <div className="relative">
+      {/* Closed Ordering Window Banner */}
+      {orderWindow && !orderWindow.isOpen && (
+        <div className="mb-4 p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-200 space-y-1">
+          <p className="text-sm font-black text-rose-300">Kitchen &amp; Food Ordering is Currently Closed</p>
+          <p className="text-xs text-slate-300">{orderWindow.displayMessage}</p>
+        </div>
+      )}
+
       {/* Search + Cart Button */}
       <div className="flex gap-3 mb-5 sticky top-0 z-10 bg-[#050a14]/90 backdrop-blur-md py-2">
         <div className="relative flex-1">

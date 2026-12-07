@@ -131,6 +131,12 @@ export default function RoomServicePage() {
   const [submitted, setSubmitted] = useState(false);
   const [notes, setNotes] = useState('');
   const [guestMobile, setGuestMobile] = useState('');
+  const [orderWindow, setOrderWindow] = useState<{
+    enabled: boolean;
+    isOpen: boolean;
+    formattedWindow: string;
+    displayMessage: string;
+  } | null>(null);
 
   // Advance Scheduling & Packaging Preferences
   const [scheduleMode, setScheduleMode] = useState<'ASAP' | 'SCHEDULED'>('ASAP');
@@ -201,6 +207,13 @@ export default function RoomServicePage() {
       })
       .catch(() => {})
       .finally(() => setLoading(false));
+
+    fetch(`/api/hotel/order-timings${propId ? `?propertyId=${propId}` : ''}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.data) setOrderWindow(d.data);
+      })
+      .catch(() => {});
   }, []);
 
   // Poll active order status
@@ -251,6 +264,10 @@ export default function RoomServicePage() {
   const cartCount = cart.reduce((sum, c) => sum + c.qty, 0);
 
   const handleOrder = async () => {
+    if (orderWindow && !orderWindow.isOpen) {
+      toast.error(orderWindow.displayMessage || 'Room service ordering is currently closed.');
+      return;
+    }
     if (cart.length === 0) return;
 
     const cleanPhone = guestMobile.replace(/\D/g, '').slice(-10);
@@ -1021,11 +1038,39 @@ export default function RoomServicePage() {
                 </div>
                 <button
                   onClick={handleOrder}
-                  disabled={submitting}
-                  style={{ width: '100%', padding: '16px', borderRadius: '14px', border: 'none', background: 'linear-gradient(135deg, #f97316, #ea580c)', color: 'white', fontSize: '16px', fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}
+                  disabled={submitting || Boolean(orderWindow && !orderWindow.isOpen)}
+                  style={{ width: '100%', padding: '16px', borderRadius: '14px', border: 'none', background: orderWindow && !orderWindow.isOpen ? '#334155' : 'linear-gradient(135deg, #f97316, #ea580c)', color: 'white', fontSize: '16px', fontWeight: 800, cursor: orderWindow && !orderWindow.isOpen ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}
                 >
-                  {submitting ? <><Loader2 size={20} className="animate-spin" /> Placing Order...</> : <><Send size={20} /> Place Order</>}
+                  {orderWindow && !orderWindow.isOpen
+                    ? `Ordering Closed (${orderWindow.formattedWindow})`
+                    : submitting
+                    ? <><Loader2 size={20} className="animate-spin" /> Placing Order...</>
+                    : <><Send size={20} /> Place Order</>}
                 </button>
+              </div>
+            )}
+
+            {/* Closed Ordering Window Banner */}
+            {orderWindow && !orderWindow.isOpen && (
+              <div style={{
+                marginBottom: '20px',
+                padding: '16px 20px',
+                borderRadius: '18px',
+                background: 'rgba(239, 68, 68, 0.12)',
+                border: '1.5px solid rgba(239, 68, 68, 0.4)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '14px',
+              }}>
+                <Clock size={22} color="#f87171" style={{ flexShrink: 0 }} />
+                <div>
+                  <div style={{ fontSize: '15px', fontWeight: 900, color: '#fca5a5' }}>
+                    Kitchen &amp; Room Ordering is Currently Closed
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#e2e8f0', marginTop: '3px' }}>
+                    {orderWindow.displayMessage}
+                  </div>
+                </div>
               </div>
             )}
 

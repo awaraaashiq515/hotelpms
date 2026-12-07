@@ -242,13 +242,24 @@ export function buildInvoiceLines(txns: LedgerTxn[], ctx: LedgerContext, roomLab
   return { lines, subtotal: r2(total - tax), tax, total };
 }
 
+/** Calendar nights between arrival and departure (ignores time-of-day so 07 Dec 08:00 -> 09 Dec 18:00 is 2 nights, not 3). */
+export function calendarNights(arrivalDate?: Date | string | null, departureDate?: Date | string | null): number {
+  if (!arrivalDate || !departureDate) return 1;
+  const a = new Date(arrivalDate);
+  const d = new Date(departureDate);
+  if (isNaN(a.getTime()) || isNaN(d.getTime())) return 1;
+  const aDay = Date.UTC(a.getFullYear(), a.getMonth(), a.getDate());
+  const dDay = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return Math.max(1, Math.round((dDay - aDay) / 86_400_000));
+}
+
 /** Per-night tariff used for the GST slab. */
 export function perNightRate(res: { rooms?: { ratePerNight?: number | null }[]; roomType?: { baseRate?: number | null } | null; totalAmount?: number | null; arrivalDate?: Date | string | null; departureDate?: Date | string | null } | null | undefined): number {
   const r = Number(res?.rooms?.[0]?.ratePerNight) || 0;
   if (r > 0) return r;
   const total = Number(res?.totalAmount) || 0;
   if (total > 0 && res?.arrivalDate && res?.departureDate) {
-    const n = Math.max(1, Math.round((new Date(res.departureDate).getTime() - new Date(res.arrivalDate).getTime()) / 86_400_000));
+    const n = calendarNights(res.arrivalDate, res.departureDate);
     return r2(total / n);
   }
   return Number(res?.roomType?.baseRate) || 0;
