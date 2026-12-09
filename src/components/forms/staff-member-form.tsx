@@ -73,6 +73,7 @@ const HIDDEN_DESIGNATIONS = new Set([
 
 const ALL_DESIGNATIONS = [
   // Kitchen & Restaurant Roles
+  { value: 'Restaurant POS', emoji: '🖥️', color: '#10B981' },
   { value: 'Kitchen Staff', emoji: '🍳', color: '#F97316' },
   { value: 'Chef',          emoji: '👨‍🍳', color: '#EA580C' },
   { value: 'Cook',          emoji: '🥘', color: '#FB923C' },
@@ -389,7 +390,12 @@ export const StaffMemberForm: React.FC<StaffMemberFormProps> = ({
                 } else {
                   next = [...selectedDesignations, d.value];
                 }
-                setFormData({ ...formData, designation: next.join(', ') });
+                const updates: any = { ...formData, designation: next.join(', ') };
+                if (d.value === 'Restaurant POS' && !selectedDesignations.includes('Restaurant POS') && !initialData?.id && properties?.length) {
+                  const restaurantProp = properties.find((p: any) => p.type === 'RESTAURANT');
+                  if (restaurantProp) updates.propertyId = restaurantProp.id;
+                }
+                setFormData(updates);
               };
               return (
                 <button
@@ -456,6 +462,29 @@ export const StaffMemberForm: React.FC<StaffMemberFormProps> = ({
                 </p>
                 <p style={{ margin: '2px 0 0 0', fontSize: '11px', color: '#FED7AA', lineHeight: 1.4 }}>
                   This staff account can log in directly to the <strong>Kitchen Staff App (/kitchen-portal)</strong> to track incoming KOT food orders, check remaining store inventory, and raise stock refill requisitions.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {selectedDesignations.includes('Restaurant POS') && (
+            <div style={{
+              marginTop: '12px',
+              padding: '12px 16px',
+              borderRadius: '14px',
+              background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.15) 0%, rgba(5, 150, 105, 0.1) 100%)',
+              border: '1px solid rgba(16, 185, 129, 0.35)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+            }}>
+              <span style={{ fontSize: '22px' }}>🖥️</span>
+              <div>
+                <p style={{ margin: 0, fontSize: '12px', fontWeight: 800, color: '#34D399' }}>
+                  Dedicated Restaurant POS Account
+                </p>
+                <p style={{ margin: '2px 0 0 0', fontSize: '11px', color: '#A7F3D0', lineHeight: 1.4 }}>
+                  Set the email and password below. Logging in with this account will open a <strong>dedicated Restaurant POS Terminal</strong> (billing, KOTs, tables, bar/cafe POS) separate from the Hotel PMS.
                 </p>
               </div>
             </div>

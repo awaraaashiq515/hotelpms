@@ -435,9 +435,9 @@ export async function proxy(request: NextRequest) {
       const urlKey = payload?.propertySlug || payload?.propertyCode
       return urlKey ? `/${urlKey}/b2b/supplier` : '/b2b/supplier'
     }
-    if (role === 'POSSYSTEM') {
+    if (role === 'POSSYSTEM' || combined.includes('RESTAURANT POS')) {
       const urlKey = payload?.propertySlug || payload?.propertyCode
-      return urlKey ? `/${urlKey}/operations` : '/operations'
+      return urlKey ? `/${urlKey}/billing` : '/operations'
     }
     if (role === 'DISPLAY_USER') {
       return '/ordermint-display'
@@ -477,6 +477,11 @@ export async function proxy(request: NextRequest) {
       if (!allowedDisplayPath) {
         return NextResponse.redirect(new URL('/ordermint-display', request.url));
       }
+    }
+
+    // POSSYSTEM (Restaurant POS user) stays in dedicated POS terminal, never Hotel PMS
+    if (role === 'POSSYSTEM' && pathname.startsWith('/hotel') && !pathname.startsWith('/hotel/pos')) {
+      return NextResponse.redirect(new URL(getPortalUrlForRole(role), request.url));
     }
 
     // Hotel Admin or Hotel Property access to root dashboard/operations

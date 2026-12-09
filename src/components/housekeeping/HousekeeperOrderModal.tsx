@@ -132,13 +132,17 @@ export default function HousekeeperOrderModal({
         }
 
         // 2. Fetch Tables
-        const tableRes = await fetch(`/api/tables?showAll=true&propertyCode=${encodeURIComponent(propertyCode)}`, { 
+        const resolvedPropId = propertyId || user?.property?.id || ''
+        const tableParams = new URLSearchParams({ showAll: 'true', propertyCode })
+        if (resolvedPropId) tableParams.set('propertyId', resolvedPropId)
+        const tableRes = await fetch(`/api/tables?${tableParams.toString()}`, { 
           headers, 
           cache: 'no-store' 
         })
         if (tableRes.ok) {
           const tableData = await tableRes.json()
-          setTables(tableData.data || tableData || [])
+          const rawTables = Array.isArray(tableData.data) ? tableData.data : Array.isArray(tableData) ? tableData : []
+          setTables(rawTables.filter((t: Table) => t.name?.toLowerCase() !== 'home delivery'))
         }
       } catch (err) {
         console.error('Error fetching menu/tables:', err)
@@ -285,7 +289,8 @@ export default function HousekeeperOrderModal({
           guestId,
           folioId,
           servedById: user?.id,
-          staffMemberId: user?.staffMember?.id || user?.id,
+          staffMemberId: user?.staffMember?.id || null,
+          staffName: user?.fullName || user?.name || 'Housekeeping Staff',
           propertyCode,
           propertyId: propertyId || user?.property?.id
         }
@@ -314,7 +319,8 @@ export default function HousekeeperOrderModal({
           orderType: 'DINE_IN',
           propertyCode,
           propertyId: propertyId || user?.property?.id,
-          staffMemberId: user?.staffMember?.id || user?.id,
+          staffMemberId: user?.staffMember?.id || null,
+          staffName: user?.fullName || user?.name || 'Housekeeping Staff',
           items: cartItemsList.map(item => ({
             id: item.productId,
             name: item.name,

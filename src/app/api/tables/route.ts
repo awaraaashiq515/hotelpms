@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { apiError, apiResponse, getMultiTenantWhere } from '@/lib/api-utils';
+import { apiError, apiResponse, getMultiTenantWhere, resolvePropertyIdentifier } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { getWTUserFromRequest } from '@/lib/walkie-talkie-auth';
 
@@ -11,9 +11,14 @@ export async function GET(request: NextRequest) {
     if (!session && !wtUser) return apiError(new Error('Unauthorized'), 401);
 
     const { searchParams } = new URL(request.url);
-    const propertyIdParam = searchParams.get('propertyId');
+    let propertyIdParam = searchParams.get('propertyId') || searchParams.get('propertyCode');
     const floorId = searchParams.get('floorId');
     const showAll = searchParams.get('showAll') === 'true'; // bypass assignment filter for Take Order
+
+    if (propertyIdParam && propertyIdParam !== 'all') {
+      const prop = await resolvePropertyIdentifier(propertyIdParam, session);
+      if (prop) propertyIdParam = prop.id;
+    }
 
     const isWaiter = (session?.role || (wtUser?.role as any)?.name)?.toLowerCase() === 'staff';
     let assignedTableIds: string[] | null = null;
@@ -30,7 +35,7 @@ export async function GET(request: NextRequest) {
       ? getMultiTenantWhere(session, propertyIdParam)
       : { propertyId: propertyIdParam || wtUser?.propertyId || undefined };
 
-    const tables = await prisma.table.findMany({
+    let tables = await prisma.table.findMany({
       where: {
         ...whereClause,
         ...(floorId && floorId !== 'all' ? { floorId } : {}),
@@ -53,12 +58,55 @@ export async function GET(request: NextRequest) {
             kotTickets: {
               include: { items: true }
             },
-            staffMember: { select: { id: true, name: true } }
+            staffMember: { select: { id: true, name: true } },
+            servedBy: { select: { id: true, fullName: true } }
           }
         }
       },
       orderBy: { name: 'asc' },
     });
+
+    // If no tables found on the specific property, fall back to sibling properties in the same organization
+    const lookupPropId = propertyIdParam || wtUser?.propertyId || session?.propertyId;
+    if (tables.length === 0 && lookupPropId && lookupPropId !== 'all') {
+      const propRecord = await prisma.property.findUnique({
+        where: { id: lookupPropId },
+        select: { organizationId: true },
+      });
+      const orgId = propRecord?.organizationId || session?.organizationId || wtUser?.organizationId;
+      if (orgId) {
+        tables = await prisma.table.findMany({
+          where: {
+            property: { organizationId: orgId },
+            ...(floorId && floorId !== 'all' ? { floorId } : {}),
+            ...(assignedTableIds !== null ? { id: { in: assignedTableIds } } : {}),
+          },
+          include: {
+            floor: true,
+            property: true,
+            posOrders: {
+              where: { status: { notIn: ['COMPLETED', 'PAID', 'SETTLED', 'CANCELLED'] } },
+              include: {
+                items: {
+                  include: {
+                    product: true,
+                    kotItems: {
+                      where: { status: { not: 'CANCELLED' } }
+                    }
+                  }
+                },
+                kotTickets: {
+                  include: { items: true }
+                },
+                staffMember: { select: { id: true, name: true } },
+                servedBy: { select: { id: true, fullName: true } }
+              }
+            }
+          },
+          orderBy: { name: 'asc' },
+        });
+      }
+    }
 
     // Calculate dynamic data for each table
     const enhancedTables = tables.map((table: any) => {
@@ -101,6 +149,7 @@ export async function GET(request: NextRequest) {
           createdAt: activeOrder.createdAt,
           staffMemberId: activeOrder.staffMemberId,
           staffMember: activeOrder.staffMember,
+          servedBy: activeOrder.servedBy,
           kotTickets: activeOrder.kotTickets,
           status: activeOrder.status,
           items: activeOrder.items.map((pi: any) => ({

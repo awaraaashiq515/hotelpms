@@ -216,6 +216,14 @@ export async function GET(request: NextRequest) {
         orderBy: { createdAt: 'desc' },
       }) : [];
 
+      // Check if this reservation came from a Travel Agent / OTA booking
+      const agentBooking = folio.reservationId
+        ? await prisma.agentBooking.findFirst({
+            where: { reservationId: folio.reservationId },
+            include: { agent: { select: { id: true, name: true, companyName: true, phone: true } } },
+          })
+        : null;
+
       // One calculation for screen and checkout (src/lib/hotel/folio-ledger.ts):
       // unposted restaurant orders + automatic GST, exactly as checkout will post them.
       const preview = await previewFolio(prisma, folio);
@@ -224,6 +232,13 @@ export async function GET(request: NextRequest) {
 
       const enrichedFolio = {
         ...folio,
+        isAgentBooking: Boolean(agentBooking),
+        agentBooking: agentBooking
+          ? {
+              id: agentBooking.id,
+              agentName: agentBooking.agent?.companyName || agentBooking.agent?.name || 'Travel Agent',
+            }
+          : null,
         totalCharges: preview.summary.charges,
         totalPayments: Math.round((preview.summary.payments + preview.summary.discounts) * 100) / 100,
         closingBalance: preview.summary.balance,

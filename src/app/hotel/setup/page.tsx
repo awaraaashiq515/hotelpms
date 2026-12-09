@@ -88,6 +88,11 @@ export default function HotelSetupWizardPage() {
   const [restaurantRoomChargingEnabled, setRestaurantRoomChargingEnabled] = useState(false);
   const [googleReviewUrl, setGoogleReviewUrl] = useState('');
   const [googlePlaceId, setGooglePlaceId] = useState('');
+  const [frontDeskPhone, setFrontDeskPhone] = useState('');
+  const [emergencyPhone, setEmergencyPhone] = useState('');
+  const [portalWelcomeTitle, setPortalWelcomeTitle] = useState('');
+  const [portalWelcomeSubtitle, setPortalWelcomeSubtitle] = useState('');
+  const [sendOrderReceiptEnabled, setSendOrderReceiptEnabled] = useState(true);
 
   // Room Service & Guest Portal Ordering Timings
   const [orderTimingsEnabled, setOrderTimingsEnabled] = useState(false);
@@ -266,11 +271,26 @@ export default function HotelSetupWizardPage() {
         setGuestPortalPasswordMode(p.guestPortalPasswordMode || 'PHONE');
         setGuestPortalDefaultPassword(p.guestPortalDefaultPassword || 'welcome@123');
         setRestaurantRoomChargingEnabled(p.restaurantRoomChargingEnabled === true);
+
+        fetch(`/api/hotel/receipt-settings?propertyId=${encodeURIComponent(p.id)}`)
+          .then(r => r.json())
+          .then(d => {
+            if (d?.success && d.data && typeof d.data.enabled === 'boolean') {
+              setSendOrderReceiptEnabled(d.data.enabled);
+            }
+          })
+          .catch(() => {});
       }
 
       if (portalRes?.success && portalRes.data) {
         if (portalRes.data.googleReviewUrl) setGoogleReviewUrl(portalRes.data.googleReviewUrl);
         if (portalRes.data.googlePlaceId) setGooglePlaceId(portalRes.data.googlePlaceId);
+        if (portalRes.data.frontDeskPhone) setFrontDeskPhone(portalRes.data.frontDeskPhone);
+        if (portalRes.data.emergencyPhone) setEmergencyPhone(portalRes.data.emergencyPhone);
+        if (portalRes.data.welcomeTitle) setPortalWelcomeTitle(portalRes.data.welcomeTitle);
+        if (portalRes.data.welcomeSubtitle) setPortalWelcomeSubtitle(portalRes.data.welcomeSubtitle);
+      } else if (propRes?.success && propRes.data?.phone) {
+        setFrontDeskPhone(propRes.data.phone);
       }
 
       if (typesRes?.success && Array.isArray(typesRes.data)) {
@@ -374,6 +394,21 @@ export default function HotelSetupWizardPage() {
           propertyId,
           googleReviewUrl,
           googlePlaceId,
+          frontDeskPhone: frontDeskPhone.trim(),
+          emergencyPhone: emergencyPhone.trim(),
+          welcomeTitle: portalWelcomeTitle.trim(),
+          welcomeSubtitle: portalWelcomeSubtitle.trim(),
+          wifiName: hotelWifiName,
+          wifiPassword: hotelWifiPassword,
+        }),
+      }).catch(() => {});
+
+      await fetch('/api/hotel/receipt-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          propertyId,
+          enabled: sendOrderReceiptEnabled,
         }),
       }).catch(() => {});
 
@@ -2404,6 +2439,67 @@ export default function HotelSetupWizardPage() {
                 </p>
               </div>
 
+              {/* Dedicated Guest / Room Portal Contact & Welcome Settings */}
+              <div className="p-4 rounded-2xl bg-[#080d19] border border-cyan-500/30 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-black text-cyan-300 uppercase tracking-wider">
+                      Guest &amp; Room Portal Header Settings
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Displayed at the top of the Room Portal Dashboard (/room-portal/dashboard) for guests to call Reception directly.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => savePropertySettings(false)}
+                    disabled={saving}
+                    className="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {saving ? 'Saving...' : 'Save Guest Portal'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className={labelClass}>Reception / Front Desk Phone (Room Portal Header)</label>
+                    <input
+                      className={inputClass}
+                      value={frontDeskPhone}
+                      onChange={e => setFrontDeskPhone(e.target.value)}
+                      placeholder="e.g. +91 98765 43210"
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Emergency Contact Number</label>
+                    <input
+                      className={inputClass}
+                      value={emergencyPhone}
+                      onChange={e => setEmergencyPhone(e.target.value)}
+                      placeholder="e.g. +91 98765 00000"
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Room Portal Welcome Title</label>
+                    <input
+                      className={inputClass}
+                      value={portalWelcomeTitle}
+                      onChange={e => setPortalWelcomeTitle(e.target.value)}
+                      placeholder="e.g. Welcome to Grand Hotel"
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClass}>Room Portal Welcome Subtitle</label>
+                    <input
+                      className={inputClass}
+                      value={portalWelcomeSubtitle}
+                      onChange={e => setPortalWelcomeSubtitle(e.target.value)}
+                      placeholder="e.g. How can we make your stay perfect?"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className={labelClass}>Hotel WiFi Name (SSID)</label>
@@ -2459,6 +2555,32 @@ export default function HotelSetupWizardPage() {
                     checked={restaurantRoomChargingEnabled}
                     onChange={e => setRestaurantRoomChargingEnabled(e.target.checked)}
                     className="w-4 h-4 accent-indigo-500"
+                  />
+                </label>
+
+                <label className="sm:col-span-2 flex items-center justify-between p-3.5 rounded-xl bg-slate-950/60 border border-emerald-500/30 cursor-pointer">
+                  <div>
+                    <p className="text-xs font-bold text-emerald-300">Send WhatsApp Bill Receipt (hotel_order_receipt)</p>
+                    <p className="text-[11px] text-slate-400">
+                      Turn ON to send checkout/order bill receipts on WhatsApp, or turn OFF to stop sending bills to guests
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={sendOrderReceiptEnabled}
+                    onChange={async (e) => {
+                      const next = e.target.checked;
+                      setSendOrderReceiptEnabled(next);
+                      if (propertyId) {
+                        await fetch('/api/hotel/receipt-settings', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ propertyId, enabled: next }),
+                        }).catch(() => {});
+                        notify(next ? 'WhatsApp bill receipt turned ON' : 'WhatsApp bill receipt turned OFF');
+                      }
+                    }}
+                    className="w-4 h-4 accent-emerald-500"
                   />
                 </label>
               </div>

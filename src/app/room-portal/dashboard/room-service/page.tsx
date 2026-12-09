@@ -4,8 +4,9 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ShoppingCart, Plus, Minus, Send, Loader2, X, UtensilsCrossed,
   Clock, CheckCircle2, ChefHat, Bell, ChevronRight, RefreshCw, PhoneCall,
-  Sparkles, Check, ArrowLeft, Receipt, MapPin
+  Sparkles, Check, ArrowLeft, Receipt, MapPin, Camera, ExternalLink
 } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { toast, Toaster } from 'sonner';
 import DashboardSubpage from '@/components/room-portal/DashboardSubpage';
 
@@ -131,6 +132,12 @@ export default function RoomServicePage() {
   const [submitted, setSubmitted] = useState(false);
   const [notes, setNotes] = useState('');
   const [guestMobile, setGuestMobile] = useState('');
+  const [isGroupBooking, setIsGroupBooking] = useState(false);
+  const [propertyUpiId, setPropertyUpiId] = useState<string>('');
+  const [propertyUpiName, setPropertyUpiName] = useState<string>('');
+  const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'GPay' | 'PhonePe' | 'Paytm' | 'Navi' | 'CARD' | 'ONLINE'>('UPI');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [paymentScreenshot, setPaymentScreenshot] = useState('');
   const [orderWindow, setOrderWindow] = useState<{
     enabled: boolean;
     isOpen: boolean;
@@ -214,6 +221,27 @@ export default function RoomServicePage() {
         if (d.success && d.data) setOrderWindow(d.data);
       })
       .catch(() => {});
+
+    if (token) {
+      fetch('/api/room-portal/me', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.success && d.data) {
+            const isGrp = Boolean(d.data.isGroupBooking || d.data.reservation?.isGroupBooking);
+            setIsGroupBooking(isGrp);
+            if (d.data.reservation?.property?.upiId) {
+              setPropertyUpiId(d.data.reservation.property.upiId);
+            }
+            if (d.data.reservation?.property?.upiName) {
+              setPropertyUpiName(d.data.reservation.property.upiName);
+            }
+          }
+        })
+        .catch(() => {});
+    }
   }, []);
 
   // Poll active order status
@@ -277,6 +305,11 @@ export default function RoomServicePage() {
     }
     localStorage.setItem('room_portal_guest_mobile', cleanPhone);
 
+    if (isGroupBooking && paymentReference.trim().length < 4 && !paymentScreenshot) {
+      toast.error('Group Booking rooms must pay first. Please pay via UPI and enter your UTR / Transaction ID or upload the payment screenshot.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const token = localStorage.getItem('room_portal_token') || '';
@@ -307,6 +340,10 @@ export default function RoomServicePage() {
           packagingType,
           guestMobile: cleanPhone,
           contactPhone: cleanPhone,
+          isPrepaid: isGroupBooking,
+          paymentMethod: isGroupBooking ? paymentMethod : undefined,
+          paymentReference: isGroupBooking ? paymentReference.trim() : undefined,
+          paymentScreenshot: isGroupBooking && paymentScreenshot ? paymentScreenshot : undefined,
         }),
       });
       const data = await res.json();
@@ -338,6 +375,8 @@ export default function RoomServicePage() {
         setCart([]);
         setShowCart(false);
         setNotes('');
+        setPaymentReference('');
+        setPaymentScreenshot('');
         toast.success(`Order #${orderNo} placed successfully!`);
       } else {
         toast.error(data.message || 'Order failed. Please try again.');
@@ -676,8 +715,10 @@ export default function RoomServicePage() {
                 }}>
                   <div>
                     <span style={{ color: '#fff', fontSize: '16px', fontWeight: 900 }}>Grand Total</span>
-                    <p style={{ margin: 0, color: '#818cf8', fontSize: '11px', fontWeight: 700 }}>
-                      📋 Billed to Room Folio (Pay upon checkout)
+                    <p style={{ margin: 0, color: isGroupBooking ? '#34d399' : '#818cf8', fontSize: '11px', fontWeight: 700 }}>
+                      {isGroupBooking
+                        ? `💳 Prepaid (${paymentMethod}${paymentReference ? ` · Ref: ${paymentReference}` : ''})`
+                        : '📋 Billed to Room Folio (Pay upon checkout)'}
                     </p>
                   </div>
                   <span style={{ color: '#fb923c', fontSize: '24px', fontWeight: 900 }}>
@@ -701,24 +742,6 @@ export default function RoomServicePage() {
               >
                 <UtensilsCrossed size={18} />
                 Order More Items
-              </button>
-
-              <button
-                onClick={() => {
-                  if (confirm('Clear tracking for this order on screen? (The order will still be delivered by hotel staff)')) {
-                    localStorage.removeItem('room_portal_active_order_id');
-                    setActiveOrderId(null);
-                    setActiveOrder(null);
-                    setSubmitted(false);
-                  }
-                }}
-                style={{
-                  padding: '16px 20px', borderRadius: '16px',
-                  background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-                  color: '#94a3b8', fontSize: '13px', fontWeight: 700, cursor: 'pointer'
-                }}
-              >
-                Clear Screen
               </button>
             </div>
 
@@ -1032,21 +1055,210 @@ export default function RoomServicePage() {
                     style={{ width: '100%', padding: '12px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(15,23,42,0.8)', color: 'white', fontSize: '14px', resize: 'none', outline: 'none', fontFamily: 'inherit', boxSizing: 'border-box' }}
                   />
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                  <p style={{ color: 'rgb(148,163,184)', fontWeight: 700, margin: 0 }}>Total</p>
-                  <p style={{ color: 'white', fontWeight: 900, fontSize: '20px', margin: 0 }}>₹{cartTotal.toFixed(2)}</p>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                  <p style={{ color: 'rgb(148,163,184)', fontWeight: 700, margin: 0 }}>
+                    {isGroupBooking ? 'Total Payable (incl. 5% GST)' : 'Total'}
+                  </p>
+                  <p style={{ color: 'white', fontWeight: 900, fontSize: '20px', margin: 0 }}>
+                    ₹{(isGroupBooking ? cartTotal + Math.round(cartTotal * 0.05) : cartTotal).toFixed(2)}
+                  </p>
                 </div>
+
+                {isGroupBooking && (() => {
+                  const payableAmt = (cartTotal + Math.round(cartTotal * 0.05)).toFixed(2);
+                  const activeUpi = propertyUpiId || 'pay@ordermint';
+                  const activeUpiName = propertyUpiName || 'Hotel Room Service';
+                  const upiParams = `pa=${encodeURIComponent(activeUpi)}&pn=${encodeURIComponent(activeUpiName)}&am=${payableAmt}&cu=INR&tn=${encodeURIComponent('Room Service Order')}`;
+
+                  return (
+                    <div style={{
+                      marginBottom: '14px',
+                      padding: '14px',
+                      borderRadius: '14px',
+                      background: 'rgba(6, 182, 212, 0.1)',
+                      border: '1.5px solid rgba(6, 182, 212, 0.35)',
+                    }}>
+                      <div style={{ fontSize: '12.5px', fontWeight: 900, color: '#22d3ee', marginBottom: '4px' }}>
+                        👥 Group Room — Pay First to Place Order
+                      </div>
+                      <p style={{ fontSize: '11px', color: '#cbd5e1', margin: '0 0 10px 0', lineHeight: 1.4 }}>
+                        Tap any UPI app below or scan the QR code to pay <strong>₹{payableAmt}</strong>, then upload your payment screenshot or enter the UTR / Transaction ID.
+                      </p>
+
+                      {/* Direct UPI App Launchers: GPay, PhonePe, Paytm, Navi, Any UPI */}
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px', marginBottom: '10px' }}>
+                        {[
+                          { label: 'GPay', method: 'GPay' as const, href: `tez://upi/pay?${upiParams}`, bg: 'rgba(37, 99, 235, 0.22)', border: 'rgba(59, 130, 246, 0.5)', color: '#60a5fa' },
+                          { label: 'PhonePe', method: 'PhonePe' as const, href: `phonepe://pay?${upiParams}`, bg: 'rgba(126, 34, 206, 0.25)', border: 'rgba(168, 85, 247, 0.5)', color: '#c084fc' },
+                          { label: 'Paytm', method: 'Paytm' as const, href: `paytmmp://pay?${upiParams}`, bg: 'rgba(14, 165, 233, 0.22)', border: 'rgba(56, 189, 248, 0.5)', color: '#38bdf8' },
+                          { label: 'Navi', method: 'Navi' as const, href: `navi://pay?${upiParams}`, bg: 'rgba(16, 185, 129, 0.22)', border: 'rgba(52, 211, 153, 0.5)', color: '#34d399' },
+                          { label: 'Any UPI', method: 'UPI' as const, href: `upi://pay?${upiParams}`, bg: 'rgba(255, 255, 255, 0.08)', border: 'rgba(255, 255, 255, 0.2)', color: '#e2e8f0' },
+                        ].map((app) => (
+                          <a
+                            key={app.label}
+                            href={app.href}
+                            onClick={() => setPaymentMethod(app.method)}
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              padding: '8px 4px',
+                              borderRadius: '10px',
+                              background: app.bg,
+                              border: paymentMethod === app.method ? `2px solid ${app.color}` : `1px solid ${app.border}`,
+                              color: app.color,
+                              fontSize: '11px',
+                              fontWeight: 900,
+                              textDecoration: 'none',
+                              textAlign: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <span>{app.label}</span>
+                            <ExternalLink size={10} style={{ marginTop: 2, opacity: 0.8 }} />
+                          </a>
+                        ))}
+                      </div>
+
+                      {/* QR Code + UPI ID */}
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '12px',
+                        padding: '10px',
+                        borderRadius: '12px',
+                        background: 'rgba(15, 23, 42, 0.9)',
+                        border: '1px solid rgba(255,255,255,0.1)',
+                        marginBottom: '10px',
+                      }}>
+                        <div style={{ background: '#fff', padding: '6px', borderRadius: '8px', flexShrink: 0 }}>
+                          <QRCodeSVG value={`upi://pay?${upiParams}`} size={76} />
+                        </div>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ fontSize: '10px', color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase' }}>Scan QR or Pay to UPI ID</div>
+                          <div style={{ fontSize: '12.5px', fontWeight: 900, color: '#34d399', wordBreak: 'break-all', marginTop: 2 }}>{activeUpi}</div>
+                          <div style={{ fontSize: '10.5px', color: '#cbd5e1', marginTop: 2 }}>{activeUpiName} · ₹{payableAmt}</div>
+                        </div>
+                      </div>
+
+                      {/* Screenshot Upload + UTR Reference */}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                          <label style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '8px 12px',
+                            borderRadius: '10px',
+                            background: 'rgba(16, 185, 129, 0.16)',
+                            border: '1px solid rgba(52, 211, 153, 0.45)',
+                            color: '#34d399',
+                            fontSize: '11.5px',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}>
+                            <Camera size={14} />
+                            <span>{paymentScreenshot ? 'Change Payment Screenshot' : 'Upload Payment Screenshot'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              style={{ display: 'none' }}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                if (file.size > 5 * 1024 * 1024) {
+                                  toast.error('Screenshot must be under 5MB.');
+                                  return;
+                                }
+                                const reader = new FileReader();
+                                reader.onload = () => {
+                                  if (typeof reader.result === 'string') {
+                                    setPaymentScreenshot(reader.result);
+                                  }
+                                };
+                                reader.readAsDataURL(file);
+                              }}
+                            />
+                          </label>
+                          {paymentScreenshot && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <img
+                                src={paymentScreenshot}
+                                alt="Payment Screenshot"
+                                style={{ width: '40px', height: '40px', borderRadius: '8px', objectFit: 'cover', border: '1.5px solid #34d399' }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setPaymentScreenshot('')}
+                                style={{ background: 'none', border: 'none', color: '#f87171', fontSize: '11px', fontWeight: 800, cursor: 'pointer' }}
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <input
+                          type="text"
+                          value={paymentReference}
+                          onChange={(e) => setPaymentReference(e.target.value)}
+                          placeholder={paymentScreenshot ? 'UTR / Transaction ID (optional if screenshot uploaded)' : 'Enter UTR / Transaction ID *'}
+                          style={{
+                            width: '100%',
+                            padding: '10px 12px',
+                            borderRadius: '10px',
+                            border: '1px solid rgba(34,211,238,0.4)',
+                            background: 'rgba(15,23,42,0.9)',
+                            color: 'white',
+                            fontSize: '13px',
+                            fontWeight: 700,
+                            outline: 'none',
+                            boxSizing: 'border-box',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <button
                   onClick={handleOrder}
                   disabled={submitting || Boolean(orderWindow && !orderWindow.isOpen)}
-                  style={{ width: '100%', padding: '16px', borderRadius: '14px', border: 'none', background: orderWindow && !orderWindow.isOpen ? '#334155' : 'linear-gradient(135deg, #f97316, #ea580c)', color: 'white', fontSize: '16px', fontWeight: 800, cursor: orderWindow && !orderWindow.isOpen ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}
+                  style={{ width: '100%', padding: '16px', borderRadius: '14px', border: 'none', background: orderWindow && !orderWindow.isOpen ? '#334155' : isGroupBooking ? 'linear-gradient(135deg, #06b6d4, #2563eb)' : 'linear-gradient(135deg, #f97316, #ea580c)', color: 'white', fontSize: '16px', fontWeight: 800, cursor: orderWindow && !orderWindow.isOpen ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}
                 >
                   {orderWindow && !orderWindow.isOpen
                     ? `Ordering Closed (${orderWindow.formattedWindow})`
                     : submitting
                     ? <><Loader2 size={20} className="animate-spin" /> Placing Order...</>
+                    : isGroupBooking
+                    ? <><Send size={20} /> Pay &amp; Place Order (₹{(cartTotal + Math.round(cartTotal * 0.05)).toFixed(2)})</>
                     : <><Send size={20} /> Place Order</>}
                 </button>
+              </div>
+            )}
+
+            {/* Group Booking Pay-First Notice Banner */}
+            {isGroupBooking && (
+              <div style={{
+                marginBottom: '20px',
+                padding: '14px 18px',
+                borderRadius: '18px',
+                background: 'rgba(6, 182, 212, 0.12)',
+                border: '1.5px solid rgba(6, 182, 212, 0.4)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+              }}>
+                <span style={{ fontSize: '20px', flexShrink: 0 }}>💳</span>
+                <div>
+                  <div style={{ fontSize: '14px', fontWeight: 900, color: '#22d3ee' }}>
+                    Group Booking Room — Pay-First Ordering
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#cbd5e1', marginTop: '2px' }}>
+                    For rooms under a Group Booking, orders require advance payment at checkout before being sent to the kitchen.
+                  </div>
+                </div>
               </div>
             )}
 

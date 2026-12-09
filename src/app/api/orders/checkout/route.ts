@@ -706,8 +706,13 @@ export async function POST(request: NextRequest) {
       const property = await prisma.property.findUnique({ where: { id: session.propertyId! } });
 
       if (guest?.mobile) {
-        // 1. WhatsApp Receipt (Template first, then fallback to text)
-        if (sendWhatsApp) {
+        // 1. WhatsApp Receipt (Template first, then fallback to text) — respect setup ON/OFF toggle
+        const receiptToggle = await prisma.systemSetting.findUnique({
+          where: { key: `WHATSAPP_ORDER_RECEIPT_${session.propertyId}` },
+        });
+        const shouldSendReceipt = receiptToggle?.value !== 'false';
+
+        if (sendWhatsApp && shouldSendReceipt) {
           const totalAmountFormatted = Number(result.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
           sendMetaWhatsAppTemplate({
             mobile: guest.mobile,

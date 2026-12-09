@@ -71,6 +71,19 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
             propertyId: targetPropertyId
           };
 
+          if (parsedData.designation) {
+            const isPosOperator = parsedData.designation.toLowerCase().includes('restaurant pos') || parsedData.designation.toUpperCase() === 'POSSYSTEM';
+            if (isPosOperator) {
+              let posRole = await tx.role.findFirst({ where: { name: 'POSSYSTEM' } });
+              if (!posRole) {
+                posRole = await tx.role.create({
+                  data: { name: 'POSSYSTEM', description: 'Restaurant POS Terminal Operator' }
+                });
+              }
+              updateData.roleId = posRole.id;
+            }
+          }
+
           if (parsedData.password) {
             const salt = await bcrypt.genSalt(10);
             updateData.passwordHash = await bcrypt.hash(parsedData.password, salt);
@@ -94,9 +107,17 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           const salt = await bcrypt.genSalt(10);
           const passwordHash = await bcrypt.hash(parsedData.password, salt);
 
+          const rawDesignation = parsedData.designation || 'Waiter';
+          const isPosOperator = rawDesignation.toLowerCase().includes('restaurant pos') || rawDesignation.toUpperCase() === 'POSSYSTEM';
+          const targetRoleName = isPosOperator ? 'POSSYSTEM' : rawDesignation;
           let role = await tx.role.findFirst({
-            where: { name: parsedData.designation || 'Waiter' }
+            where: { name: targetRoleName }
           });
+          if (!role && isPosOperator) {
+            role = await tx.role.create({
+              data: { name: 'POSSYSTEM', description: 'Restaurant POS Terminal Operator' }
+            });
+          }
           if (!role) {
             role = await tx.role.findFirst({ where: { name: 'Staff' } });
           }

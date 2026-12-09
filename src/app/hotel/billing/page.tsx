@@ -55,6 +55,7 @@ function BillingContent() {
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const [showLinkOrderModal, setShowLinkOrderModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [sendWhatsAppBill, setSendWhatsAppBill] = useState(true);
 
   // Link Order Modal State
   const [unlinkedOrders, setUnlinkedOrders] = useState<any[]>([]);
@@ -247,6 +248,7 @@ function BillingContent() {
           checkInId: activeCheckIn.id,
           paymentAmount: Number(paymentAmount || 0),
           paymentMode,
+          sendWhatsAppBill,
         }),
       });
 
@@ -693,7 +695,10 @@ function BillingContent() {
                     </button>
                     
                     <button
-                      onClick={() => setShowCheckoutModal(true)}
+                      onClick={() => {
+                        setSendWhatsAppBill(!(selectedFolio as any)?.isAgentBooking);
+                        setShowCheckoutModal(true);
+                      }}
                       className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-lg shadow-rose-600/20 transition-all flex items-center gap-1.5"
                     >
                       <CheckCircle2 size={14} /> Settle & Checkout
@@ -975,6 +980,31 @@ function BillingContent() {
                   )}
                 </div>
               </div>
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3">
+                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={sendWhatsAppBill}
+                    onChange={(e) => setSendWhatsAppBill(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-700 accent-emerald-500"
+                  />
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">Send Bill on WhatsApp</span>
+                      {(selectedFolio as any)?.isAgentBooking && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-300">
+                          Agent Booking
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {(selectedFolio as any)?.isAgentBooking
+                        ? 'Agent booking — OFF by default so guest does not receive agent rate.'
+                        : 'Send GST bill receipt to guest on WhatsApp'}
+                    </p>
+                  </div>
+                </label>
+              </div>
             </div>
 
             <div className="flex gap-2 justify-end pt-2">
@@ -1229,6 +1259,31 @@ function BillingContent() {
                   <span>Ledger fully paid. You can complete the checkout process now.</span>
                 </div>
               )}
+              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3">
+                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={sendWhatsAppBill}
+                    onChange={(e) => setSendWhatsAppBill(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-700 accent-emerald-500"
+                  />
+                  <div className="flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">Send Bill on WhatsApp</span>
+                      {(selectedFolio as any)?.isAgentBooking && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-300">
+                          Agent Booking
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {(selectedFolio as any)?.isAgentBooking
+                        ? 'Agent booking — OFF by default so guest does not receive agent rate.'
+                        : 'Send GST bill receipt to guest on WhatsApp'}
+                    </p>
+                  </div>
+                </label>
+              </div>
             </div>
 
             <div className="flex gap-2 justify-end pt-2">

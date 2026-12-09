@@ -85,9 +85,34 @@ export async function POST(request: NextRequest) {
         // Auto-resolve Folio if roomNumber is provided
         let resolvedFolioId = null;
         if (roomNumber) {
-          const room = await tx.room.findFirst({
+          let room = await tx.room.findFirst({
             where: { propertyId: targetPropertyId, roomNumber: String(roomNumber) }
           });
+          if (!room && session?.organizationId) {
+            const currentProp = await tx.property.findUnique({
+              where: { id: targetPropertyId },
+              select: { hmsEnabled: true, type: true, city: true, code: true, organization: { select: { businessType: true } } }
+            });
+            if (currentProp && !currentProp.hmsEnabled && currentProp.type !== 'HOTEL' && currentProp.organization?.businessType !== 'BOTH_SEPARATE') {
+              const orgHotels = await tx.property.findMany({
+                where: {
+                  organizationId: session.organizationId,
+                  OR: [{ hmsEnabled: true }, { type: 'HOTEL' }]
+                },
+                select: { id: true, city: true, code: true },
+                orderBy: { createdAt: 'asc' }
+              });
+              const matchedHotel =
+                orgHotels.find((h: any) => currentProp.city && h.city && h.city.toLowerCase() === currentProp.city.toLowerCase()) ||
+                orgHotels.find((h: any) => currentProp.code && h.code && currentProp.code.toLowerCase().startsWith(h.code.toLowerCase())) ||
+                orgHotels[0];
+              if (matchedHotel) {
+                room = await tx.room.findFirst({
+                  where: { propertyId: matchedHotel.id, roomNumber: String(roomNumber) }
+                });
+              }
+            }
+          }
           if (room) {
             const resRoom = await tx.reservationRoom.findFirst({
               where: { roomId: room.id },
@@ -98,6 +123,18 @@ export async function POST(request: NextRequest) {
               resolvedFolioId = resRoom.reservation.folios[0].id;
             }
           }
+        }
+
+        // Validate foreign keys so non-StaffMember IDs (e.g. User.id) never trigger FK violations
+        let validStaffMemberId: string | null = null;
+        if (staffMemberId) {
+          const sm = await tx.staffMember.findUnique({ where: { id: staffMemberId }, select: { id: true } });
+          if (sm) validStaffMemberId = sm.id;
+        }
+        let validServedById: string | null = null;
+        if (currentUserId) {
+          const usr = await tx.user.findUnique({ where: { id: currentUserId }, select: { id: true } });
+          if (usr) validServedById = usr.id;
         }
 
         order = await tx.posOrder.create({
@@ -111,9 +148,9 @@ export async function POST(request: NextRequest) {
             restaurantTableId: restaurantTableId,
             tableNo: table?.name ? (roomNumber ? `${table.name} (Room ${roomNumber})` : table.name) : (roomNumber ? `Room ${roomNumber}` : null),
             deliveryInstructions: instructions,
-            staffMemberId: staffMemberId || null,
+            staffMemberId: validStaffMemberId,
             driverId: driverId || null,
-            servedById: currentUserId, // Set the user placing the order
+            servedById: validServedById, // Set the user placing the order
           },
           include: { items: true }
         });
@@ -298,10 +335,16 @@ export async function POST(request: NextRequest) {
           parkingSlotId: order.parkingSlotId,
         });
 
+        const resolvedStaffName: string = staffName || body.staffName || wtUser?.fullName || (session as any)?.fullName || (session as any)?.name || '';
+        const itemsSummary = newItemsForKot.map((i: any) => `${i.name} x${i.quantity}`).join(', ');
+        const isDineIn = sourceInfo.category === 'DINE_IN';
+
         await createNotification({
           propertyId: targetPropertyId,
-          title: `New KOT Generated – ${sourceInfo.label}`,
-          message: `New KOT ${kotNo} generated for ${sourceInfo.label}`,
+          title: isDineIn
+            ? `🍽️ Table Order — ${sourceInfo.label}${resolvedStaffName ? ` (by ${resolvedStaffName})` : ''}`
+            : `New KOT Generated – ${sourceInfo.label}${resolvedStaffName ? ` (by ${resolvedStaffName})` : ''}`,
+          message: `${resolvedStaffName ? `Staff: ${resolvedStaffName} • ` : ''}${itemsSummary ? `${itemsSummary} • ` : ''}KOT ${kotNo}`,
           type: 'KITCHEN',
           priority: 'HIGH',
           tableId: order.restaurantTableId || null,
@@ -310,9 +353,11 @@ export async function POST(request: NextRequest) {
             orderId: order.id,
             orderType: order.orderType,
             tableId: order.restaurantTableId || null,
-            tableName: sourceInfo.category === 'DINE_IN' ? sourceInfo.identifier : null,
+            tableName: isDineIn ? sourceInfo.identifier : null,
             locationLabel: sourceInfo.label,
             kotNo: kotTicket.kotNo,
+            staffName: resolvedStaffName || null,
+            items: itemsSummary,
             hasBarItems,
             hasKitchenItems,
             link: sourceInfo.category === 'ROOM_SERVICE' ? '/hotel/room-service' : '/operations/tables'

@@ -114,13 +114,26 @@ const HOUSEKEEPING_ITEMS = [
   { name: 'Room Air Freshener',       unit: 'CAN', openingStock: 20,  minimumStock: 5,  reorderLevel: 8,  costPrice: 120 },
   { name: 'Trash Bag Liners',         unit: 'PCS', openingStock: 200, minimumStock: 30, reorderLevel: 50, costPrice: 5   },
   { name: 'Water Bottles (500ml)',    unit: 'PCS', openingStock: 500, minimumStock: 50, reorderLevel: 100,costPrice: 10  },
-  { name: 'Laundry Bags',             unit: 'PCS', openingStock: 100, minimumStock: 20, reorderLevel: 30, costPrice: 25  },
 ].map(i => ({ ...i, itemType: 'HOUSEKEEPING' }));
+
+const LAUNDRY_ITEMS = [
+  { name: 'Double Bed Sheets (White Cotton)', unit: 'PCS', openingStock: 60,  minimumStock: 15, reorderLevel: 25, costPrice: 450 },
+  { name: 'Single Bed Sheets (White Cotton)', unit: 'PCS', openingStock: 40,  minimumStock: 10, reorderLevel: 15, costPrice: 350 },
+  { name: 'Pillow Covers',                    unit: 'PCS', openingStock: 120, minimumStock: 25, reorderLevel: 40, costPrice: 60  },
+  { name: 'Duvet / Quilt Covers',             unit: 'PCS', openingStock: 40,  minimumStock: 10, reorderLevel: 15, costPrice: 650 },
+  { name: 'Bath Towels (Large)',              unit: 'PCS', openingStock: 80,  minimumStock: 20, reorderLevel: 30, costPrice: 250 },
+  { name: 'Hand / Face Towels',               unit: 'PCS', openingStock: 100, minimumStock: 25, reorderLevel: 40, costPrice: 90  },
+  { name: 'Bath Mats',                        unit: 'PCS', openingStock: 40,  minimumStock: 10, reorderLevel: 15, costPrice: 150 },
+  { name: 'Blankets / Comforters',            unit: 'PCS', openingStock: 30,  minimumStock: 8,  reorderLevel: 12, costPrice: 800 },
+  { name: 'Laundry Bags',                     unit: 'PCS', openingStock: 100, minimumStock: 20, reorderLevel: 30, costPrice: 25  },
+  { name: 'Tablecloths & Napkins',            unit: 'PCS', openingStock: 50,  minimumStock: 10, reorderLevel: 15, costPrice: 120 },
+].map(i => ({ ...i, itemType: 'LAUNDRY' }));
 
 const ALL_ITEM_SETS: Record<string, typeof RESTAURANT_ITEMS> = {
   RESTAURANT: RESTAURANT_ITEMS,
   BAR: BAR_ITEMS,
   HOUSEKEEPING: HOUSEKEEPING_ITEMS,
+  LAUNDRY: LAUNDRY_ITEMS,
 };
 
 /* ─── Handler ────────────────────────────────────────────────────────────── */

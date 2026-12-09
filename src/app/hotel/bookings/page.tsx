@@ -51,12 +51,17 @@ import {
   Filter,
   RotateCcw,
   Calendar,
+  Users,
+  Edit3,
+  XCircle,
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import { QuickReservationModal } from '@/components/hotel/operations/QuickReservationModal';
+import { GroupBookingModal } from '@/components/hotel/operations/GroupBookingModal';
 import { OwnerVipBookingModal } from '@/components/hotel/bookings/OwnerVipBookingModal';
 import { ReservationDetailDrawer } from '@/components/hotel/calendar/ReservationDetailDrawer';
 import { KycUploadModal } from '@/components/hotel/bookings/KycUploadModal';
+import { AddExtraChargeModal } from '@/components/hotel/bookings/AddExtraChargeModal';
 import {
   parseEmailBookingDetails,
   matchRoomTypeFromCategory,
@@ -195,6 +200,14 @@ function BookingsContent() {
   const [searchQuery, setSearchQuery] = useState('');
 
   // Advanced Booking Filters (Date & Source & Agent)
+  const paramGroup = searchParams.get('group');
+  const [isGroupModalOpen, setIsGroupModalOpen] = useState(paramGroup === '1' || paramGroup === 'true');
+  useEffect(() => {
+    if (paramGroup === '1' || paramGroup === 'true') {
+      setIsGroupModalOpen(true);
+    }
+  }, [paramGroup]);
+
   const paramSource = searchParams.get('source')?.toUpperCase();
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'DIRECT' | 'AGENT' | 'EMAIL'>(
     paramSource === 'EMAIL' || paramSource === 'DIRECT' || paramSource === 'AGENT' ? paramSource : 'ALL'
@@ -246,6 +259,23 @@ function BookingsContent() {
   const [editSpaPackage, setEditSpaPackage] = useState('NONE');
   const [editSpaPackageCost, setEditSpaPackageCost] = useState('0');
   const [editAddOnNotes, setEditAddOnNotes] = useState('');
+  const [editingQuickBooking, setEditingQuickBooking] = useState<any>(null);
+  const [editingGroupBooking, setEditingGroupBooking] = useState<any>(null);
+  const [editingOwnerBooking, setEditingOwnerBooking] = useState<any>(null);
+  const [extraChargeBooking, setExtraChargeBooking] = useState<any>(null);
+
+  const openOriginalEditForm = (b: any) => {
+    if (b.isOwnerGuest) {
+      setEditingOwnerBooking(b);
+      setIsOwnerVipModalOpen(true);
+    } else if ((b.rooms && b.rooms.length > 1) || String(b.addOnNotes || '').includes('[GROUP BOOKING:')) {
+      setEditingGroupBooking(b);
+      setIsGroupModalOpen(true);
+    } else {
+      setEditingQuickBooking(b);
+      setIsCreateWizardOpen(true);
+    }
+  };
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Extend Stay modal states
@@ -1282,6 +1312,14 @@ function BookingsContent() {
 
             <button
               type="button"
+              onClick={() => setIsGroupModalOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 font-bold text-xs transition-all flex items-center gap-1.5 border border-cyan-500/30 cursor-pointer"
+            >
+              <Users size={13} /> Group Booking
+            </button>
+
+            <button
+              type="button"
               onClick={() => setIsCreateWizardOpen(true)}
               className="px-4 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-xs transition-all flex items-center gap-1.5 shadow-md shadow-indigo-600/25 cursor-pointer"
             >
@@ -2237,6 +2275,58 @@ function BookingsContent() {
                                   >
                                     <Eye size={11} className="text-indigo-400" /> View
                                   </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openOriginalEditForm(b)}
+                                    className="flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 hover:text-white font-extrabold text-[10px] uppercase tracking-wider transition-all border border-sky-500/35 cursor-pointer whitespace-nowrap"
+                                    title="Edit Booking in Original Form"
+                                  >
+                                    <Edit3 size={10} /> Edit
+                                  </button>
+                                  {(b.status === 'PENDING' || b.status === 'CONFIRMED' || b.status === 'CHECKED_IN') && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setExtraChargeBooking(b)}
+                                      className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 hover:text-white font-extrabold text-[10px] uppercase tracking-wider transition-all border border-emerald-500/35 cursor-pointer whitespace-nowrap"
+                                      title="Add Extra Bed / Service / Charge"
+                                    >
+                                      <Plus size={10} /> Extra
+                                    </button>
+                                  )}
+                                  {(b.status === 'CONFIRMED' || b.status === 'PENDING') && (
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        const reason = window.prompt(
+                                          `Cancel booking ${b.bookingNo} (${b.guest?.firstName || 'Guest'})?\nEnter optional cancellation reason:`,
+                                          'Guest requested cancellation',
+                                        );
+                                        if (reason === null) return;
+                                        try {
+                                          const res = await fetch('/api/hotel/bookings', {
+                                            method: 'PATCH',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({
+                                              id: b.id,
+                                              status: 'CANCELLED',
+                                              cancelReason: reason,
+                                            }),
+                                          });
+                                          const data = await res.json();
+                                          if (!res.ok || !data.success) throw new Error(data.message || 'Cancel failed');
+                                          toast.success(`Booking ${b.bookingNo} marked as CANCELLED.`);
+                                          loadData();
+                                          loadAgentBookings();
+                                        } catch (err: any) {
+                                          toast.error(err?.message || 'Could not cancel booking');
+                                        }
+                                      }}
+                                      className="flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 hover:text-white font-extrabold text-[10px] uppercase tracking-wider transition-all border border-rose-500/35 cursor-pointer whitespace-nowrap"
+                                      title="Cancel Booking"
+                                    >
+                                      <XCircle size={10} /> Cancel
+                                    </button>
+                                  )}
                                   {b.status === 'CONFIRMED' && (
                                     <button
                                       type="button"
@@ -2295,19 +2385,34 @@ function BookingsContent() {
         </div>
       )}
 
+      {/* Add Extra Charge / Service Modal */}
+      <AddExtraChargeModal
+        booking={extraChargeBooking}
+        onClose={() => setExtraChargeBooking(null)}
+        onSaved={() => {
+          loadData();
+          loadAgentBookings();
+        }}
+      />
+
       {/* Create Booking Wizard Modal - Unified Front Desk Real Reservation */}
       <QuickReservationModal
         isOpen={isCreateWizardOpen}
         roomsList={formattedRoomsList}
+        editingBooking={editingQuickBooking}
         onClose={() => {
           setIsCreateWizardOpen(false);
           setActiveEmailBookingForWizard(null);
+          setEditingQuickBooking(null);
         }}
         onCreated={() => {
-          if (!activeEmailBookingForWizard) {
+          if (!activeEmailBookingForWizard && !editingQuickBooking) {
             toast.success('Reservation created successfully!');
+          } else if (editingQuickBooking) {
+            toast.success('Reservation updated successfully!');
           }
           setActiveEmailBookingForWizard(null);
+          setEditingQuickBooking(null);
           loadData();
           loadAgentBookings();
         }}
@@ -2318,14 +2423,37 @@ function BookingsContent() {
         initialEmailBooking={activeEmailBookingForWizard}
       />
 
+      {/* Dedicated Group Booking Modal */}
+      <GroupBookingModal
+        isOpen={isGroupModalOpen}
+        roomsList={formattedRoomsList}
+        editingBooking={editingGroupBooking}
+        onClose={() => {
+          setIsGroupModalOpen(false);
+          setEditingGroupBooking(null);
+        }}
+        onCreated={() => {
+          setEditingGroupBooking(null);
+          loadData();
+          loadAgentBookings();
+        }}
+        initialArrivalDate={paramArrival || undefined}
+        initialDepartureDate={paramDeparture || undefined}
+      />
+
       {/* Owner / VIP Guest Fast Check-In Modal */}
       {isOwnerVipModalOpen && (
         <OwnerVipBookingModal
           isOpen={isOwnerVipModalOpen}
           roomsList={formattedRoomsList}
-          onClose={() => setIsOwnerVipModalOpen(false)}
+          editingBooking={editingOwnerBooking}
+          onClose={() => {
+            setIsOwnerVipModalOpen(false);
+            setEditingOwnerBooking(null);
+          }}
           onCreated={() => {
             setIsOwnerVipModalOpen(false);
+            setEditingOwnerBooking(null);
             loadData();
             loadAgentBookings();
           }}

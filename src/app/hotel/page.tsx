@@ -12,7 +12,7 @@ import {
   UserCheck, Radio, Navigation, UtensilsCrossed, Monitor, Bell,
   Trash2, Download, Eye, Printer, ShoppingCart, ShoppingBag, Tag, Bike, FileText,
   Phone, Music2, Lock, Plus,
-  Wine, Coffee, Store, ClipboardList, CalendarDays, History, Layers, BedDouble, ConciergeBell,
+  Wine, Coffee, Store, ClipboardList, CalendarDays, History, Layers, BedDouble, ConciergeBell, CreditCard,
   ShieldCheck, Tv, Waves, ShieldAlert, QrCode, Heart,
 } from 'lucide-react';
 import { LiveClock } from '@/components/hotel/ui/LiveClock';
@@ -1761,45 +1761,6 @@ export default function HotelDashboard() {
               <span>Setup Wizard</span>
             </Link>
 
-            <Link
-              href="/hotel/guide"
-              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 transition-all duration-200 active:scale-95 shrink-0"
-              title="Complete PMS User Guide (How to Use)"
-            >
-              <BookOpen size={13} className="text-amber-400 shrink-0" />
-              <span>User Guide</span>
-            </Link>
-
-            {/* Purchase Orders & Stock Inward Button */}
-            <Link
-              href="/hotel/purchasing"
-              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-cyan-300 bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
-              title="Purchase Orders, Vendor Bills & Stock Inward (GRN)"
-            >
-              <ShoppingCart size={13} className="text-cyan-400 shrink-0" />
-              <span>Purchase Orders 📦</span>
-            </Link>
-
-            {/* Daily Menus & Customer Meal Plans Button */}
-            <Link
-              href="/hotel/daily-menus"
-              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-orange-300 bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
-              title="Today's Meal & Buffet Menus, Customer Meal Plans (CP, MAP, AP, EP)"
-            >
-              <ChefHat size={13} className="text-orange-400 shrink-0" />
-              <span>Daily Menus 🍽️</span>
-            </Link>
-
-            {/* Room Door QR Placards & Studio */}
-            <Link
-              href="/hotel/rooms/qr-codes"
-              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
-              title="Generate & Print Room Door QR Placards (Outside Door Concierge, Key Assistance & Reception Call)"
-            >
-              <DoorOpen size={13} className="text-amber-400 shrink-0" />
-              <span>Door QR Placards</span>
-            </Link>
-
             {/* New Booking */}
             <Link
               href="/hotel/bookings"
@@ -1813,14 +1774,24 @@ export default function HotelDashboard() {
               <span>New Booking</span>
             </Link>
 
-            {/* Room Orders */}
+            {/* Room Order Payments */}
             <Link
-              href="/hotel/pos/room-orders"
-              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
-              title="Room Orders & In-Room Dining"
+              href="/hotel/room-payments"
+              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-sky-300 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
+              title="Prepaid Room Order Payments & Screenshots"
             >
-              <ConciergeBell size={13} className="text-emerald-400 shrink-0" />
-              <span>Room Orders</span>
+              <CreditCard size={13} className="text-sky-400 shrink-0" />
+              <span>Room Order Payments</span>
+            </Link>
+
+            {/* Guest Requests */}
+            <Link
+              href="/hotel/guest-requests"
+              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-teal-300 bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
+              title="Live Guest Room & Housekeeping Requests"
+            >
+              <Sparkles size={13} className="text-teal-400 shrink-0" />
+              <span>Guest Requests</span>
             </Link>
 
             {/* Restaurant Order (Take Away / Dine In) */}

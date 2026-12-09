@@ -20,10 +20,20 @@ export async function GET(request: NextRequest) {
     if (propertyId && propertyId !== 'all' && propertyId !== 'null' && propertyId !== 'undefined') {
       const prop = await prisma.property.findUnique({
         where: { id: propertyId },
-        select: { hmsEnabled: true, type: true, organizationId: true }
+        select: {
+          hmsEnabled: true,
+          type: true,
+          city: true,
+          code: true,
+          organizationId: true,
+          organization: { select: { businessType: true } },
+        }
       });
       if (prop && !prop.hmsEnabled && prop.type !== 'HOTEL') {
-        const hotelProp = await prisma.property.findFirst({
+        if (prop.organization?.businessType === 'BOTH_SEPARATE') {
+          return apiResponse([], 'No rooms for standalone restaurant');
+        }
+        const orgHotels = await prisma.property.findMany({
           where: {
             organizationId: prop.organizationId || session.organizationId,
             OR: [
@@ -31,10 +41,15 @@ export async function GET(request: NextRequest) {
               { type: 'HOTEL' }
             ]
           },
-          select: { id: true }
+          select: { id: true, city: true, code: true },
+          orderBy: { createdAt: 'asc' }
         });
-        if (hotelProp) {
-          targetPropertyId = hotelProp.id;
+        const matchedHotel =
+          orgHotels.find((h) => prop.city && h.city && h.city.toLowerCase() === prop.city.toLowerCase()) ||
+          orgHotels.find((h) => prop.code && h.code && prop.code.toLowerCase().startsWith(h.code.toLowerCase())) ||
+          orgHotels[0];
+        if (matchedHotel) {
+          targetPropertyId = matchedHotel.id;
         }
       }
     } else if (session.organizationId) {
@@ -55,8 +70,18 @@ export async function GET(request: NextRequest) {
 
     // Security (N1): the hotel id from the address is only a request
     if (targetPropertyId && ['all', 'null', 'undefined'].includes(targetPropertyId)) targetPropertyId = null;
-    if (targetPropertyId && !(await canAccessProperty(session, targetPropertyId, prisma))) {
-      return apiError(new Error('You do not have access to this hotel.'), 403);
+    if (targetPropertyId) {
+      const hasDirectAccess = await canAccessProperty(session, targetPropertyId, prisma);
+      if (!hasDirectAccess) {
+        // Allow read-only room listing if targetPropertyId is the organization's Hotel property
+        // resolved for a Restaurant POS / staff user in the same organization.
+        const targetProp = !propertyIdParam
+          ? await prisma.property.findUnique({ where: { id: targetPropertyId }, select: { organizationId: true } })
+          : null;
+        if (!targetProp || targetProp.organizationId !== session.organizationId) {
+          return apiError(new Error('You do not have access to this hotel.'), 403);
+        }
+      }
     }
 
     const rooms = await prisma.room.findMany({

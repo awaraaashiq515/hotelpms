@@ -138,9 +138,15 @@ export async function sendBookingConfirmationEmail(params: {
       ? params.roomNumbers.map((r) => `Room ${r}`).join(', ')
       : `${params.roomsCount || 1} Room(s) (To be assigned at check-in)`;
 
-  const total = Number(params.totalAmount || 0);
-  const advance = Number(params.advanceAmount || 0);
-  const due = params.dueAmount !== undefined ? Number(params.dueAmount) : Math.max(0, total - advance);
+  const safeNotes = params.notes
+    ? params.notes
+        .split('|')
+        .map((part) => part.trim())
+        .filter((part) => part && !/^(Advance Paid|Group Discount):/i.test(part))
+        .map((part) => part.replace(/\s*\(₹[^)]*\)/g, '').replace(/₹[\d,.]+/g, '').trim())
+        .filter(Boolean)
+        .join(' | ')
+    : '';
 
   const html = `
     <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #0f172a; color: #e2e8f0; border-radius: 16px; overflow: hidden; border: 1px solid #1e293b;">
@@ -172,15 +178,11 @@ export async function sendBookingConfirmationEmail(params: {
             <td style="padding: 10px 14px; color: #34d399; font-weight: 700; border-bottom: 1px solid #334155;">${roomsText}</td>
           </tr>
           <tr>
-            <td style="padding: 10px 14px; color: #94a3b8; border-bottom: 1px solid #334155;">Guests</td>
-            <td style="padding: 10px 14px; color: #ffffff; border-bottom: 1px solid #334155;">${params.adults || 2} Adult(s)${params.children ? `, ${params.children} Child(ren)` : ''}</td>
-          </tr>
-          <tr>
-            <td style="padding: 10px 14px; color: #94a3b8;">Total Tariff</td>
-            <td style="padding: 10px 14px; color: #ffffff; font-weight: 700;">₹${total.toLocaleString('en-IN')}${advance > 0 ? ` • Paid: ₹${advance.toLocaleString('en-IN')}` : ''}${due > 0 ? ` • Due: ₹${due.toLocaleString('en-IN')}` : ' • Paid in Full'}</td>
+            <td style="padding: 10px 14px; color: #94a3b8;">Guests</td>
+            <td style="padding: 10px 14px; color: #ffffff;">${params.adults || 2} Adult(s)${params.children ? `, ${params.children} Child(ren)` : ''}</td>
           </tr>
         </table>
-        ${params.notes ? `<p style="margin: 14px 0 0; padding: 10px 12px; background: #1e293b; border-left: 3px solid #38bdf8; font-size: 12px; color: #cbd5e1;">Note: ${params.notes}</p>` : ''}
+        ${safeNotes ? `<p style="margin: 14px 0 0; padding: 10px 12px; background: #1e293b; border-left: 3px solid #38bdf8; font-size: 12px; color: #cbd5e1;">Note: ${safeNotes}</p>` : ''}
         <p style="margin: 20px 0 0; font-size: 12px; color: #94a3b8;">
           We look forward to hosting you at <strong>${params.propertyName}</strong>!
         </p>

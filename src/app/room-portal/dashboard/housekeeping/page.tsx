@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Loader2, CheckCircle2, Send, Shirt, Plus, Minus, Tag, Clock } from 'lucide-react';
+import { Loader2, CheckCircle2, Send, Shirt, Plus, Minus, Tag, Clock, Search, Package, X } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import DashboardSubpage from '@/components/room-portal/DashboardSubpage';
 
@@ -42,6 +42,14 @@ export default function HousekeepingPage() {
   const [laundrySelections, setLaundrySelections] = useState<Record<string, number>>({});
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
 
+  // Housekeeping Inventory & Room Extras (Blower, Heater, Towels, Toiletries, Custom)
+  const [hkItems, setHkItems] = useState<Array<{ id: string; name: string; unit: string; itemType: string; source: string }>>([]);
+  const [hkSelections, setHkSelections] = useState<Record<string, number>>({});
+  const [hkSearch, setHkSearch] = useState('');
+  const [customItemName, setCustomItemName] = useState('');
+  const [customItemQty, setCustomItemQty] = useState(1);
+  const [customItems, setCustomItems] = useState<Array<{ id: string; name: string; qty: number }>>([]);
+
   useEffect(() => {
     const saved = localStorage.getItem('room_portal_guest_mobile') || '';
     if (saved) setContactMobile(saved);
@@ -56,6 +64,21 @@ export default function HousekeepingPage() {
         }
       })
       .catch(() => {});
+
+    const token = localStorage.getItem('room_portal_token') || '';
+    if (token) {
+      fetch('/api/room-portal/housekeeping-items', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      })
+        .then((res) => res.json())
+        .then((json) => {
+          if (json.success && Array.isArray(json.data)) {
+            setHkItems(json.data);
+          }
+        })
+        .catch(() => {});
+    }
   }, []);
 
   const totalLaundryItems = Object.values(laundrySelections).reduce((sum, count) => sum + count, 0);
@@ -77,19 +100,50 @@ export default function HousekeepingPage() {
     });
   };
 
+  const totalHkSelectedCount =
+    Object.values(hkSelections).reduce((sum, c) => sum + c, 0) +
+    customItems.reduce((sum, c) => sum + c.qty, 0);
+
+  const handleUpdateHkQty = (itemId: string, delta: number) => {
+    setHkSelections((prev) => {
+      const next = Math.max(0, (prev[itemId] || 0) + delta);
+      if (next === 0) {
+        const copy = { ...prev };
+        delete copy[itemId];
+        return copy;
+      }
+      return { ...prev, [itemId]: next };
+    });
+  };
+
+  const handleAddCustomItem = () => {
+    const trimmed = customItemName.trim();
+    if (!trimmed) {
+      toast.error('Please enter an item name (e.g. Room Heater, Blower, Iron).');
+      return;
+    }
+    setCustomItems((prev) => [
+      ...prev,
+      { id: `custom-${Date.now()}`, name: trimmed, qty: Math.max(1, customItemQty) },
+    ]);
+    setCustomItemName('');
+    setCustomItemQty(1);
+  };
+
   const handleSubmit = async () => {
-    if (!selected) {
-      toast.error('Please select a request type.');
+    if (!selected && totalHkSelectedCount === 0) {
+      toast.error('Please select a request type or choose items from inventory.');
       return;
     }
     setLoading(true);
     try {
       const token = localStorage.getItem('room_portal_token') || '';
+      const effectiveCategory = selected || 'AMENITIES';
 
       // Format laundry details if laundry was selected
       let itemsDetail = '';
       let itemsPayload: any[] = [];
-      if (selected === 'LAUNDRY' && totalLaundryItems > 0) {
+      if (effectiveCategory === 'LAUNDRY' && totalLaundryItems > 0) {
         itemsPayload = Object.entries(laundrySelections).map(([id, qty]) => {
           const item = laundryMenu.find((m) => m.id === id);
           return {
@@ -102,6 +156,22 @@ export default function HousekeepingPage() {
         itemsDetail = itemsPayload.map((i) => `${i.name} (x${i.qty})`).join(', ');
       }
 
+      // Format Housekeeping Inventory + Custom Items requested
+      const requestedHkItems = [
+        ...Object.entries(hkSelections).map(([id, qty]) => {
+          const found = hkItems.find((it) => it.id === id);
+          return { id, name: found?.name || 'Item', qty };
+        }),
+        ...customItems.map((c) => ({ id: c.id, name: c.name, qty: c.qty })),
+      ];
+      const hkItemsSummary = requestedHkItems.map((i) => `${i.name} x${i.qty}`).join(', ');
+      const combinedNotes = [
+        hkItemsSummary ? `Items Requested: ${hkItemsSummary}` : '',
+        notes.trim() ? notes.trim() : '',
+      ]
+        .filter(Boolean)
+        .join(' | ');
+
       const cleanPhone = contactMobile.replace(/\D/g, '').slice(-10);
       if (cleanPhone) {
         localStorage.setItem('room_portal_guest_mobile', cleanPhone);
@@ -111,16 +181,16 @@ export default function HousekeepingPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          type: selected === 'LAUNDRY' ? 'LAUNDRY' : 'HOUSEKEEPING',
-          category: selected,
-          notes,
+          type: effectiveCategory === 'LAUNDRY' ? 'LAUNDRY' : 'HOUSEKEEPING',
+          category: effectiveCategory,
+          notes: combinedNotes,
           priority,
           guestMobile: cleanPhone || undefined,
           contactPhone: cleanPhone || undefined,
-          itemsCount: totalLaundryItems > 0 ? totalLaundryItems : 1,
+          itemsCount: totalLaundryItems > 0 ? totalLaundryItems : (totalHkSelectedCount || 1),
           amount: totalLaundryCost,
-          items: itemsPayload,
-          itemsDetail,
+          items: itemsPayload.length > 0 ? itemsPayload : requestedHkItems,
+          itemsDetail: itemsDetail || hkItemsSummary,
         }),
       });
       const data = await res.json();
@@ -160,6 +230,8 @@ export default function HousekeepingPage() {
                 setSelected('');
                 setNotes('');
                 setLaundrySelections({});
+                setHkSelections({});
+                setCustomItems([]);
               }}
               style={{
                 padding: '14px 32px',
@@ -194,7 +266,7 @@ export default function HousekeepingPage() {
               {REQUEST_TYPES.map((type) => (
                 <button
                   key={type.id}
-                  onClick={() => setSelected(type.id)}
+                  onClick={() => setSelected((prev) => (prev === type.id ? '' : type.id))}
                   style={{
                     background:
                       selected === type.id
@@ -223,6 +295,222 @@ export default function HousekeepingPage() {
                 </button>
               ))}
             </div>
+
+            {/* ══ HOUSEKEEPING INVENTORY & ROOM EXTRAS (BLOWER, HEATER, TOWELS, CUSTOM) ══ */}
+            {selected !== 'DND' && (
+              <div
+                style={{
+                  background: 'rgba(15, 23, 42, 0.85)',
+                  border: '1px solid rgba(34, 211, 238, 0.25)',
+                  borderRadius: '20px',
+                  padding: '18px',
+                  marginBottom: '24px',
+                }}
+              >
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
+                  <div>
+                    <h3 style={{ color: 'white', fontSize: '15px', fontWeight: 900, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <Package size={17} color="#22d3ee" /> Housekeeping Inventory &amp; Room Extras
+                    </h3>
+                    <p style={{ color: '#94a3b8', fontSize: '12px', margin: '3px 0 0 0' }}>
+                      Request towels, toiletries, water, room heater/blower, blanket, or add any custom item below.
+                    </p>
+                  </div>
+                  {totalHkSelectedCount > 0 && (
+                    <span style={{
+                      padding: '5px 12px',
+                      borderRadius: '999px',
+                      background: 'rgba(34, 211, 238, 0.18)',
+                      border: '1px solid rgba(34, 211, 238, 0.45)',
+                      color: '#22d3ee',
+                      fontSize: '12px',
+                      fontWeight: 900,
+                    }}>
+                      {totalHkSelectedCount} item(s) selected
+                    </span>
+                  )}
+                </div>
+
+                {/* Search inventory items */}
+                <div style={{ position: 'relative', marginBottom: '12px' }}>
+                  <Search size={14} color="#64748b" style={{ position: 'absolute', left: '12px', top: '12px' }} />
+                  <input
+                    type="text"
+                    value={hkSearch}
+                    onChange={(e) => setHkSearch(e.target.value)}
+                    placeholder="Search items (e.g. Heater, Blower, Towel, Soap, Pillow, Water...)"
+                    style={{
+                      width: '100%',
+                      padding: '10px 12px 10px 36px',
+                      borderRadius: '12px',
+                      border: '1px solid rgba(255,255,255,0.1)',
+                      background: 'rgba(2, 6, 23, 0.7)',
+                      color: 'white',
+                      fontSize: '13px',
+                      outline: 'none',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                </div>
+
+                {/* Items Grid */}
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                  gap: '10px',
+                  maxHeight: '260px',
+                  overflowY: 'auto',
+                  paddingRight: '4px',
+                  marginBottom: '14px',
+                }}>
+                  {hkItems
+                    .filter((it) => !hkSearch.trim() || it.name.toLowerCase().includes(hkSearch.trim().toLowerCase()))
+                    .map((item) => {
+                      const qty = hkSelections[item.id] || 0;
+                      return (
+                        <div
+                          key={item.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            padding: '10px 12px',
+                            borderRadius: '12px',
+                            background: qty > 0 ? 'rgba(34,211,238,0.1)' : 'rgba(255,255,255,0.03)',
+                            border: qty > 0 ? '1px solid rgba(34,211,238,0.4)' : '1px solid rgba(255,255,255,0.08)',
+                          }}
+                        >
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: '12.5px', fontWeight: 700, color: qty > 0 ? '#22d3ee' : '#e2e8f0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {item.name}
+                            </div>
+                            <div style={{ fontSize: '10px', color: '#64748b', fontWeight: 600 }}>
+                              {item.unit} · {item.source === 'INVENTORY' ? 'In Stock' : 'Room Extra'}
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateHkQty(item.id, -1)}
+                              style={{ width: '26px', height: '26px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.06)', color: '#cbd5e1', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                            >
+                              <Minus size={12} />
+                            </button>
+                            <span style={{ minWidth: '18px', textAlign: 'center', fontSize: '13px', fontWeight: 900, color: qty > 0 ? '#fff' : '#64748b' }}>
+                              {qty}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateHkQty(item.id, 1)}
+                              style={{ width: '26px', height: '26px', borderRadius: '8px', border: '1px solid rgba(34,211,238,0.45)', background: 'rgba(34,211,238,0.18)', color: '#22d3ee', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                            >
+                              <Plus size={12} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+
+                {/* Add Custom Item (if not in inventory) */}
+                <div style={{
+                  borderTop: '1px dashed rgba(255,255,255,0.1)',
+                  paddingTop: '12px',
+                }}>
+                  <div style={{ fontSize: '11px', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '8px' }}>
+                    + Need something else? (Blower, Room Heater, Adapter, etc.)
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <input
+                      type="text"
+                      value={customItemName}
+                      onChange={(e) => setCustomItemName(e.target.value)}
+                      placeholder="Type custom item name..."
+                      style={{
+                        flex: 1,
+                        minWidth: '180px',
+                        padding: '9px 12px',
+                        borderRadius: '10px',
+                        border: '1px solid rgba(255,255,255,0.12)',
+                        background: 'rgba(2, 6, 23, 0.7)',
+                        color: 'white',
+                        fontSize: '13px',
+                        outline: 'none',
+                      }}
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      value={customItemQty}
+                      onChange={(e) => setCustomItemQty(Math.max(1, Number(e.target.value)))}
+                      style={{
+                        width: '64px',
+                        padding: '9px 10px',
+                        borderRadius: '10px',
+                        border: '1px solid rgba(255,255,255,0.12)',
+                        background: 'rgba(2, 6, 23, 0.7)',
+                        color: 'white',
+                        fontSize: '13px',
+                        fontWeight: 700,
+                        textAlign: 'center',
+                        outline: 'none',
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomItem}
+                      style={{
+                        padding: '9px 16px',
+                        borderRadius: '10px',
+                        border: 'none',
+                        background: 'linear-gradient(135deg, #22d3ee, #0891b2)',
+                        color: '#fff',
+                        fontSize: '12.5px',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                      }}
+                    >
+                      <Plus size={14} /> Add Item
+                    </button>
+                  </div>
+
+                  {customItems.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '10px' }}>
+                      {customItems.map((ci) => (
+                        <span
+                          key={ci.id}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '5px 10px',
+                            borderRadius: '999px',
+                            background: 'rgba(34, 211, 238, 0.16)',
+                            border: '1px solid rgba(34, 211, 238, 0.4)',
+                            color: '#cffafe',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                          }}
+                        >
+                          {ci.name} ×{ci.qty}
+                          <button
+                            type="button"
+                            onClick={() => setCustomItems((prev) => prev.filter((x) => x.id !== ci.id))}
+                            style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: 0, display: 'flex' }}
+                          >
+                            <X size={12} />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* ══ INTERACTIVE LAUNDRY RATE MENU (WHEN LAUNDRY IS SELECTED) ══ */}
             {selected === 'LAUNDRY' && (

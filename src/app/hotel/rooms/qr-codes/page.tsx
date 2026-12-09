@@ -116,6 +116,9 @@ export interface UniversalQRItem {
   features: string[];
   colorTheme: 'amber' | 'emerald' | 'indigo' | 'violet' | 'sky' | 'rose' | 'teal';
   rawRoom?: Room;
+  hotlineLabel?: string;
+  hotlinePhone?: string;
+  footerText?: string;
 }
 
 export default function UniversalQRCodesPage() {
@@ -169,6 +172,9 @@ export default function UniversalQRCodesPage() {
     feature3: '',
     feature4: '',
     qrUrl: '',
+    hotlineLabel: 'Reception Hotline:',
+    hotlinePhone: '',
+    footerText: '',
   });
   const [showHotelEditModal, setShowHotelEditModal] = useState(false);
   const [hotelEditSaving, setHotelEditSaving] = useState(false);
@@ -186,7 +192,7 @@ export default function UniversalQRCodesPage() {
       if (savedOverrides) setCardOverrides(JSON.parse(savedOverrides));
       const savedFooter = localStorage.getItem('qr_placard_footer_tagline');
       if (savedFooter) setFooterTagline(savedFooter);
-    } catch {}
+    } catch { }
   }, []);
 
   // Fetch all necessary data
@@ -304,8 +310,8 @@ export default function UniversalQRCodesPage() {
           portalMode === 'door-concierge'
             ? 'ROOM DOOR CONCIERGE'
             : portalMode === 'room-portal'
-            ? 'IN-ROOM TV & TABLET'
-            : 'GUEST DIGITAL ACCESS',
+              ? 'IN-ROOM TV & TABLET'
+              : 'GUEST DIGITAL ACCESS',
         title: `ROOM ${room.roomNumber}`,
         subtitle: `${roomTypeName} • ${floorLabel}`,
         qrUrl: getRoomQRUrl(room),
@@ -557,6 +563,9 @@ export default function UniversalQRCodesPage() {
       feature3: item.features?.[2] || '',
       feature4: item.features?.[3] || '',
       qrUrl: item.qrUrl || '',
+      hotlineLabel: item.hotlineLabel ?? 'Reception Hotline:',
+      hotlinePhone: item.hotlinePhone ?? (property?.phone || '+91 98765 43210'),
+      footerText: item.footerText ?? footerTagline,
     });
   };
 
@@ -632,12 +641,15 @@ export default function UniversalQRCodesPage() {
           instructionSubtitle: editForm.instructionSubtitle.trim() || editingItem.instructionSubtitle,
           features: featuresList.length > 0 ? featuresList : editingItem.features,
           qrUrl: finalQrUrl || editingItem.qrUrl,
+          hotlineLabel: editForm.hotlineLabel.trim(),
+          hotlinePhone: editForm.hotlinePhone.trim(),
+          footerText: editForm.footerText.trim(),
         },
       };
       setCardOverrides(nextOverrides);
       try {
         localStorage.setItem('qr_placard_overrides', JSON.stringify(nextOverrides));
-      } catch {}
+      } catch { }
 
       toast.success('QR Placard updated!');
       setEditingItem(null);
@@ -655,7 +667,7 @@ export default function UniversalQRCodesPage() {
     setCardOverrides(nextOverrides);
     try {
       localStorage.setItem('qr_placard_overrides', JSON.stringify(nextOverrides));
-    } catch {}
+    } catch { }
     toast.success('Reset placard text to default');
     setEditingItem(null);
   };
@@ -680,19 +692,19 @@ export default function UniversalQRCodesPage() {
         setProperty((prev) =>
           prev
             ? {
-                ...prev,
-                name: hotelEditForm.name.trim(),
-                phone: hotelEditForm.phone.trim(),
-                wifiSsid: hotelEditForm.wifiSsid.trim(),
-                wifiPassword: hotelEditForm.wifiPassword.trim(),
-              }
+              ...prev,
+              name: hotelEditForm.name.trim(),
+              phone: hotelEditForm.phone.trim(),
+              wifiSsid: hotelEditForm.wifiSsid.trim(),
+              wifiPassword: hotelEditForm.wifiPassword.trim(),
+            }
             : prev
         );
         const ft = hotelEditForm.footerTagline.trim() || '24/7 OrderMint PMS Hospitality Systems';
         setFooterTagline(ft);
         try {
           localStorage.setItem('qr_placard_footer_tagline', ft);
-        } catch {}
+        } catch { }
         toast.success('Hotel & Hotline info updated!');
         setShowHotelEditModal(false);
       } else {
@@ -999,18 +1011,16 @@ export default function UniversalQRCodesPage() {
                     setActiveTab(tab.id as QRCategoryTab);
                     setSelectedItemIds(new Set());
                   }}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                    isActive
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${isActive
                       ? 'bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-slate-950 shadow-md shadow-amber-500/20 font-black scale-102'
                       : 'bg-slate-900/90 text-slate-300 hover:text-white hover:bg-slate-800 border border-slate-800'
-                  }`}
+                    }`}
                 >
                   <Icon size={14} className={isActive ? 'text-slate-950' : 'text-slate-400'} />
                   <span>{tab.label}</span>
                   <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
-                      isActive ? 'bg-black/30 text-slate-950' : 'bg-slate-800 text-slate-400'
-                    }`}
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${isActive ? 'bg-black/30 text-slate-950' : 'bg-slate-800 text-slate-400'
+                      }`}
                   >
                     {tab.count}
                   </span>
@@ -1033,11 +1043,10 @@ export default function UniversalQRCodesPage() {
                 <button
                   type="button"
                   onClick={() => setPortalMode('door-concierge')}
-                  className={`py-1.5 px-1.5 rounded-lg text-[10.5px] font-black transition-all truncate ${
-                    portalMode === 'door-concierge'
+                  className={`py-1.5 px-1.5 rounded-lg text-[10.5px] font-black transition-all truncate ${portalMode === 'door-concierge'
                       ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-sm'
                       : 'text-slate-400 hover:text-slate-200'
-                  }`}
+                    }`}
                   title="Door Concierge: Call reception, key assistance, locked out help"
                 >
                   🚪 Door
@@ -1045,11 +1054,10 @@ export default function UniversalQRCodesPage() {
                 <button
                   type="button"
                   onClick={() => setPortalMode('room-portal')}
-                  className={`py-1.5 px-1.5 rounded-lg text-[10.5px] font-black transition-all truncate ${
-                    portalMode === 'room-portal'
+                  className={`py-1.5 px-1.5 rounded-lg text-[10.5px] font-black transition-all truncate ${portalMode === 'room-portal'
                       ? 'bg-indigo-600 text-white shadow-sm'
                       : 'text-slate-400 hover:text-slate-200'
-                  }`}
+                    }`}
                   title="Tablet Kiosk inside the room"
                 >
                   📺 In-Room
@@ -1057,11 +1065,10 @@ export default function UniversalQRCodesPage() {
                 <button
                   type="button"
                   onClick={() => setPortalMode('guest-portal')}
-                  className={`py-1.5 px-1.5 rounded-lg text-[10.5px] font-black transition-all truncate ${
-                    portalMode === 'guest-portal'
+                  className={`py-1.5 px-1.5 rounded-lg text-[10.5px] font-black transition-all truncate ${portalMode === 'guest-portal'
                       ? 'bg-indigo-600 text-white shadow-sm'
                       : 'text-slate-400 hover:text-slate-200'
-                  }`}
+                    }`}
                   title="Guest Self-Service login"
                 >
                   📱 Portal
@@ -1114,11 +1121,10 @@ export default function UniversalQRCodesPage() {
                 <button
                   type="button"
                   onClick={() => setPlacardStyle('door-placard')}
-                  className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 ${
-                    placardStyle === 'door-placard'
+                  className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 ${placardStyle === 'door-placard'
                       ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
                       : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
-                  }`}
+                    }`}
                   title="Standard wall or acrylic table standee"
                 >
                   <span>🏷️ Standee</span>
@@ -1126,11 +1132,10 @@ export default function UniversalQRCodesPage() {
                 <button
                   type="button"
                   onClick={() => setPlacardStyle('door-hanger')}
-                  className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 ${
-                    placardStyle === 'door-hanger'
+                  className={`flex-1 py-1.5 px-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 ${placardStyle === 'door-hanger'
                       ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
                       : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
-                  }`}
+                    }`}
                   title="Door handle hanger cutout"
                 >
                   <span>🔖 Hanger</span>
@@ -1138,11 +1143,10 @@ export default function UniversalQRCodesPage() {
                 <button
                   type="button"
                   onClick={() => setPlacardStyle('compact-badge')}
-                  className={`py-1.5 px-2.5 rounded-xl text-xs font-bold transition ${
-                    placardStyle === 'compact-badge'
+                  className={`py-1.5 px-2.5 rounded-xl text-xs font-bold transition ${placardStyle === 'compact-badge'
                       ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
                       : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
-                  }`}
+                    }`}
                   title="Compact plaque sticker"
                 >
                   🔲 Sticker
@@ -1160,11 +1164,10 @@ export default function UniversalQRCodesPage() {
                 className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-white transition-all cursor-pointer shadow-sm"
               >
                 <div
-                  className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${
-                    selectedItemIds.size === filteredItems.length && filteredItems.length > 0
+                  className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${selectedItemIds.size === filteredItems.length && filteredItems.length > 0
                       ? 'bg-amber-500 border-amber-400 text-slate-950'
                       : 'border-slate-500 bg-slate-950'
-                  }`}
+                    }`}
                 >
                   {selectedItemIds.size === filteredItems.length && filteredItems.length > 0 && <Check size={11} />}
                 </div>
@@ -1250,17 +1253,15 @@ export default function UniversalQRCodesPage() {
         ) : (
           /* ── Placards Grid ── */
           <div
-            className={`placards-container placards-grid-print ${
-              printLayout === '1-per-page'
+            className={`placards-container placards-grid-print ${printLayout === '1-per-page'
                 ? 'layout-1col'
                 : printLayout === '4-per-page'
-                ? 'layout-4col'
-                : 'layout-2col'
-            } ${
-              placardStyle === 'compact-badge'
+                  ? 'layout-4col'
+                  : 'layout-2col'
+              } ${placardStyle === 'compact-badge'
                 ? 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3'
                 : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'
-            }`}
+              }`}
           >
             {filteredItems.map((item) => {
               const isSelected = selectedItemIds.has(item.id);
@@ -1269,13 +1270,11 @@ export default function UniversalQRCodesPage() {
               return (
                 <div
                   key={item.id}
-                  className={`placard-card relative flex flex-col justify-between rounded-3xl transition-all border ${
-                    !shouldPrintThisItem ? 'print-hidden' : ''
-                  } ${
-                    placardStyle === 'compact-badge'
+                  className={`placard-card relative flex flex-col justify-between rounded-3xl transition-all border ${!shouldPrintThisItem ? 'print-hidden' : ''
+                    } ${placardStyle === 'compact-badge'
                       ? 'bg-slate-900/80 border-slate-800 p-3.5 hover:border-slate-700'
                       : 'bg-gradient-to-b from-[#0e1629] via-[#090e1a] to-[#060a12] border-slate-800 shadow-2xl p-6 overflow-hidden group hover:border-amber-500/50'
-                  }`}
+                    }`}
                 >
                   {/* Selection Checkbox (Hidden on Print) */}
                   <div className="no-print absolute top-3.5 left-3.5 z-20">
@@ -1285,11 +1284,10 @@ export default function UniversalQRCodesPage() {
                         e.stopPropagation();
                         toggleSelectItem(item.id);
                       }}
-                      className={`w-6 h-6 rounded-lg flex items-center justify-center border transition-all cursor-pointer ${
-                        isSelected
+                      className={`w-6 h-6 rounded-lg flex items-center justify-center border transition-all cursor-pointer ${isSelected
                           ? 'bg-amber-500 border-amber-400 text-slate-950 shadow-md'
                           : 'bg-black/60 border-slate-700 text-transparent hover:border-slate-500 hover:text-slate-400'
-                      }`}
+                        }`}
                       title={isSelected ? 'Unselect card' : 'Select card for batch printing'}
                     >
                       <Check size={14} className={isSelected ? 'opacity-100' : 'opacity-0'} />
@@ -1413,10 +1411,15 @@ export default function UniversalQRCodesPage() {
                       <div className="pt-2 text-center relative z-10 space-y-1">
                         <div className="flex items-center justify-center gap-2 text-xs font-bold text-slate-300">
                           <PhoneCall size={12} className="text-emerald-400" />
-                          <span>Reception Hotline: {property?.phone || '+91 98765 43210'}</span>
+                          <span>
+                            {[
+                              item.hotlineLabel !== undefined ? item.hotlineLabel : 'Reception Hotline:',
+                              item.hotlinePhone !== undefined ? item.hotlinePhone : (property?.phone || '+91 98765 43210'),
+                            ].filter(Boolean).join(' ')}
+                          </span>
                         </div>
                         <p className="text-[9px] text-slate-500 font-medium uppercase tracking-wider">
-                          {footerTagline}
+                          {item.footerText !== undefined ? item.footerText : footerTagline}
                         </p>
                       </div>
 
@@ -1517,11 +1520,10 @@ export default function UniversalQRCodesPage() {
                   {/* Option 1: Current Tab Placards */}
                   <label
                     onClick={() => setPrintScope('current-tab')}
-                    className={`flex items-start gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${
-                      printScope === 'current-tab'
+                    className={`flex items-start gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${printScope === 'current-tab'
                         ? 'bg-amber-500/15 border-amber-500/60 shadow-md shadow-amber-500/10'
                         : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
-                    }`}
+                      }`}
                   >
                     <input
                       type="radio"
@@ -1548,11 +1550,10 @@ export default function UniversalQRCodesPage() {
                   {/* Option 2: Print Entire Hotel All Categories */}
                   <label
                     onClick={() => setPrintScope('all-hotel')}
-                    className={`flex items-start gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${
-                      printScope === 'all-hotel'
+                    className={`flex items-start gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${printScope === 'all-hotel'
                         ? 'bg-amber-500/15 border-amber-500/60 shadow-md shadow-amber-500/10'
                         : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
-                    }`}
+                      }`}
                   >
                     <input
                       type="radio"
@@ -1579,11 +1580,10 @@ export default function UniversalQRCodesPage() {
                   {/* Option 3: Selected Placards Only */}
                   <label
                     onClick={() => setPrintScope('selected')}
-                    className={`flex items-start gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${
-                      printScope === 'selected'
+                    className={`flex items-start gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${printScope === 'selected'
                         ? 'bg-amber-500/15 border-amber-500/60 shadow-md shadow-amber-500/10'
                         : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
-                    }`}
+                      }`}
                   >
                     <input
                       type="radio"
@@ -1613,11 +1613,10 @@ export default function UniversalQRCodesPage() {
                   {selectedSingleItem && (
                     <label
                       onClick={() => setPrintScope('single')}
-                      className={`flex items-start gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${
-                        printScope === 'single'
+                      className={`flex items-start gap-3 p-3.5 rounded-2xl border transition-all cursor-pointer ${printScope === 'single'
                           ? 'bg-amber-500/15 border-amber-500/60 shadow-md shadow-amber-500/10'
                           : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
-                      }`}
+                        }`}
                     >
                       <input
                         type="radio"
@@ -1653,11 +1652,10 @@ export default function UniversalQRCodesPage() {
                   <button
                     type="button"
                     onClick={() => setPrintLayout('2-per-page')}
-                    className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
-                      printLayout === '2-per-page'
+                    className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${printLayout === '2-per-page'
                         ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-black'
                         : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white'
-                    }`}
+                      }`}
                   >
                     <div className="text-xs font-bold">2 per Page</div>
                     <div className="text-[10px] text-slate-500">Standard Standee</div>
@@ -1665,11 +1663,10 @@ export default function UniversalQRCodesPage() {
                   <button
                     type="button"
                     onClick={() => setPrintLayout('4-per-page')}
-                    className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
-                      printLayout === '4-per-page'
+                    className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${printLayout === '4-per-page'
                         ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-black'
                         : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white'
-                    }`}
+                      }`}
                   >
                     <div className="text-xs font-bold">4 per Page</div>
                     <div className="text-[10px] text-slate-500">Compact Saver</div>
@@ -1677,11 +1674,10 @@ export default function UniversalQRCodesPage() {
                   <button
                     type="button"
                     onClick={() => setPrintLayout('1-per-page')}
-                    className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
-                      printLayout === '1-per-page'
+                    className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer ${printLayout === '1-per-page'
                         ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-black'
                         : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white'
-                    }`}
+                      }`}
                   >
                     <div className="text-xs font-bold">1 Full Page</div>
                     <div className="text-[10px] text-slate-500">Large Poster</div>
@@ -1708,10 +1704,10 @@ export default function UniversalQRCodesPage() {
                     {printScope === 'current-tab'
                       ? `Print ${filteredItems.length} Placards Now`
                       : printScope === 'all-hotel'
-                      ? `Print All ${allUniversalItems.length} Hotel Placards`
-                      : printScope === 'selected'
-                      ? `Print ${selectedItemIds.size} Selected Placards`
-                      : `Print ${selectedSingleItem?.title} Now`}
+                        ? `Print All ${allUniversalItems.length} Hotel Placards`
+                        : printScope === 'selected'
+                          ? `Print ${selectedItemIds.size} Selected Placards`
+                          : `Print ${selectedSingleItem?.title} Now`}
                   </span>
                 </button>
               </div>
@@ -1840,6 +1836,36 @@ export default function UniversalQRCodesPage() {
                     placeholder="Feature 4"
                     value={editForm.feature4}
                     onChange={(e) => setEditForm({ ...editForm, feature4: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Hotline Label</label>
+                  <input
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                    placeholder="Reception Hotline:"
+                    value={editForm.hotlineLabel}
+                    onChange={(e) => setEditForm({ ...editForm, hotlineLabel: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Hotline Number</label>
+                  <input
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                    placeholder="+91 98765 43210"
+                    value={editForm.hotlinePhone}
+                    onChange={(e) => setEditForm({ ...editForm, hotlinePhone: e.target.value })}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Footer Text (Below Number)</label>
+                  <input
+                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-white text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                    placeholder="24/7 OrderMint PMS Hospitality Systems"
+                    value={editForm.footerText}
+                    onChange={(e) => setEditForm({ ...editForm, footerText: e.target.value })}
                   />
                 </div>
               </div>

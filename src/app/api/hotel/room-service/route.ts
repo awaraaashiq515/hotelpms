@@ -339,12 +339,17 @@ export async function POST(request: NextRequest) {
     try {
       const itemsSummary = items.map((i: any) => `${i.name} x${i.qty}`).join(', ');
       const escalateAt = new Date(Date.now() + 3 * 60 * 1000).toISOString();
+      let staffName: string = body.staffName || wtUser?.fullName || (session as any)?.fullName || (session as any)?.name || '';
+      if (!staffName && currentUserId) {
+        const u = await prisma.user.findUnique({ where: { id: currentUserId }, select: { fullName: true } });
+        if (u?.fullName) staffName = u.fullName;
+      }
 
       await prisma.notification.create({
         data: {
           propertyId,
-          title: `🛒 Room Service — Room ${roomNumber || 'N/A'}`,
-          message: `${itemsSummary} — ₹${totalAmount}${specialNote ? ` | Note: ${specialNote}` : ''}`,
+          title: `🛎️ Room Service — Room ${roomNumber || 'N/A'}${staffName ? ` (by ${staffName})` : ''}`,
+          message: `${staffName ? `Staff: ${staffName} • ` : ''}${itemsSummary} — ₹${totalAmount}${specialNote ? ` | Note: ${specialNote}` : ''}`,
           type: 'ROOM_SERVICE_ORDER',
           priority: 'HIGH',
           status: 'UNREAD',
@@ -352,6 +357,7 @@ export async function POST(request: NextRequest) {
             orderId: order.id,
             orderNo,
             roomNumber: roomNumber || '',
+            staffName: staffName || null,
             totalAmount: Number(totalAmount),
             items: itemsSummary,
             link: '/hotel/room-service',

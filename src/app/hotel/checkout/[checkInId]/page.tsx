@@ -111,6 +111,7 @@ function CheckoutDetailContent() {
   const [showGrcModal, setShowGrcModal] = useState(false);
   const [activeSlip, setActiveSlip] = useState<DepartmentalSlipData | null>(null);
   const [deptTab, setDeptTab] = useState<'ALL' | 'POS' | 'LAUNDRY' | 'SPA' | 'OTHER'>('ALL');
+  const [sendWhatsAppBill, setSendWhatsAppBill] = useState(true);
 
   // Load folio directly by folioId (passed as query param from list page)
   const loadFolio = useCallback(async () => {
@@ -125,6 +126,7 @@ function CheckoutDetailContent() {
       const res = await fetch(`/api/hotel/folios?folioId=${folioId}`).then((r) => r.json());
       if (res.success && res.data) {
         setFolio(res.data);
+        setSendWhatsAppBill(!res.data.isAgentBooking);
         const due = Math.max(0, res.data.closingBalance);
         setPaymentAmount(due > 0 ? due.toString() : '');
 
@@ -613,6 +615,7 @@ function CheckoutDetailContent() {
             onlineAmount: splitOnlineNum,
             onlineMethod: splitOnlineMethod,
           } : undefined,
+          sendWhatsAppBill,
           ...(dueApproval ? { allowDue: true, dueReason: dueApproval.reason } : {}),
         }),
       });
@@ -2393,6 +2396,35 @@ function CheckoutDetailContent() {
                   })()}
                 </div>
               )}
+
+              {/* WhatsApp Bill Option */}
+              <div className="mb-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={sendWhatsAppBill}
+                    onChange={(e) => setSendWhatsAppBill(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-slate-700 accent-emerald-500"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">Send Bill on WhatsApp</span>
+                      {(folio as any)?.isAgentBooking && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-300">
+                          Agent Booking
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {(folio as any)?.isAgentBooking
+                        ? `Booked via ${(folio as any)?.agentBooking?.agentName || 'Travel Agent'} — bill is OFF by default so guest does not receive agent rate.`
+                        : folio?.guest?.mobile
+                        ? `Send GST bill receipt to ${folio.guest.mobile}`
+                        : 'Guest mobile number required to send WhatsApp bill'}
+                    </p>
+                  </div>
+                </label>
+              </div>
 
               {/* Checkout Button */}
               <button

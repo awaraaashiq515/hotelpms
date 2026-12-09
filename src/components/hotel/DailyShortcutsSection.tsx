@@ -10,7 +10,7 @@ import {
   SlidersHorizontal, ChevronRight, Handshake, ScrollText, Shirt, Cpu,
   MapPin, Crown, Globe, Banknote, BookOpen, UserCheck, Navigation,
   Radio, Wine, Coffee, History, ClipboardList, CalendarDays, Store,
-  Eye, Bell, Printer, Download, Trash2, FileText, Tablet, UtensilsCrossed, Layers, Tv, ShieldCheck, Clock, Building2
+  Eye, Bell, Printer, Download, Trash2, FileText, Tablet, UtensilsCrossed, Layers, Tv, ShieldCheck, Clock, Building2, CreditCard
 } from 'lucide-react';
 
 export interface ShortcutItem {
@@ -871,20 +871,100 @@ export const ALL_SHORTCUTS_CATALOG: ShortcutItem[] = [
     borderColor: 'border-indigo-500/30 hover:border-indigo-400',
     description: 'Guest room tablet devices control',
   },
+  {
+    id: '/hotel/bookings?group=1',
+    name: 'Group Booking',
+    href: '/hotel/bookings?group=1',
+    category: 'Front Office',
+    icon: Users,
+    color: 'text-cyan-400',
+    bgGlow: 'bg-cyan-500/15',
+    borderColor: 'border-cyan-500/30 hover:border-cyan-400',
+    badge: 'MULTI-ROOM',
+    description: 'Dedicated group booking form with Group Leader & rooms',
+  },
+  {
+    id: '/hotel/room-payments',
+    name: 'Room Order Payments',
+    href: '/hotel/room-payments',
+    category: 'Finance',
+    icon: CreditCard,
+    color: 'text-sky-400',
+    bgGlow: 'bg-sky-500/15',
+    borderColor: 'border-sky-500/30 hover:border-sky-400',
+    badge: 'UPI',
+    description: 'Prepaid room order UPI payments & screenshots',
+  },
+  {
+    id: '/hotel/guest-requests',
+    name: 'Guest Requests',
+    href: '/hotel/guest-requests',
+    category: 'Housekeeping',
+    icon: Sparkles,
+    color: 'text-teal-400',
+    bgGlow: 'bg-teal-500/15',
+    borderColor: 'border-teal-500/30 hover:border-teal-400',
+    badge: 'LIVE',
+    description: 'Live room portal housekeeping & heater/towel requests',
+  },
+  {
+    id: '/hotel/purchasing',
+    name: 'Purchase Orders',
+    href: '/hotel/purchasing',
+    category: 'Inventory',
+    icon: ShoppingCart,
+    color: 'text-cyan-400',
+    bgGlow: 'bg-cyan-500/15',
+    borderColor: 'border-cyan-500/30 hover:border-cyan-400',
+    badge: 'PO / GRN',
+    description: 'Purchase orders, vendor bills & stock inward',
+  },
+  {
+    id: '/hotel/setup',
+    name: 'Setup Wizard',
+    href: '/hotel/setup',
+    category: 'System',
+    icon: Settings,
+    color: 'text-indigo-400',
+    bgGlow: 'bg-indigo-500/15',
+    borderColor: 'border-indigo-500/30 hover:border-indigo-400',
+    badge: 'SETUP',
+    description: 'Property, rooms, WiFi, Guest Portal & receipt rules',
+  },
+  {
+    id: '/hotel/guide',
+    name: 'User Guide',
+    href: '/hotel/guide',
+    category: 'System',
+    icon: BookOpen,
+    color: 'text-amber-400',
+    bgGlow: 'bg-amber-500/15',
+    borderColor: 'border-amber-500/30 hover:border-amber-400',
+    badge: 'GUIDE',
+    description: 'Complete PMS setup & operations guide',
+  },
 ];
 
 export const DEFAULT_SHORTCUT_IDS = [
   '/hotel/checkin',
   '/hotel/checkout',
   '/hotel/bookings',
+  '/hotel/bookings?group=1',
   '/hotel/calendar',
   '/hotel/rooms',
   '/hotel/housekeeping',
+  '/hotel/guest-requests',
+  '/hotel/pos/room-orders',
+  '/hotel/room-payments',
   '/hotel/billing',
+  '/hotel/purchasing',
+  '/hotel/daily-menus',
+  '/hotel/rooms/qr-codes',
+  '/hotel/setup',
   '/hotel/night-audit',
 ];
 
-const STORAGE_KEY = 'ordermint_hotel_daily_shortcuts';
+const STORAGE_KEY = 'ordermint_hotel_daily_shortcuts_v2';
 
 interface DailyShortcutsSectionProps {
   propertyCode?: string;

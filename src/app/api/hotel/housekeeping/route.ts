@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
     if (!session) return apiError(new Error('Unauthorized'), 401);
     const where = getMultiTenantWhere(session);
 
-    const [tasks, rooms] = await Promise.all([
+    const [tasks, rooms, activeCheckIns] = await Promise.all([
       prisma.housekeepingTask.findMany({
         where,
         include: { room: { include: { roomType: { select: { name: true } } } } },
@@ -17,7 +17,69 @@ export async function GET(request: NextRequest) {
         take: 100,
       }),
       prisma.room.findMany({ where, select: { id: true, roomNumber: true, housekeepingStatus: true } }),
+      prisma.checkIn.findMany({
+        where: { status: 'ACTIVE', room: where },
+        select: {
+          id: true,
+          roomId: true,
+          reservation: {
+            select: {
+              folios: {
+                where: { deletedAt: null, status: 'OPEN' },
+                select: { id: true },
+                take: 1,
+              },
+            },
+          },
+        },
+        orderBy: { checkedInAt: 'desc' },
+      }),
     ]);
+
+    const taskIds = tasks.map((t: any) => t.id);
+    const billedTxns = taskIds.length > 0
+      ? await prisma.folioTransaction.findMany({
+          where: {
+            sourceModule: 'HOUSEKEEPING',
+            sourceRefId: { in: taskIds },
+          },
+          select: {
+            id: true,
+            folioId: true,
+            sourceRefId: true,
+            description: true,
+            debitAmount: true,
+          },
+        })
+      : [];
+
+    const checkInByRoomId = new Map<string, { checkInId: string; folioId: string | null }>();
+    for (const ci of activeCheckIns) {
+      if (!checkInByRoomId.has(ci.roomId)) {
+        checkInByRoomId.set(ci.roomId, {
+          checkInId: ci.id,
+          folioId: ci.reservation?.folios?.[0]?.id || null,
+        });
+      }
+    }
+
+    const txnByTaskId = new Map<string, any>();
+    for (const tx of billedTxns) {
+      if (tx.sourceRefId && !txnByTaskId.has(tx.sourceRefId)) {
+        txnByTaskId.set(tx.sourceRefId, tx);
+      }
+    }
+
+    const enrichedTasks = tasks.map((t: any) => {
+      const ciInfo = checkInByRoomId.get(t.roomId);
+      const billedTxn = txnByTaskId.get(t.id) || null;
+      return {
+        ...t,
+        activeCheckInId: ciInfo?.checkInId || null,
+        activeFolioId: ciInfo?.folioId || null,
+        billedTxn,
+      };
+    });
 
     const stats = {
       total:      tasks.length,
@@ -36,7 +98,7 @@ export async function GET(request: NextRequest) {
       }, {}),
     };
 
-    return apiResponse({ tasks, stats, dirtyRooms: rooms.filter((r: any) => r.housekeepingStatus === 'DIRTY') });
+    return apiResponse({ tasks: enrichedTasks, stats, dirtyRooms: rooms.filter((r: any) => r.housekeepingStatus === 'DIRTY') });
   } catch (error) {
     return apiError(error);
   }

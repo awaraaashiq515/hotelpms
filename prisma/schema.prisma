@@ -217,6 +217,11 @@ model Property {
   discountApprovals             DiscountApproval[]
   displayUsers                  DisplayUser[]
 
+  // ── TallyPrime Integration ────────────────────────────────
+  tallySetting                  TallySetting?
+  tallyLedgerMaps               TallyLedgerMap[]
+  tallyPostings                 TallyPosting[]
+
   @@index([organizationId])
 }
 
@@ -3844,4 +3849,64 @@ model BackupRun {
 
   @@index([propertyId])
   @@index([startedAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// TALLYPRIME INTEGRATION
+// ─────────────────────────────────────────────────────────────
+model TallySetting {
+  id                String    @id @default(cuid())
+  propertyId        String    @unique
+  property          Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  companyName       String    @default("")
+  agentApiKeyHash   String?
+  agentApiKeyPrefix String?
+  b2cMode           String    @default("per_invoice") // per_invoice | day_summary
+  syncEnabled       Boolean   @default(false)
+  syncStartDate     DateTime?
+  lastSeenAt        DateTime?
+  agentVersion      String?
+  tallyReachable    Boolean   @default(false)
+  activeCompany     String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+model TallyLedgerMap {
+  id               String   @id @default(cuid())
+  propertyId       String
+  property         Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  guestflowKey     String   // room_revenue, fnb_sales, cgst, sgst, igst, cash, upi, card, bank, walkin, etc.
+  tallyLedgerName  String
+  tallyParentGroup String   @default("Sales Accounts")
+  sacCode          String?
+  taxType          String?  // CGST | SGST | IGST
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([propertyId, guestflowKey])
+  @@index([propertyId])
+}
+
+model TallyPosting {
+  id            String    @id @default(cuid())
+  propertyId    String
+  property      Property  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  sourceType    String    // invoice | receipt | refund | credit_note | journal
+  sourceId      String
+  voucherType   String    // Sales | Receipt | Payment | Credit Note | Journal
+  voucherNumber String
+  voucherDate   DateTime
+  payloadJson   String
+  status        String    @default("pending") // pending | sending | posted | failed | skipped
+  attempts      Int       @default(0)
+  nextRetryAt   DateTime?
+  tallyVchId    String?
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  postedAt      DateTime?
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([propertyId, sourceType, sourceId])
+  @@index([propertyId, status, voucherDate])
 }

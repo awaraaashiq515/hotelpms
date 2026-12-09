@@ -28,14 +28,56 @@ export async function GET(request: NextRequest) {
       return apiError(new Error('No property context found.'), 400);
     }
 
-    const property = await prisma.property.findUnique({ where: { id: propertyId } }).catch(() => null);
+    let property = await prisma.property.findUnique({
+      where: { id: propertyId },
+      include: { organization: { select: { businessType: true } } },
+    }).catch(() => null);
+    let targetHotelPropertyId = propertyId;
+
+    // If current property is a Restaurant outlet (not a Hotel), only resolve the
+    // linked Hotel property when the organization is attached (not BOTH_SEPARATE).
+    // If the current property IS a Hotel, strictly use its own rooms only.
+    if (property && !property.hmsEnabled && property.type !== 'HOTEL' && session.organizationId) {
+      if (property.organization?.businessType === 'BOTH_SEPARATE') {
+        return apiResponse({
+          summary: {
+            total: 0, available: 0, occupied: 0, dirty: 0, reserved: 0, maintenance: 0,
+            hotelName: property.name,
+            hotelAddress: [property.address, property.city, property.state].filter(Boolean).join(', ') || '',
+          },
+          rooms: [],
+          floors: [1],
+          roomTypes: [],
+        });
+      }
+
+      const orgHotels = await prisma.property.findMany({
+        where: {
+          organizationId: session.organizationId,
+          OR: [{ hmsEnabled: true }, { type: 'HOTEL' }],
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      // Match the specific hotel for this restaurant (by city/code prefix if multiple hotels exist)
+      const matchedHotel =
+        orgHotels.find((h) => property?.city && h.city && h.city.toLowerCase() === property.city.toLowerCase()) ||
+        orgHotels.find((h) => property?.code && h.code && property.code.toLowerCase().startsWith(h.code.toLowerCase())) ||
+        orgHotels[0];
+
+      if (matchedHotel) {
+        property = { ...matchedHotel, organization: property.organization };
+        targetHotelPropertyId = matchedHotel.id;
+      }
+    }
+
     const hotelName = property?.name || 'Grand Luxury Hotel & Resort';
     const hotelAddress = [property?.address, property?.city, property?.state].filter(Boolean).join(', ') || 'Hotel PMS Property & Suites';
 
     // Canonical single source of truth
-    const canonical = await getCanonicalHotelStatus(propertyId);
+    const canonical = await getCanonicalHotelStatus(targetHotelPropertyId);
 
-    const roomTypes = await prisma.roomType.findMany({ where: { propertyId } });
+    const roomTypes = await prisma.roomType.findMany({ where: { propertyId: targetHotelPropertyId } });
     const floorSet = new Set<number>();
     canonical.rooms.forEach((r) => floorSet.add(r.floor));
 

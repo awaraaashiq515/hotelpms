@@ -61,9 +61,10 @@ export async function POST(request: NextRequest) {
         roomNumber = r?.roomNumber || 'Unknown';
       }
 
-      // Resolve Folio & Guest
+      // Resolve Folio & Guest & Group Booking status
       let folioId: string | null = null;
       let resolvedGuestId: string | null = guestId || null;
+      let isGroupBooking = false;
 
       if (reservationId) {
         const reservation = await prisma.reservation.findFirst({
@@ -72,27 +73,51 @@ export async function POST(request: NextRequest) {
         });
         if (reservation) {
           resolvedGuestId = resolvedGuestId || reservation.guestId;
-          const openFolio = await prisma.folio.findFirst({
-            where: { deletedAt: null, reservationId: reservation.id, status: 'OPEN' },
-          });
-          if (openFolio) {
-            folioId = openFolio.id;
-          } else {
-            const newFolio = await prisma.folio.create({
-              data: {
-                reservationId: reservation.id,
-                guestId: reservation.guestId,
-                folioNo: `FOL-${reservation.bookingNo || Date.now().toString().slice(-6)}`,
-                status: 'OPEN',
-                openingBalance: 0,
-                totalCharges: 0,
-                totalPayments: 0,
-                closingBalance: 0,
-              },
+          isGroupBooking = Boolean(
+            reservation.addOnNotes && reservation.addOnNotes.includes('[GROUP BOOKING')
+          );
+          if (!isGroupBooking) {
+            const openFolio = await prisma.folio.findFirst({
+              where: { deletedAt: null, reservationId: reservation.id, status: 'OPEN' },
             });
-            folioId = newFolio.id;
+            if (openFolio) {
+              folioId = openFolio.id;
+            } else {
+              const newFolio = await prisma.folio.create({
+                data: {
+                  reservationId: reservation.id,
+                  guestId: reservation.guestId,
+                  folioNo: `FOL-${reservation.bookingNo || Date.now().toString().slice(-6)}`,
+                  status: 'OPEN',
+                  openingBalance: 0,
+                  totalCharges: 0,
+                  totalPayments: 0,
+                  closingBalance: 0,
+                },
+              });
+              folioId = newFolio.id;
+            }
           }
         }
+      }
+
+      const isPrepaidOrder = Boolean(body.isPrepaid);
+      const paymentMethod = String(body.paymentMethod || 'UPI').trim();
+      const paymentReference = String(body.paymentReference || '').trim();
+      const paymentScreenshot =
+        typeof body.paymentScreenshot === 'string' && body.paymentScreenshot.startsWith('data:image/')
+          ? body.paymentScreenshot
+          : '';
+
+      if (isGroupBooking && (!isPrepaidOrder || (paymentReference.length < 4 && !paymentScreenshot))) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'GROUP_PREPAYMENT_REQUIRED',
+            message: 'Group Booking rooms require advance payment (UTR / Transaction Ref or Payment Screenshot) before placing an order.',
+          },
+          { status: 402 }
+        );
       }
 
       // Resolve Restaurant Property (e.g. RCH002)
@@ -194,6 +219,12 @@ export async function POST(request: NextRequest) {
           discountAmount: 0,
           grandTotal,
           deliveryInstructions,
+          isPrepaid: isPrepaidOrder || isGroupBooking,
+          onlinePaymentMethod: isPrepaidOrder || isGroupBooking ? paymentMethod : null,
+          onlinePaymentReference:
+            isPrepaidOrder || isGroupBooking
+              ? paymentReference || (paymentScreenshot ? 'SCREENSHOT_ATTACHED' : null)
+              : null,
           items: {
             create: formattedItems.map((fi: any) => ({
               productId: fi.productId,
@@ -210,8 +241,8 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      // Post charge to Folio
-      if (folioId) {
+      // Post charge to Folio (skip for prepaid group orders)
+      if (folioId && !isPrepaidOrder && !isGroupBooking) {
         try {
           await prisma.folioTransaction.create({
             data: {
@@ -268,8 +299,8 @@ export async function POST(request: NextRequest) {
           await prisma.notification.create({
             data: {
               propertyId: pId,
-              title: `Room ${roomNumber} — ${packLabel} [${timingLabel}]`,
-              message: `${itemsSummary ? `${itemsSummary} — ` : ''}₹${grandTotal} (${packLabel} · ${timingLabel})`,
+              title: `Room ${roomNumber} — ${packLabel} [${timingLabel}]${isGroupBooking ? ' 💳 PREPAID' : ''}`,
+              message: `${itemsSummary ? `${itemsSummary} — ` : ''}₹${grandTotal} (${packLabel} · ${timingLabel})${isGroupBooking ? ` · Paid via ${paymentMethod}${paymentReference ? ` (${paymentReference})` : ' (Screenshot Attached)'}` : ''}`,
               type: 'ROOM_SERVICE_ORDER',
               priority: isScheduled ? 'NORMAL' : 'HIGH',
               metadata: JSON.stringify({
@@ -279,6 +310,10 @@ export async function POST(request: NextRequest) {
                 totalAmount: grandTotal,
                 serveTiming,
                 packaging,
+                isPrepaid: isPrepaidOrder || isGroupBooking,
+                paymentMethod: isPrepaidOrder || isGroupBooking ? paymentMethod : null,
+                paymentReference: isPrepaidOrder || isGroupBooking ? (paymentReference || 'SCREENSHOT_ATTACHED') : null,
+                paymentScreenshot: paymentScreenshot || null,
                 link: '/hotel/room-service',
                 autoEscalate: !isScheduled,
                 escalateAt: !isScheduled ? new Date(Date.now() + 3 * 60 * 1000).toISOString() : null,
@@ -323,7 +358,7 @@ export async function POST(request: NextRequest) {
               roomNumber,
               type,
               category,
-              link: type === 'LAUNDRY' ? '/hotel/laundry' : '/hotel/housekeeping',
+              link: type === 'LAUNDRY' ? '/hotel/laundry' : '/hotel/guest-requests',
               autoEscalate: true,
               escalateAt: new Date(Date.now() + 3 * 60 * 1000).toISOString(),
             }),

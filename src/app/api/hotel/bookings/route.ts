@@ -630,16 +630,21 @@ export async function POST(request: NextRequest) {
         }).catch(() => null);
       }
 
-      await prisma.checkIn.create({
-        data: {
-          reservationId: reservation.id,
-          guestId: finalGuestId,
-          roomId: primaryAssignedRoomId,
-          checkedInAt: new Date(),
-          expectedCheckoutAt: new Date(departureDate),
-          status: 'ACTIVE',
-        },
-      }).catch(() => null);
+      const checkInRoomIds = roomIdsToOccupy.length > 0
+        ? roomIdsToOccupy
+        : (primaryAssignedRoomId ? [primaryAssignedRoomId] : []);
+      for (const rmId of checkInRoomIds) {
+        await prisma.checkIn.create({
+          data: {
+            reservationId: reservation.id,
+            guestId: finalGuestId,
+            roomId: rmId,
+            checkedInAt: new Date(),
+            expectedCheckoutAt: new Date(departureDate),
+            status: 'ACTIVE',
+          },
+        }).catch(() => null);
+      }
 
       const folioNo = `FOL-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
       await prisma.folio.create({
@@ -717,10 +722,8 @@ export async function POST(request: NextRequest) {
         `🌙 *Duration:* ${nights} Night${nights > 1 ? 's' : ''}`,
         `🛏️ *Room No:* ${roomNumber}`,
         `🏢 *Floor:* ${floorName}`,
-        `💰 *Room Rate:* ${roomPriceStr}`,
-        ...(Number(body.extraAdultCharge || 0) > 0 ? [`👥 *Extra Person Charge:* ₹${Number(body.extraAdultCharge).toLocaleString('en-IN')} (${body.extraAdults} Extra Guest${body.extraAdults > 1 ? 's' : ''})`] : []),
-        ...(body.extraBed ? [`🛏️ *Extra Bed / Rollaway:* Included (₹${Number(body.extraBedCharge || 0).toLocaleString('en-IN')})`] : []),
-        `💳 *Total Bill:* ₹${total.toLocaleString('en-IN')}`,
+        ...(Number(body.extraAdults || 0) > 0 ? [`👥 *Extra Guests:* ${body.extraAdults} Extra Guest${body.extraAdults > 1 ? 's' : ''}`] : []),
+        ...(body.extraBed ? [`🛏️ *Extra Bed / Rollaway:* Included`] : []),
         ``,
         `🌐 *Guest Portal Access*`,
         `Link: ${portalUrl}`,
@@ -910,11 +913,26 @@ export async function PATCH(request: NextRequest) {
     // Build update data — only update fields that are provided
     const updateData: any = {};
     if (status !== undefined) {
+      if (status === 'CANCELLED' && existingRes.status === 'CHECKED_IN') {
+        const active = await prisma.checkIn.findFirst({ where: { reservationId: id, status: 'ACTIVE' }, select: { id: true } });
+        if (active) {
+          return apiError(new Error('Guest is currently checked in. Please check out first before cancelling this booking.'), 409);
+        }
+      }
       updateData.status = status;
       if (status === 'CHECKED_OUT' && wifiStatus === undefined) {
         updateData.wifiStatus = 'EXPIRED';
+      } else if (status === 'CANCELLED' && wifiStatus === undefined) {
+        updateData.wifiStatus = 'EXPIRED';
       } else if (status === 'CHECKED_IN' && wifiStatus === undefined) {
         updateData.wifiStatus = 'ACTIVE';
+      }
+      if (status === 'CANCELLED' && body.cancelReason) {
+        const reasonStr = String(body.cancelReason).trim();
+        if (reasonStr) {
+          const baseNotes = addOnNotes !== undefined ? addOnNotes : (existingRes.addOnNotes || '');
+          updateData.addOnNotes = `${baseNotes ? baseNotes + '\n' : ''}[CANCELLED: ${reasonStr} on ${new Date().toLocaleString('en-IN')}]`;
+        }
       }
     }
     if (wifiPassword !== undefined) updateData.wifiPassword = wifiPassword;
@@ -933,6 +951,12 @@ export async function PATCH(request: NextRequest) {
     if (billingAddress !== undefined) updateData.billingAddress = billingAddress ? String(billingAddress).trim() : null;
     if (body.adults !== undefined) updateData.adults = Number(body.adults);
     if (body.children !== undefined) updateData.children = Number(body.children);
+    if (body.extraAdults !== undefined) updateData.extraAdults = Number(body.extraAdults) || 0;
+    if (body.extraAdultCharge !== undefined) updateData.extraAdultCharge = Number(body.extraAdultCharge) || 0;
+    if (body.extraChildren !== undefined) updateData.extraChildren = Number(body.extraChildren) || 0;
+    if (body.extraChildCharge !== undefined) updateData.extraChildCharge = Number(body.extraChildCharge) || 0;
+    if (body.extraBed !== undefined) updateData.extraBed = Boolean(body.extraBed);
+    if (body.extraBedCharge !== undefined) updateData.extraBedCharge = Number(body.extraBedCharge) || 0;
     if (body.isOwnerGuest !== undefined) updateData.isOwnerGuest = Boolean(body.isOwnerGuest);
     if (body.ownerVipCode !== undefined) updateData.ownerVipCode = body.ownerVipCode ? String(body.ownerVipCode).trim() : null;
     if (body.ownerName !== undefined) updateData.ownerName = body.ownerName ? String(body.ownerName).trim() : null;
@@ -940,6 +964,17 @@ export async function PATCH(request: NextRequest) {
     if (body.waiveBill !== undefined) {
       updateData.waiveBill = Boolean(body.waiveBill);
       if (body.waiveBill) updateData.dueAmount = 0;
+    }
+    if (body.totalAmount !== undefined || body.advanceAmount !== undefined) {
+      const nextTotal = body.totalAmount !== undefined ? Math.max(0, Number(body.totalAmount) || 0) : (existingRes.totalAmount || 0);
+      const nextAdvance = body.advanceAmount !== undefined ? Math.max(0, Number(body.advanceAmount) || 0) : (existingRes.advanceAmount || 0);
+      updateData.totalAmount = nextTotal;
+      updateData.advanceAmount = nextAdvance;
+      if (!updateData.waiveBill && !existingRes.waiveBill) {
+        updateData.dueAmount = body.dueAmount !== undefined ? Math.max(0, Number(body.dueAmount) || 0) : Math.max(0, nextTotal - nextAdvance);
+      }
+    } else if (body.dueAmount !== undefined && !updateData.waiveBill && !existingRes.waiveBill) {
+      updateData.dueAmount = Math.max(0, Number(body.dueAmount) || 0);
     }
 
     // Handle arrival date modification
@@ -1030,6 +1065,39 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
+    // Handle extra items/charges added to an existing booking
+    const rawExtraItems = Array.isArray(body.extraItems) ? body.extraItems : [];
+    const validExtraItems: Array<{ name: string; qty: number; unitPrice: number; lineTotal: number }> = rawExtraItems
+      .map((item: any) => {
+        const name = String(item?.name || '').trim();
+        const qty = Math.max(1, Number(item?.qty || 1));
+        const unitPrice = Math.max(0, Number(item?.unitPrice || 0));
+        const lineTotal = Math.round(qty * unitPrice * 100) / 100;
+        return { name, qty, unitPrice, lineTotal };
+      })
+      .filter((i: any) => i.name.length > 0 && i.lineTotal > 0);
+
+    const addedExtraTotal = Math.round(validExtraItems.reduce((s, i) => s + i.lineTotal, 0) * 100) / 100;
+    if (addedExtraTotal > 0) {
+      const curTot = updateData.totalAmount !== undefined ? updateData.totalAmount : (existingRes.totalAmount || 0);
+      const curDue = updateData.dueAmount !== undefined ? updateData.dueAmount : (existingRes.dueAmount || 0);
+      updateData.totalAmount = curTot + addedExtraTotal;
+      if (!updateData.waiveBill && !existingRes.waiveBill) {
+        updateData.dueAmount = Math.max(0, curDue + addedExtraTotal);
+      }
+      if (validExtraItems.some((i) => /extra\s*bed|mattress|rollaway/i.test(i.name))) {
+        updateData.extraBed = true;
+        updateData.extraBedCharge = (existingRes.extraBedCharge || 0) + validExtraItems
+          .filter((i) => /extra\s*bed|mattress|rollaway/i.test(i.name))
+          .reduce((s, i) => s + i.lineTotal, 0);
+      }
+      const extraLines = validExtraItems
+        .map((i) => `[EXTRA ADDED: ${i.name} x${i.qty} = ₹${i.lineTotal.toLocaleString('en-IN')} on ${new Date().toLocaleString('en-IN')}]`)
+        .join('\n');
+      const curNotes = updateData.addOnNotes !== undefined ? updateData.addOnNotes : (existingRes.addOnNotes || '');
+      updateData.addOnNotes = (curNotes ? curNotes + '\n' : '') + extraLines;
+    }
+
     // Handle stay extension: update departure date + recalc amounts
     if (departureDate) {
       updateData.departureDate = new Date(departureDate);
@@ -1065,12 +1133,14 @@ export async function PATCH(request: NextRequest) {
       if (resIdType !== undefined) gUpdate.idType = String(resIdType).trim();
       const resIdNum = idNumber || guestData?.idNumber;
       if (resIdNum !== undefined) gUpdate.idNumber = String(resIdNum).trim();
-      const resGst = gstNumber || guestData?.gstNumber;
-      if (resGst !== undefined) gUpdate.gstNumber = String(resGst).trim().toUpperCase();
-      const resComp = companyName || guestData?.companyName;
-      if (resComp !== undefined) gUpdate.companyName = String(resComp).trim();
-      const resBillAddr = billingAddress || guestData?.billingAddress;
-      if (resBillAddr !== undefined) gUpdate.billingAddress = String(resBillAddr).trim();
+      const resNat = body.guestNationality ?? body.nationality ?? guestData?.nationality;
+      if (resNat !== undefined) gUpdate.nationality = String(resNat).trim();
+      const resGst = gstNumber ?? guestData?.gstNumber;
+      if (resGst !== undefined) gUpdate.gstNumber = resGst ? String(resGst).trim().toUpperCase() : null;
+      const resComp = companyName ?? guestData?.companyName;
+      if (resComp !== undefined) gUpdate.companyName = resComp ? String(resComp).trim() : null;
+      const resBillAddr = billingAddress ?? guestData?.billingAddress;
+      if (resBillAddr !== undefined) gUpdate.billingAddress = resBillAddr ? String(resBillAddr).trim() : null;
 
       if (Object.keys(gUpdate).length > 0) {
         await prisma.guest.update({
@@ -1081,16 +1151,22 @@ export async function PATCH(request: NextRequest) {
     }
 
     // C14: room change or new dates must not overlap another booking of the same room
-    if (assignedRoomId || arrivalDate || departureDate) {
-      const roomToCheck = assignedRoomId || existingRes.assignedRoomId || existingRes.rooms?.[0]?.roomId;
-      if (assignedRoomId) {
-        const rm = await prisma.room.findUnique({ where: { id: assignedRoomId }, select: { propertyId: true } });
-        if (!rm || rm.propertyId !== existingRes.propertyId) return apiError(new Error('Room not found in this hotel.'), 404);
-      }
-      if (roomToCheck) {
+    const incomingRooms: Array<{ roomId?: string | null; roomTypeId?: string; ratePerNight?: number; adults?: number; children?: number }> | null =
+      Array.isArray(body.rooms) && body.rooms.length > 0 ? body.rooms : null;
+
+    if (incomingRooms || assignedRoomId || arrivalDate || departureDate) {
+      const roomIdsToCheck = incomingRooms
+        ? Array.from(new Set(incomingRooms.map((r) => r.roomId).filter(Boolean) as string[]))
+        : ([assignedRoomId || existingRes.assignedRoomId || existingRes.rooms?.[0]?.roomId].filter(Boolean) as string[]);
+
+      for (const rmId of roomIdsToCheck) {
+        const rm = await prisma.room.findUnique({ where: { id: rmId }, select: { propertyId: true } });
+        if (!rm || rm.propertyId !== existingRes.propertyId) {
+          return apiError(new Error('Room not found in this hotel.'), 404);
+        }
         const avail = await checkRoomAvailability({
           propertyId: existingRes.propertyId,
-          roomId: roomToCheck,
+          roomId: rmId,
           checkIn: updateData.arrivalDate || existingRes.arrivalDate,
           checkOut: updateData.departureDate || existingRes.departureDate,
           excludeReservationId: id,
@@ -1119,12 +1195,38 @@ export async function PATCH(request: NextRequest) {
       }
     });
 
-    // Handle room assignment & upgrade side effects
-    if (assignedRoomId) {
-      await prisma.reservationRoom.updateMany({
-        where: { reservationId: id },
-        data: { roomId: assignedRoomId }
-      }).catch(() => null);
+    // Handle full rooms array replacement (for Group Booking & multi-room edits)
+    if (incomingRooms) {
+      await prisma.reservationRoom.deleteMany({ where: { reservationId: String(id) } }).catch(() => null);
+      for (const r of incomingRooms) {
+        if (!r.roomId) continue;
+        await prisma.reservationRoom.create({
+          data: {
+            reservationId: String(id),
+            roomId: String(r.roomId),
+            ratePerNight: Number(r.ratePerNight) || 0,
+            adults: Number(r.adults || 1),
+            children: Number(r.children || 0),
+          },
+        }).catch(() => null);
+      }
+    } else if (assignedRoomId) {
+      const existingRoomsCount = existingRes.rooms?.length || 0;
+      if (existingRoomsCount <= 1) {
+        await prisma.reservationRoom.updateMany({
+          where: { reservationId: id },
+          data: { roomId: assignedRoomId }
+        }).catch(() => null);
+      } else {
+        // Multi-room booking: only assign to unassigned slots; never overwrite other already-assigned rooms!
+        const unassignedSlots = existingRes.rooms.filter((r: any) => !r.roomId);
+        if (unassignedSlots.length > 0) {
+          await prisma.reservationRoom.update({
+            where: { id: unassignedSlots[0].id },
+            data: { roomId: assignedRoomId }
+          }).catch(() => null);
+        }
+      }
 
       const activeCheckIn = await prisma.checkIn.findFirst({
         where: { reservationId: id, status: 'ACTIVE' }
@@ -1178,65 +1280,97 @@ export async function PATCH(request: NextRequest) {
 
     // Handle CHECKED_IN status side effects
     if (status === 'CHECKED_IN') {
-      const targetRoomId = updated.assignedRoomId || updated.rooms?.[0]?.roomId;
+      const allAssignedRoomIds = Array.from(new Set([
+        ...(updated.rooms || []).map((r: any) => r.roomId).filter(Boolean),
+        ...(updated.assignedRoomId ? [updated.assignedRoomId] : []),
+      ])) as string[];
+      const targetRoomId = allAssignedRoomIds[0];
       if (!targetRoomId) {
         return apiError(new Error('Cannot check in without an assigned room. Please assign a room first.'), 400);
       }
-      if (targetRoomId) {
-        await prisma.room.update({
-          where: { id: targetRoomId },
-          data: { status: 'OCCUPIED' }
-        }).catch(() => null);
 
-        // Check if an active check-in record exists, if not create one
-        const existingCheckIn = await prisma.checkIn.findFirst({
-          where: { reservationId: id, status: 'ACTIVE' }
-        });
+      await prisma.room.updateMany({
+        where: { id: { in: allAssignedRoomIds } },
+        data: { status: 'OCCUPIED' }
+      }).catch(() => null);
 
-        if (!existingCheckIn) {
+      // Ensure active CheckIn exists for every assigned room
+      const existingCheckIns = await prisma.checkIn.findMany({
+        where: { reservationId: id, status: 'ACTIVE' },
+        select: { roomId: true }
+      });
+      const alreadyCheckedInRoomIds = new Set(existingCheckIns.map((c: any) => c.roomId));
+
+      for (const rmId of allAssignedRoomIds) {
+        if (!alreadyCheckedInRoomIds.has(rmId)) {
           await prisma.checkIn.create({
             data: {
               reservationId: id,
               guestId: updated.guestId,
-              roomId: targetRoomId,
+              roomId: rmId,
               checkedInAt: new Date(),
               expectedCheckoutAt: updated.departureDate || new Date(Date.now() + 86400000),
               status: 'ACTIVE',
             }
           }).catch(() => null);
+        }
+      }
 
-          // Create open Folio if not exists
-          const existingFolio = await prisma.folio.findFirst({
-            where: { deletedAt: null, reservationId: id, status: 'OPEN' }
-          });
-          if (!existingFolio) {
-            const folioNo = `FOL-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
-            await prisma.folio.create({
-              data: {
-                reservationId: id,
-                guestId: updated.guestId,
-                folioNo,
-                openingBalance: 0,
-                totalCharges: updated.totalAmount || 0,
-                totalPayments: updated.advanceAmount || 0,
-                closingBalance: (updated.totalAmount || 0) - (updated.advanceAmount || 0),
-                status: 'OPEN',
-              }
-            }).catch(() => null);
-          }
+      if (existingCheckIns.length === 0) {
+        // Create open Folio if not exists
+        const existingFolio = await prisma.folio.findFirst({
+          where: { deletedAt: null, reservationId: id, status: 'OPEN' }
+        });
+        if (!existingFolio) {
+          const folioNo = `FOL-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+          await prisma.folio.create({
+            data: {
+              reservationId: id,
+              guestId: updated.guestId,
+              folioNo,
+              openingBalance: 0,
+              totalCharges: updated.totalAmount || 0,
+              totalPayments: updated.advanceAmount || 0,
+              closingBalance: (updated.totalAmount || 0) - (updated.advanceAmount || 0),
+              status: 'OPEN',
+            }
+          }).catch(() => null);
         }
       }
     } else if (status === 'CHECKED_OUT') {
-      const targetRoomId = updated.assignedRoomId || updated.rooms?.[0]?.roomId;
-      if (targetRoomId) {
-        await prisma.room.update({
-          where: { id: targetRoomId },
+      const allAssignedRoomIds = Array.from(new Set([
+        ...(updated.rooms || []).map((r: any) => r.roomId).filter(Boolean),
+        ...(updated.assignedRoomId ? [updated.assignedRoomId] : []),
+      ])) as string[];
+      if (allAssignedRoomIds.length > 0) {
+        await prisma.room.updateMany({
+          where: { id: { in: allAssignedRoomIds } },
           data: { status: 'AVAILABLE', housekeepingStatus: 'DIRTY' }
         }).catch(() => null);
       }
       await prisma.checkIn.updateMany({
         where: { reservationId: id, status: 'ACTIVE' },
         data: { status: 'COMPLETED' }
+      }).catch(() => null);
+    } else if (status === 'CANCELLED') {
+      const allAssignedRoomIds = Array.from(new Set([
+        ...(updated.rooms || []).map((r: any) => r.roomId).filter(Boolean),
+        ...(updated.assignedRoomId ? [updated.assignedRoomId] : []),
+      ])) as string[];
+      if (allAssignedRoomIds.length > 0) {
+        await prisma.room.updateMany({
+          where: { id: { in: allAssignedRoomIds }, status: 'RESERVED' },
+          data: { status: 'AVAILABLE' },
+        }).catch(() => null);
+      }
+      await prisma.agentBooking.updateMany({
+        where: { reservationId: id },
+        data: { status: 'CANCELLED' },
+      }).catch(() => null);
+    } else if (status === 'CONFIRMED' || status === 'PENDING') {
+      await prisma.agentBooking.updateMany({
+        where: { reservationId: id, status: 'CANCELLED' },
+        data: { status },
       }).catch(() => null);
     }
 
@@ -1281,6 +1415,35 @@ export async function PATCH(request: NextRequest) {
             });
           }
         }
+      }
+    }
+
+    // Post added extra items to open folio (if guest already has an open folio / is checked in)
+    if (addedExtraTotal > 0) {
+      const openFolio = existingRes.folios?.[0] || await prisma.folio.findFirst({
+        where: { deletedAt: null, reservationId: id, status: 'OPEN' },
+      });
+      if (openFolio) {
+        for (const item of validExtraItems) {
+          await prisma.folioTransaction.create({
+            data: {
+              folioId: openFolio.id,
+              txnType: 'DEBIT',
+              sourceModule: 'HMS',
+              description: `Extra: ${item.name}${item.qty > 1 ? ` (x${item.qty})` : ''}`,
+              debitAmount: item.lineTotal,
+              creditAmount: 0,
+              netAmount: item.lineTotal,
+            },
+          }).catch((err) => console.error('Error posting extra item to folio:', err));
+        }
+        await prisma.folio.update({
+          where: { id: openFolio.id },
+          data: {
+            totalCharges: { increment: addedExtraTotal },
+            closingBalance: { increment: addedExtraTotal },
+          },
+        }).catch((err) => console.error('Error updating folio totals for extra items:', err));
       }
     }
 

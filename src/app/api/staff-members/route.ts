@@ -109,15 +109,20 @@ export async function POST(request: NextRequest) {
         const salt = await bcrypt.genSalt(10);
         const passwordHash = await bcrypt.hash(parsedData.password, salt);
 
-        // Get appropriate role — match designation name first, then fallback
-        const targetDesignation = parsedData.designation || 'Waiter';
+        // Get appropriate role — match designation name first, mapping Restaurant POS to POSSYSTEM
+        const rawDesignation = parsedData.designation || 'Waiter';
+        const isPosOperator = rawDesignation.toLowerCase().includes('restaurant pos') || rawDesignation.toUpperCase() === 'POSSYSTEM';
+        const targetRoleName = isPosOperator ? 'POSSYSTEM' : rawDesignation;
         let role = await tx.role.findFirst({
-          where: { name: targetDesignation }
+          where: { name: targetRoleName }
         });
         if (!role) {
-          // Create the role with the designation name so it persists
+          // Create the role so it persists
           role = await tx.role.create({
-            data: { name: targetDesignation, description: `${targetDesignation} role (auto-created)` }
+            data: {
+              name: targetRoleName,
+              description: isPosOperator ? 'Restaurant POS Terminal Operator' : `${targetRoleName} role (auto-created)`
+            }
           });
         }
 

@@ -41,6 +41,7 @@ interface OwnerVipBookingModalProps {
     mobile?: string;
     email?: string;
   } | null;
+  editingBooking?: any | null;
 }
 
 function generateRandomPin(): string {
@@ -54,6 +55,7 @@ export function OwnerVipBookingModal({
   onCreated,
   initialRoomId,
   initialGuestData,
+  editingBooking,
 }: OwnerVipBookingModalProps) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
@@ -84,6 +86,19 @@ export function OwnerVipBookingModal({
   }, [initialRoomId]);
 
   useEffect(() => {
+    if (isOpen && editingBooking) {
+      const b = editingBooking;
+      const rmId = b.assignedRoomId || b.rooms?.[0]?.roomId;
+      if (rmId) setSelectedRoomId(rmId);
+      setGuestName(`${b.guest?.firstName || ''} ${b.guest?.lastName || ''}`.trim());
+      setMobile(b.guest?.mobile || '');
+      if (b.ownerName) setOwnerName(b.ownerName);
+      if (b.ownerVipCode) setVipPin(b.ownerVipCode);
+      if (b.arrivalDate) setArrivalDate(new Date(b.arrivalDate).toISOString().split('T')[0]);
+      if (b.departureDate) setDepartureDate(new Date(b.departureDate).toISOString().split('T')[0]);
+      setWaiveBill(Boolean(b.waiveBill));
+      return;
+    }
     if (isOpen && initialGuestData) {
       const name = initialGuestData.name || `${initialGuestData.firstName || ''} ${initialGuestData.lastName || ''}`.trim();
       setGuestName(name);
@@ -200,36 +215,59 @@ export function OwnerVipBookingModal({
 
     setSubmitting(true);
     try {
+      const isEdit = Boolean(editingBooking?.id);
       const res = await fetch('/api/hotel/bookings', {
-        method: 'POST',
+        method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          assignedRoomId: selectedRoomId,
-          roomTypeId: selectedRoom?.roomTypeId || 'default',
-          guestData: {
-            firstName: guestName.trim(),
-            mobile: cleanMobile,
-          },
-          arrivalDate: new Date(arrivalDate).toISOString(),
-          departureDate: new Date(departureDate).toISOString(),
-          totalAmount: calculatedTotal,
-          advanceAmount: waiveBill ? calculatedTotal : 0,
-          isOwnerGuest: true,
-          ownerVipCode: cleanPin,
-          ownerName: ownerName.trim() || 'Hotel Owner',
-          ownerBillingType: waiveBill ? 'COMPLIMENTARY' : 'CHARGED_TO_OWNER',
-          waiveBill: waiveBill,
-          status: 'CHECKED_IN',
-          checkInImmediately: true,
-          ratePerNight: baseRate,
-        }),
+        body: JSON.stringify(
+          isEdit
+            ? {
+                id: editingBooking.id,
+                assignedRoomId: selectedRoomId,
+                roomTypeId: selectedRoom?.roomTypeId || 'default',
+                guestFirstName: guestName.trim(),
+                guestMobile: cleanMobile,
+                arrivalDate: new Date(arrivalDate).toISOString(),
+                departureDate: new Date(departureDate).toISOString(),
+                totalAmount: calculatedTotal,
+                advanceAmount: waiveBill ? calculatedTotal : 0,
+                isOwnerGuest: true,
+                ownerVipCode: cleanPin,
+                ownerName: ownerName.trim() || 'Hotel Owner',
+                ownerBillingType: waiveBill ? 'COMPLIMENTARY' : 'CHARGED_TO_OWNER',
+                waiveBill,
+              }
+            : {
+                assignedRoomId: selectedRoomId,
+                roomTypeId: selectedRoom?.roomTypeId || 'default',
+                guestData: {
+                  firstName: guestName.trim(),
+                  mobile: cleanMobile,
+                },
+                arrivalDate: new Date(arrivalDate).toISOString(),
+                departureDate: new Date(departureDate).toISOString(),
+                totalAmount: calculatedTotal,
+                advanceAmount: waiveBill ? calculatedTotal : 0,
+                isOwnerGuest: true,
+                ownerVipCode: cleanPin,
+                ownerName: ownerName.trim() || 'Hotel Owner',
+                ownerBillingType: waiveBill ? 'COMPLIMENTARY' : 'CHARGED_TO_OWNER',
+                waiveBill: waiveBill,
+                status: 'CHECKED_IN',
+                checkInImmediately: true,
+                ratePerNight: baseRate,
+              },
+        ),
       });
 
       const data = await res.json();
       if (data.success || res.ok) {
-        toast.success(`👑 Room ${selectedRoom?.roomNumber} checked in! PIN: ${cleanPin}`, {
-          duration: 6000,
-        });
+        toast.success(
+          isEdit
+            ? `👑 VIP Booking ${editingBooking.bookingNo} updated!`
+            : `👑 Room ${selectedRoom?.roomNumber} checked in! PIN: ${cleanPin}`,
+          { duration: 6000 },
+        );
         onClose();
         onCreated();
       } else {

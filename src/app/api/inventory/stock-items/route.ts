@@ -62,8 +62,13 @@ export async function GET(request: NextRequest) {
       where.name = { contains: search };
     }
     where.isActive = true;
-    if (itemType) {
-      where.itemType = itemType;
+    const itemTypes = itemType && itemType !== 'ALL'
+      ? itemType.split(',').map((t) => t.trim().toUpperCase()).filter(Boolean)
+      : [];
+    if (itemTypes.length === 1) {
+      where.itemType = itemTypes[0];
+    } else if (itemTypes.length > 1) {
+      where.itemType = { in: itemTypes };
     }
 
     const warehouseId = searchParams.get('warehouseId');
@@ -164,11 +169,11 @@ export async function GET(request: NextRequest) {
     }
 
     let filtered = combined;
-    if (itemType && itemType !== 'ALL') {
+    if (itemTypes.length > 0) {
       filtered = filtered.filter(
         (i) =>
-          String(i.itemType || '').toUpperCase() === itemType.toUpperCase() ||
-          String(i.sku || '').toUpperCase() === itemType.toUpperCase()
+          itemTypes.includes(String(i.itemType || '').toUpperCase()) ||
+          itemTypes.includes(String(i.sku || '').toUpperCase())
       );
     }
 

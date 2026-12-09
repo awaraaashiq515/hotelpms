@@ -272,7 +272,11 @@ export default function LoginPage() {
       ) {
         const propCode = data.user.propertyCode?.toLowerCase();
         router.push(propCode ? `/kitchen-portal/${propCode}` : '/kitchen-portal');
-      } else if (role === 'POSSYSTEM') {
+      } else if (
+        role === 'POSSYSTEM' ||
+        role.toLowerCase().includes('restaurant pos') ||
+        (data.user.designation && data.user.designation.toLowerCase().includes('restaurant pos'))
+      ) {
         const propCode = data.user.propertyCode;
         router.push(propCode ? `/${propCode}/billing` : '/operations');
       } else {

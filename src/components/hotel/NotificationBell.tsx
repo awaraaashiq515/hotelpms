@@ -83,6 +83,9 @@ export function getNotificationRoute(type: string, title: string, message: strin
       if (rawLink) {
         return sanitizeLink(rawLink);
       }
+      if (meta.taskId && meta.type !== 'ROOM_SERVICE') {
+        return '/hotel/guest-requests';
+      }
     } catch (e) {
       // Ignore JSON error
     }
@@ -99,6 +102,9 @@ export function getNotificationRoute(type: string, title: string, message: strin
   }
   if (text.includes('check-in') || text.includes('checkin') || text.includes('checking in')) {
     return '/hotel/bookings';
+  }
+  if (text.includes('housekeeping request') || text.includes('guest request')) {
+    return '/hotel/guest-requests';
   }
   if (text.includes('housekeeping') || text.includes('clean') || text.includes('dirty') || text.includes('broom')) {
     return '/hotel/housekeeping';
@@ -274,6 +280,7 @@ export function NotificationBell() {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const prevCountRef = useRef<number>(0);
+  const seenIdsRef = useRef<Set<string>>(new Set());
   const isFirstLoadRef = useRef<boolean>(true);
 
   /** Play a soft chime using Web Audio API — no external sound file needed */
@@ -311,23 +318,63 @@ export function NotificationBell() {
         const newCount = newNotifs.length;
         setUnreadCount(newCount);
 
-        // Play sound when any new notification arrives (skip on first page load)
-        if (!isFirstLoadRef.current && newCount > prevCountRef.current) {
-          const hasAgentBooking = newNotifs.some(n => n.type === 'AGENT_BOOKING' || n.title.toLowerCase().includes('agent'));
-          if (hasAgentBooking) {
-            playNotificationSound('agent_booking', 1.3);
-            const latestAgent = newNotifs.find(n => n.type === 'AGENT_BOOKING' || n.title.toLowerCase().includes('agent'));
-            if (latestAgent) {
-              toast.info(latestAgent.title || '🔔 New Agent Booking Received!', {
-                description: latestAgent.message,
+        // Play sound & show rich popup when any new notification arrives (skip on first page load)
+        const newlyArrived = isFirstLoadRef.current
+          ? []
+          : newNotifs.filter((n) => !seenIdsRef.current.has(n.id));
+
+        newNotifs.forEach((n) => seenIdsRef.current.add(n.id));
+
+        if (!isFirstLoadRef.current && newlyArrived.length > 0) {
+          let playedSound = false;
+
+          for (const n of newlyArrived) {
+            const titleLower = (n.title || '').toLowerCase();
+            if (n.type === 'AGENT_BOOKING' || titleLower.includes('agent')) {
+              if (!playedSound) {
+                playNotificationSound('agent_booking', 1.3);
+                playedSound = true;
+              }
+              toast.info(n.title || '🔔 New Agent Booking Received!', {
+                description: n.message,
                 duration: 8000,
                 action: {
                   label: 'View Booking',
                   onClick: () => router.push('/hotel/agent-bookings'),
                 },
               });
+            } else if (n.type === 'ROOM_SERVICE_ORDER' || titleLower.includes('room service') || titleLower.includes('room order') || titleLower.includes('housekeeping request')) {
+              const targetRoute = getNotificationRoute(n.type, n.title, n.message, n.metadata);
+              const isGuestReq = targetRoute === '/hotel/guest-requests';
+              if (!playedSound) {
+                playNotificationSound('booking', 1.2);
+                playedSound = true;
+              }
+              toast.info(n.title || (isGuestReq ? '🧹 New Guest Request!' : '🛎️ New Room Service Order!'), {
+                description: n.message,
+                duration: 9000,
+                action: {
+                  label: isGuestReq ? 'View Requests' : 'View Room Orders',
+                  onClick: () => router.push(targetRoute),
+                },
+              });
+            } else if (n.type === 'KITCHEN' || titleLower.includes('table order') || titleLower.includes('kot')) {
+              if (!playedSound) {
+                playNotificationSound('booking', 1.2);
+                playedSound = true;
+              }
+              toast.info(n.title || '🍽️ New Restaurant Table Order!', {
+                description: n.message,
+                duration: 9000,
+                action: {
+                  label: 'View Tables',
+                  onClick: () => router.push('/hotel/pos/tables'),
+                },
+              });
             }
-          } else {
+          }
+
+          if (!playedSound) {
             playNotificationSound('ding');
           }
         }
@@ -345,7 +392,7 @@ export function NotificationBell() {
   useEffect(() => {
     const controller = new AbortController();
     fetchNotifications(controller.signal);
-    const interval = setInterval(() => fetchNotifications(controller.signal), 15000);
+    const interval = setInterval(() => fetchNotifications(controller.signal), 8000);
     return () => {
       controller.abort();
       clearInterval(interval);

@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { 
   Users, UserPlus, Search, Edit, Trash2, ShieldCheck, 
   ShieldAlert, RefreshCw, X, Check, Plus, Phone, Mail, 
-  Key, Briefcase, Building, Eye, EyeOff, Lock, Tablet, ChefHat
+  Key, Briefcase, Building, Eye, EyeOff, Lock, Tablet, ChefHat, Monitor
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { StaffMemberForm } from '@/components/forms/staff-member-form';
@@ -156,6 +156,31 @@ export default function StaffManagement({ properties }: StaffManagementProps) {
       phone: '',
       posPin: '',
       designation: 'Kitchen Staff',
+      vehicleNumber: '',
+      vehicleType: 'BIKE',
+      deliveryLocation: '',
+      deliveryRadius: '5.0',
+    });
+    setModalError('');
+    setShowPassword(false);
+    setShowModal(true);
+  };
+
+  const openRestaurantPosModal = () => {
+    setEditingUser(null);
+    const preferredProp =
+      properties.find(p => p.id === currentUser?.propertyId) ||
+      properties.find(p => p.type === 'RESTAURANT') ||
+      properties[0];
+    setFormData({
+      fullName: '',
+      email: '',
+      password: '',
+      roleName: 'POSSYSTEM',
+      propertyId: preferredProp?.id || '',
+      phone: '',
+      posPin: '',
+      designation: 'Restaurant POS',
       vehicleNumber: '',
       vehicleType: 'BIKE',
       deliveryLocation: '',
@@ -403,6 +428,14 @@ export default function StaffManagement({ properties }: StaffManagementProps) {
 
         {/* Action Buttons: perfectly aligned side-by-side with uniform height */}
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+          <button
+            type="button"
+            onClick={openRestaurantPosModal}
+            className="flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 hover:border-emerald-400 text-emerald-200 hover:text-white text-xs font-bold transition-all shadow-sm active:scale-[0.98] whitespace-nowrap"
+          >
+            <Monitor size={15} className="text-emerald-400" />
+            <span>Add Restaurant POS</span>
+          </button>
           <button
             type="button"
             onClick={openKitchenStaffModal}

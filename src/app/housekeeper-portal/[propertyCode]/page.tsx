@@ -336,6 +336,8 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
   }
   const [stockItems, setStockItems] = useState<StockItemRecord[]>([])
   const [stockItemsLoading, setStockItemsLoading] = useState(false)
+  const [laundryStockItems, setLaundryStockItems] = useState<StockItemRecord[]>([])
+  const [laundryStockLoading, setLaundryStockLoading] = useState(false)
   const [hkStockRequests, setHkStockRequests] = useState<any[]>([])
   const [hkRequestsLoading, setHkRequestsLoading] = useState(false)
   const [submittingHkRequest, setSubmittingHkRequest] = useState(false)
@@ -611,20 +613,65 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
     try {
       const headers: HeadersInit = {}
       if (wtToken) headers['Authorization'] = `Bearer ${wtToken}`
-      const url = propertyCode 
+      const roomUrl = propertyCode
         ? `/api/hotel/room-service?propertyCode=${encodeURIComponent(propertyCode)}`
         : '/api/hotel/room-service'
-      const res = await fetch(url, { headers, cache: 'no-store' })
-      if (res.ok) {
-        const data = await res.json()
-        setHkOrders(data.data || [])
+      const tableParams = new URLSearchParams({ showAll: 'true' })
+      if (propertyCode) tableParams.set('propertyCode', propertyCode)
+      if (user?.property?.id) tableParams.set('propertyId', user.property.id)
+      const tableUrl = `/api/tables?${tableParams.toString()}`
+
+      const [roomRes, tableRes] = await Promise.all([
+        fetch(roomUrl, { headers, cache: 'no-store' }),
+        fetch(tableUrl, { headers, cache: 'no-store' }).catch(() => null),
+      ])
+
+      const combined: any[] = []
+      if (roomRes.ok) {
+        const data = await roomRes.json()
+        if (Array.isArray(data.data)) {
+          combined.push(...data.data.map((o: any) => ({ ...o, sourceType: 'ROOM' })))
+        }
       }
+      if (tableRes && tableRes.ok) {
+        const tData = await tableRes.json()
+        if (Array.isArray(tData.data)) {
+          for (const t of tData.data) {
+            const ao = t.activeOrder
+            if (!ao) continue
+            combined.push({
+              id: ao.id,
+              sourceType: 'TABLE',
+              orderType: 'DINE_IN',
+              orderNo: ao.orderNo || `#${ao.id.slice(-6)}`,
+              roomNumber: null,
+              tableNo: t.name,
+              guestName: t.floor?.name ? `Dine-In (${t.floor.name})` : 'Restaurant Dine-In',
+              status: ao.status || 'OPEN',
+              totalAmount: Number(ao.grandTotal || ao.amount || 0),
+              items: (ao.items || []).map((i: any) => ({
+                id: i.id,
+                name: i.product?.name || i.name || 'Item',
+                quantity: i.quantity || 1,
+                unitPrice: i.unitPrice || 0,
+                totalAmount: i.totalAmount || (i.unitPrice || 0) * (i.quantity || 1),
+              })),
+              servedBy: ao.servedBy ? { id: ao.servedBy.id, name: ao.servedBy.fullName } : null,
+              staffMember: ao.staffMember || null,
+              createdAt: ao.createdAt,
+            })
+          }
+        }
+      }
+
+      combined.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      setHkOrders(combined)
     } catch (err) {
       console.error('Error fetching housekeeper orders:', err)
     } finally {
       if (!silent) setHkOrdersLoading(false)
     }
-  }, [wtToken, propertyCode])
+  }, [wtToken, propertyCode, user?.property?.id])
 
   useEffect(() => {
     if (user && wtToken && activeTab === 'orders') {
@@ -1110,12 +1157,12 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
     }
   }
 
-  /* ── Inventory: Fetch stock items from server ── */
+  /* ── Inventory: Fetch housekeeping stock items from server ── */
   const fetchStockItems = useCallback(async () => {
     if (!user?.property?.id) return
     setStockItemsLoading(true)
     try {
-      const res = await fetch(`/api/inventory/stock-items?propertyId=${user.property.id}`, {
+      const res = await fetch(`/api/inventory/stock-items?propertyId=${user.property.id}&itemType=HOUSEKEEPING`, {
         headers: { Authorization: `Bearer ${wtToken}` },
       })
       if (res.ok) {
@@ -1123,10 +1170,26 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
         setStockItems(data.data || data || [])
         // Reset counters when items load
         setRoomItemCounters({})
-        setLaundryCounters({})
       }
     } catch { /* silent */ }
     finally { setStockItemsLoading(false) }
+  }, [user, wtToken])
+
+  /* ── Laundry: Fetch dedicated LAUNDRY category stock items ── */
+  const fetchLaundryStockItems = useCallback(async () => {
+    if (!user?.property?.id) return
+    setLaundryStockLoading(true)
+    try {
+      const res = await fetch(`/api/inventory/stock-items?propertyId=${user.property.id}&itemType=LAUNDRY`, {
+        headers: { Authorization: `Bearer ${wtToken}` },
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setLaundryStockItems(data.data || data || [])
+        setLaundryCounters({})
+      }
+    } catch { /* silent */ }
+    finally { setLaundryStockLoading(false) }
   }, [user, wtToken])
 
   /* ── Inventory: Seed default stock items ── */
@@ -1137,7 +1200,7 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
       const res = await fetch('/api/inventory/seed', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${wtToken}` },
-        body: JSON.stringify({ propertyId: user.property.id })
+        body: JSON.stringify({ propertyId: user.property.id, itemType: 'HOUSEKEEPING' })
       })
       if (res.ok) {
         toast.success('✨ Default housekeeping inventory items added!')
@@ -1148,6 +1211,27 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
       }
     } catch { toast.error('Error seeding inventory') }
     finally { setStockItemsLoading(false) }
+  }
+
+  /* ── Laundry: Seed default LAUNDRY & LINEN stock items ── */
+  const seedLaundryStockItems = async () => {
+    if (!user?.property?.id) return
+    setLaundryStockLoading(true)
+    try {
+      const res = await fetch('/api/inventory/seed', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${wtToken}` },
+        body: JSON.stringify({ propertyId: user.property.id, itemType: 'LAUNDRY' })
+      })
+      if (res.ok) {
+        toast.success('🧺 Default Laundry & Linen items added!')
+        playSuccessChime()
+        fetchLaundryStockItems()
+      } else {
+        toast.error('Failed to seed laundry items')
+      }
+    } catch { toast.error('Error seeding laundry items') }
+    finally { setLaundryStockLoading(false) }
   }
 
   /* ── Inventory: Submit items placed in a room ── */
@@ -1336,7 +1420,7 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
         setLaundryRoom('')
         setLaundryModalRoom(null) // Close room laundry modal if open
         fetchLaundryLogs()
-        fetchStockItems()
+        fetchLaundryStockItems()
       } else {
         const err = await res.json()
         toast.error(err.message || 'Failed to log laundry')
@@ -1365,7 +1449,10 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
       if (user && wtToken) fetchStockItems()
       fetchHkStockRequests()
     } else if (activeTab === 'rooms') {
-      if (user && wtToken) fetchStockItems()
+      if (user && wtToken) {
+        fetchStockItems()
+        fetchLaundryStockItems()
+      }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, wtToken, activeTab, fetchHkStockRequests])
@@ -1469,7 +1556,7 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
   // Load stock + laundry logs when opening laundry tab
   useEffect(() => {
     if (user && wtToken && activeTab === 'laundry') {
-      fetchStockItems();
+      fetchLaundryStockItems();
       fetchLaundryLogs();
       fetchHkLaundryExtras();
     }
@@ -1589,6 +1676,25 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           <button
+            onClick={() => setActiveTab('orders')}
+            style={{
+              background: activeTab === 'orders' ? 'rgba(16,185,129,0.28)' : 'rgba(16,185,129,0.14)',
+              border: activeTab === 'orders' ? '1px solid rgba(52,211,153,0.7)' : '1px solid rgba(16,185,129,0.35)',
+              borderRadius: 10,
+              padding: '5px 8px',
+              color: '#34d399',
+              fontSize: 10,
+              fontWeight: 800,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 3,
+            }}
+            title="View All Running Orders (Rooms & Tables)"
+          >
+            📋 Orders
+          </button>
+          <button
             onClick={() => {
               setOrderModalInitialRoom('')
               setShowOrderModal(true)
@@ -1666,12 +1772,12 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
 
               {/* Floor Segment Filter Bar */}
               {floors.length > 2 && (
-                <div style={{ display: 'flex', gap: 5, overflowX: 'auto', marginBottom: 8, scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch', paddingBottom: 2 }}>
+                <div style={{ display: 'flex', gap: 6, overflowX: 'auto', marginBottom: 8, scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch', paddingBottom: 2 }}>
                   {floors.map(fl => {
                     const isFActive = selectedFloor === fl
                     return (
                       <button key={fl} onClick={() => setSelectedFloor(fl ?? 'ALL')}
-                        style={{ flexShrink: 0, padding: '4px 9px', borderRadius: 8, fontSize: 8.5, fontWeight: 900, cursor: 'pointer', fontFamily: 'inherit', border: isFActive ? '1px solid rgba(124,58,237,0.4)' : '1px solid rgba(255,255,255,0.05)', background: isFActive ? 'rgba(124,58,237,0.15)' : 'rgba(255,255,255,0.02)', color: isFActive ? '#c084fc' : '#64748b', textTransform: 'uppercase', letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
+                        style={{ flexShrink: 0, padding: '6px 12px', borderRadius: 10, fontSize: 10.5, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', border: isFActive ? '1px solid rgba(124,58,237,0.5)' : '1px solid rgba(255,255,255,0.08)', background: isFActive ? 'rgba(124,58,237,0.18)' : 'rgba(255,255,255,0.03)', color: isFActive ? '#c084fc' : '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
                         🏢 {fl === 'ALL' ? 'All Floors' : `Floor ${fl}`}
                       </button>
                     )
@@ -1680,13 +1786,13 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
               )}
 
               {/* Horizontal filter scroll chips */}
-              <div style={{ display: 'flex', gap: 5, overflowX: 'auto', paddingBottom: 8, scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' }}>
+              <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 10, scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' }}>
                 {['ALL', ...HK_STATUS_KEYS].map(s => {
                   const cfg = HK_STATUS[s]
                   const isActive = filterStatus === s
                   return (
                     <button key={s} onClick={() => setFilterStatus(s)}
-                      style={{ flexShrink: 0, padding: '4px 10px', borderRadius: 999, fontSize: 9.5, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', border: isActive ? `1.5px solid ${cfg?.color || '#6366f1'}` : '1.5px solid rgba(255,255,255,0.06)', background: isActive ? (cfg ? cfg.bg : 'rgba(124,58,237,0.15)') : 'rgba(255,255,255,0.02)', color: isActive ? (cfg?.color || '#a78bfa') : '#64748b', transition: 'all 0.15s', whiteSpace: 'nowrap' }}>
+                      style={{ flexShrink: 0, padding: '6px 12px', borderRadius: 999, fontSize: 11, fontWeight: 800, cursor: 'pointer', fontFamily: 'inherit', border: isActive ? `1.5px solid ${cfg?.color || '#6366f1'}` : '1.5px solid rgba(255,255,255,0.08)', background: isActive ? (cfg ? cfg.bg : 'rgba(124,58,237,0.18)') : 'rgba(255,255,255,0.03)', color: isActive ? (cfg?.color || '#a78bfa') : '#94a3b8', transition: 'all 0.15s', whiteSpace: 'nowrap' }}>
                       {cfg?.emoji} {cfg?.label || 'All Rooms'}
                     </button>
                   )
@@ -1701,7 +1807,7 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
                 Loading hotel rooms…
               </div>
             ) : (
-              <div style={{ padding: '0 10px calc(80px + env(safe-area-inset-bottom, 0px))', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(148px, 1fr))', gap: 8 }}>
+              <div style={{ padding: '0 12px calc(88px + env(safe-area-inset-bottom, 0px))', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(215px, 1fr))', gap: 10 }}>
                 {filteredRooms.length === 0 ? (
                   <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '50px 0', color: '#475569', fontSize: 12 }}>No hotel rooms match the criteria.</div>
                 ) : filteredRooms.map(room => {
@@ -1739,7 +1845,7 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
                       )}
 
                       {/* Card Top: Room number + floor + status */}
-                      <div style={{ padding: '10px 10px 6px', position: 'relative', zIndex: 1, flex: 1 }} onClick={() => {
+                      <div style={{ padding: '12px 12px 8px', position: 'relative', zIndex: 1, flex: 1 }} onClick={() => {
                         if (room.housekeepingStatus === 'DIRTY') {
                           setChecklistRoom(room); setChecklistTicks(Array(CLEAN_STEPS.length).fill(false)); setItemStatuses({}); setChecklistStep(0)
                         } else {
@@ -1748,29 +1854,29 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
                       }}>
 
                         {/* Room Number Row */}
-                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 4 }}>
-                          <div style={{ minWidth: 0, flex: 1, marginRight: 4 }}>
-                            <div style={{ fontSize: 20, fontWeight: 900, color: '#f8fafc', letterSpacing: '-0.03em', lineHeight: 1 }}>{room.roomNumber}</div>
-                            <div style={{ fontSize: 8, color: '#64748b', fontWeight: 700, marginTop: 2, textTransform: 'uppercase', letterSpacing: '0.04em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 6 }}>
+                          <div style={{ minWidth: 0, flex: 1, marginRight: 6 }}>
+                            <div style={{ fontSize: 22, fontWeight: 900, color: '#f8fafc', letterSpacing: '-0.03em', lineHeight: 1.05 }}>{room.roomNumber}</div>
+                            <div style={{ fontSize: 9.5, color: '#94a3b8', fontWeight: 700, marginTop: 3, textTransform: 'uppercase', letterSpacing: '0.04em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {room.floor ? `Floor ${room.floor} · ` : ''}{room.roomType.name}
                             </div>
                           </div>
-                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3, flexShrink: 0 }}>
-                            {room.isVIP && <span style={{ background: 'linear-gradient(135deg,#fbbf24,#f59e0b)', color: '#000', fontSize: 7.5, fontWeight: 900, padding: '2px 5px', borderRadius: 5, letterSpacing: '0.03em' }}>⭐ VIP</span>}
-                            {hasTasks && <div style={{ width: 7, height: 7, borderRadius: '50%', background: '#fbbf24', boxShadow: '0 0 8px #fbbf24', animation: 'pulse 1.5s infinite' }} />}
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
+                            {room.isVIP && <span style={{ background: 'linear-gradient(135deg,#fbbf24,#f59e0b)', color: '#000', fontSize: 8.5, fontWeight: 900, padding: '2px 6px', borderRadius: 6, letterSpacing: '0.03em' }}>⭐ VIP</span>}
+                            {hasTasks && <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#fbbf24', boxShadow: '0 0 8px #fbbf24', animation: 'pulse 1.5s infinite' }} />}
                           </div>
                         </div>
 
                         {/* Status Chip */}
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 8.5, fontWeight: 900, padding: '2px 8px', borderRadius: 999, background: hkCfg.bg, color: hkCfg.color, border: `1px solid ${hkCfg.border}`, marginBottom: 5, letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 10.5, fontWeight: 900, padding: '3px 10px', borderRadius: 999, background: hkCfg.bg, color: hkCfg.color, border: `1px solid ${hkCfg.border}`, marginBottom: 6, letterSpacing: '0.02em', whiteSpace: 'nowrap' }}>
                           {hkCfg.emoji} {hkCfg.label}
                         </span>
 
                         {/* Guest chip - visible */}
                         {guest && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'rgba(96,165,250,0.1)', border: '1px solid rgba(96,165,250,0.2)', borderRadius: 7, padding: '2px 6px', marginBottom: 4, minWidth: 0 }}>
-                            <span style={{ fontSize: 8, flexShrink: 0 }}>👤</span>
-                            <span style={{ fontSize: 8.5, color: '#93c5fd', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{guest.firstName} {guest.lastName}</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'rgba(96,165,250,0.1)', border: '1px solid rgba(96,165,250,0.2)', borderRadius: 8, padding: '4px 8px', marginBottom: 5, minWidth: 0 }}>
+                            <span style={{ fontSize: 10, flexShrink: 0 }}>👤</span>
+                            <span style={{ fontSize: 10, color: '#93c5fd', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{guest.firstName} {guest.lastName}</span>
                           </div>
                         )}
 
@@ -1799,24 +1905,24 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
                         )}
                       </div>
 
-                      {/* Quick Action Buttons — full width bottom strip */}
-                      <div style={{ display: 'flex', borderTop: `1px solid ${hkCfg.border}`, background: 'rgba(0,0,0,0.3)', width: '100%' }} onClick={e => e.stopPropagation()}>
+                      {/* Quick Action Buttons — clean 2x2 mobile-app button grid */}
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: '8px 10px 10px', borderTop: `1px solid ${hkCfg.border}`, background: 'rgba(0,0,0,0.32)', position: 'relative', zIndex: 1 }} onClick={e => e.stopPropagation()}>
                         <button onClick={() => updateHKStatus(room.id, 'DIRTY')}
-                          style={{ flex: 1, minWidth: 0, padding: '8px 0', borderRight: '1px solid rgba(255,255,255,0.06)', fontSize: 8.5, fontWeight: 900, background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', fontFamily: 'inherit', letterSpacing: '0.01em', whiteSpace: 'nowrap' }}>
+                          style={{ padding: '8px 6px', borderRadius: 10, fontSize: 11, fontWeight: 800, background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.25)', color: '#f87171', cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, whiteSpace: 'nowrap' }}>
                           🧹 Dirty
                         </button>
                         <button onClick={() => { setChecklistRoom(room); setChecklistTicks(Array(CLEAN_STEPS.length).fill(false)); setItemStatuses({}); setChecklistStep(0) }}
-                          style={{ flex: 1.2, minWidth: 0, padding: '8px 0', fontSize: 8.5, fontWeight: 900, background: room.housekeepingStatus === 'DIRTY' ? 'linear-gradient(90deg,rgba(16,185,129,0.25),rgba(5,150,105,0.25))' : 'none', border: 'none', color: '#34d399', cursor: 'pointer', fontFamily: 'inherit', letterSpacing: '0.01em', whiteSpace: 'nowrap' }}>
+                          style={{ padding: '8px 6px', borderRadius: 10, fontSize: 11, fontWeight: 800, background: room.housekeepingStatus === 'DIRTY' ? 'linear-gradient(135deg,rgba(16,185,129,0.3),rgba(5,150,105,0.25))' : 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.3)', color: '#34d399', cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, whiteSpace: 'nowrap' }}>
                           ✅ Clean
                         </button>
                         <button onClick={() => { setOrderModalInitialRoom(room.roomNumber); setShowOrderModal(true) }}
-                          style={{ flex: 1.1, minWidth: 0, padding: '8px 0', fontSize: 8.5, fontWeight: 900, background: 'rgba(234,88,12,0.12)', border: 'none', borderLeft: '1px solid rgba(255,255,255,0.06)', color: '#fb923c', cursor: 'pointer', fontFamily: 'inherit', letterSpacing: '0.01em', whiteSpace: 'nowrap' }}
+                          style={{ padding: '8px 6px', borderRadius: 10, fontSize: 11, fontWeight: 800, background: 'rgba(234,88,12,0.15)', border: '1px solid rgba(234,88,12,0.35)', color: '#fb923c', cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, whiteSpace: 'nowrap' }}
                           title="Place Food / Amenity Order">
                           🍽️ Order
                         </button>
                         <button onClick={() => { setSelectedRoom(room); setActiveMaintTickets([]) }}
-                          style={{ flex: 0.8, minWidth: 0, padding: '8px 0', fontSize: 8.5, fontWeight: 900, background: 'none', border: 'none', borderLeft: '1px solid rgba(255,255,255,0.06)', color: '#94a3b8', cursor: 'pointer', fontFamily: 'inherit', letterSpacing: '0.01em', whiteSpace: 'nowrap' }}>
-                          ⋯ More
+                          style={{ padding: '8px 6px', borderRadius: 10, fontSize: 11, fontWeight: 800, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#cbd5e1', cursor: 'pointer', fontFamily: 'inherit', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+                          ⋯ Details
                         </button>
                       </div>
                     </div>
@@ -2076,8 +2182,8 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
                                 {st.label}
                               </span>
                             </div>
-                            <div style={{ fontSize: 10, color: '#f97316', fontWeight: 800, marginTop: 2 }}>
-                              {order.roomNumber ? `🛏️ Room ${order.roomNumber}` : (order.tableNo ? `🍽️ ${order.tableNo}` : 'Room Service')}
+                            <div style={{ fontSize: 10, color: order.sourceType === 'TABLE' ? '#22d3ee' : '#f97316', fontWeight: 800, marginTop: 2 }}>
+                              {order.roomNumber ? `🛏️ Room ${order.roomNumber}` : (order.tableNo ? `🍽️ Table ${order.tableNo}` : 'Room Service')}
                               {order.guestName ? ` · ${order.guestName}` : ''}
                             </div>
                           </div>
@@ -2950,22 +3056,22 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
                 <div style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: 12, padding: '10px 12px', marginBottom: 12 }}>
                   <div style={{ fontSize: 8.5, fontWeight: 900, color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 8, display: 'flex', justifyContent: 'space-between' }}>
                     <span>Items Collected</span>
-                    <span style={{ color: '#475569', fontWeight: 600 }}>From inventory stock</span>
+                    <span style={{ color: '#22d3ee', fontWeight: 700 }}>Laundry &amp; Linen Category</span>
                   </div>
 
-                  {stockItemsLoading ? (
-                    <div style={{ textAlign: 'center', padding: '14px 0', color: '#475569', fontSize: 10 }}>Loading items…</div>
-                  ) : stockItems.length === 0 ? (
+                  {laundryStockLoading ? (
+                    <div style={{ textAlign: 'center', padding: '14px 0', color: '#475569', fontSize: 10 }}>Loading laundry items…</div>
+                  ) : laundryStockItems.length === 0 ? (
                     <div style={{ textAlign: 'center', padding: '14px 0', color: '#64748b', fontSize: 10 }}>
-                      <div style={{ marginBottom: 8 }}>No stock items found in inventory.</div>
-                      <button onClick={seedStockItems} disabled={stockItemsLoading}
+                      <div style={{ marginBottom: 8 }}>No Laundry &amp; Linen items found in this category.</div>
+                      <button onClick={seedLaundryStockItems} disabled={laundryStockLoading}
                         style={{ padding: '7px 12px', borderRadius: 8, background: 'linear-gradient(135deg, #06b6d4, #0891b2)', border: 'none', color: '#fff', fontSize: 9.5, fontWeight: 900, cursor: 'pointer', fontFamily: 'inherit' }}>
-                        ✨ Add Default Housekeeping Stock Items
+                        ✨ Add Default Laundry &amp; Linen Items
                       </button>
                     </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {stockItems.map(item => {
+                      {laundryStockItems.map(item => {
                         const qty = laundryCounters[item.id] || 0
                         return (
                           <div key={item.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, background: qty > 0 ? 'rgba(6,182,212,0.08)' : 'rgba(255,255,255,0.02)', border: `1px solid ${qty > 0 ? 'rgba(6,182,212,0.2)' : 'rgba(255,255,255,0.05)'}`, borderRadius: 10, padding: '8px 10px', transition: 'all 0.15s' }}>
@@ -4163,19 +4269,19 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
 
             {/* Items list with + / - buttons */}
             <div style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: 14, padding: '10px 12px', marginBottom: 14 }}>
-              {stockItemsLoading ? (
-                <div style={{ textAlign: 'center', padding: '16px 0', color: '#475569', fontSize: 11 }}>Loading stock items…</div>
-              ) : stockItems.length === 0 ? (
+              {laundryStockLoading ? (
+                <div style={{ textAlign: 'center', padding: '16px 0', color: '#475569', fontSize: 11 }}>Loading laundry items…</div>
+              ) : laundryStockItems.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '16px 0', color: '#64748b', fontSize: 11 }}>
-                  <div style={{ marginBottom: 8 }}>No stock items found in inventory.</div>
-                  <button onClick={seedStockItems} disabled={stockItemsLoading}
+                  <div style={{ marginBottom: 8 }}>No Laundry &amp; Linen items found in inventory.</div>
+                  <button onClick={seedLaundryStockItems} disabled={laundryStockLoading}
                     style={{ padding: '7px 12px', borderRadius: 8, background: 'linear-gradient(135deg, #06b6d4, #0891b2)', border: 'none', color: '#fff', fontSize: 9.5, fontWeight: 900, cursor: 'pointer', fontFamily: 'inherit' }}>
-                    ✨ Add Default Housekeeping Stock Items
+                    ✨ Add Default Laundry &amp; Linen Items
                   </button>
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 7, maxHeight: 300, overflowY: 'auto' }}>
-                  {stockItems.map(item => {
+                  {laundryStockItems.map(item => {
                     const qty = laundryCounters[item.id] || 0
                     return (
                       <div key={item.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, background: qty > 0 ? 'rgba(6,182,212,0.1)' : 'rgba(255,255,255,0.02)', border: `1px solid ${qty > 0 ? 'rgba(6,182,212,0.3)' : 'rgba(255,255,255,0.05)'}`, borderRadius: 10, padding: '8px 11px', transition: 'all 0.15s' }}>
@@ -4343,19 +4449,19 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
                           Tap + to log each item collected for laundry
                         </div>
 
-                        {stockItemsLoading ? (
-                          <div style={{ textAlign: 'center', padding: '12px 0', color: '#475569', fontSize: 10 }}>Loading items…</div>
-                        ) : stockItems.length === 0 ? (
+                        {laundryStockLoading ? (
+                          <div style={{ textAlign: 'center', padding: '12px 0', color: '#475569', fontSize: 10 }}>Loading laundry items…</div>
+                        ) : laundryStockItems.length === 0 ? (
                           <div style={{ textAlign: 'center', padding: '10px 0' }}>
-                            <div style={{ fontSize: 9.5, color: '#475569', marginBottom: 8 }}>No stock items in inventory.</div>
-                            <button onClick={seedStockItems} disabled={stockItemsLoading}
+                            <div style={{ fontSize: 9.5, color: '#475569', marginBottom: 8 }}>No Laundry &amp; Linen items in inventory.</div>
+                            <button onClick={seedLaundryStockItems} disabled={laundryStockLoading}
                               style={{ padding: '7px 12px', borderRadius: 8, background: 'linear-gradient(135deg,#f87171,#dc2626)', border: 'none', color: '#fff', fontSize: 9.5, fontWeight: 900, cursor: 'pointer', fontFamily: 'inherit' }}>
-                              ✨ Add Default Items
+                              ✨ Add Default Laundry &amp; Linen Items
                             </button>
                           </div>
                         ) : (
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                            {stockItems.map(item => {
+                            {laundryStockItems.map(item => {
                               const qty = laundryCounters[item.id] || 0
                               return (
                                 <div key={item.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, background: qty > 0 ? 'rgba(239,68,68,0.08)' : 'rgba(255,255,255,0.02)', border: `1px solid ${qty > 0 ? 'rgba(239,68,68,0.25)' : 'rgba(255,255,255,0.06)'}`, borderRadius: 10, padding: '8px 10px', transition: 'all 0.15s' }}>
@@ -4522,7 +4628,7 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
                         </span>
                       </div>
                       <div style={{ padding: '8px 14px', display: 'flex', flexDirection: 'column', gap: 5 }}>
-                        {stockItems.filter(item => (laundryCounters[item.id] || 0) > 0).map(item => (
+                        {laundryStockItems.filter(item => (laundryCounters[item.id] || 0) > 0).map(item => (
                           <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span style={{ fontSize: 10.5, color: '#94a3b8', fontWeight: 600 }}>{item.name}</span>
                             <span style={{ fontSize: 11, fontWeight: 900, color: '#f87171' }}>× {laundryCounters[item.id]}</span>

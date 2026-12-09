@@ -82,9 +82,13 @@ interface AgentBooking {
 
 interface RoomOrder {
   id: string;
+  sourceType?: 'ROOM' | 'TABLE';
   orderNo: string;
   roomNumber: string;
+  tableName?: string | null;
+  floorName?: string | null;
   guestName?: string | null;
+  staffName?: string | null;
   status: string;
   totalAmount: number;
   items: Array<{
@@ -107,6 +111,15 @@ interface GuestMessageAlert {
   time: string;
 }
 
+interface GuestRequestAlert {
+  id: string;
+  roomNumber: string;
+  taskType: string;
+  priority: string;
+  notes: string;
+  requestedAt: string;
+}
+
 interface EmailBookingAlert {
   id: string;
   guestName: string;
@@ -126,9 +139,10 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
   const [mounted, setMounted] = useState(false);
   const [pendingBookings, setPendingBookings] = useState<AgentBooking[]>([]);
   const [pendingOrders, setPendingOrders] = useState<RoomOrder[]>([]);
+  const [pendingRequests, setPendingRequests] = useState<GuestRequestAlert[]>([]);
   const [pendingMessages, setPendingMessages] = useState<GuestMessageAlert[]>([]);
   const [pendingEmailBookings, setPendingEmailBookings] = useState<EmailBookingAlert[]>([]);
-  const [activeTab, setActiveTab] = useState<'orders' | 'messages' | 'agent' | 'email'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'requests' | 'messages' | 'agent' | 'email'>('orders');
   const [isExpanded, setIsExpanded] = useState(true);
   const [isDismissed, setIsDismissed] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
@@ -139,7 +153,11 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
   const isFirstBookingsLoadRef = useRef(true);
 
   const knownOrderIdsRef = useRef<Set<string>>(new Set());
+  const acknowledgedTableOrderIdsRef = useRef<Set<string>>(new Set());
   const isFirstOrdersLoadRef = useRef(true);
+
+  const knownRequestIdsRef = useRef<Set<string>>(new Set());
+  const isFirstRequestsLoadRef = useRef(true);
 
   const knownMessageIdsRef = useRef<Set<string>>(new Set());
   const isFirstMessagesLoadRef = useRef(true);
@@ -214,46 +232,159 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
 
   const fetchPendingOrders = useCallback(async () => {
     try {
-      const res = await fetch('/api/hotel/room-service?date=all&status=PENDING');
+      const [roomRes, tableRes] = await Promise.all([
+        fetch('/api/hotel/room-service?date=all&status=PENDING'),
+        fetch('/api/tables?showAll=true').catch(() => null),
+      ]);
+
+      const combinedOrders: RoomOrder[] = [];
+
+      if (roomRes.ok) {
+        const json = await roomRes.json();
+        if (json.success && Array.isArray(json.data)) {
+          for (const o of json.data) {
+            combinedOrders.push({
+              ...o,
+              sourceType: 'ROOM',
+              staffName: o.servedBy?.name || o.staffMember?.name || null,
+            });
+          }
+        }
+      }
+
+      if (tableRes && tableRes.ok) {
+        const tJson = await tableRes.json();
+        if (tJson.success && Array.isArray(tJson.data)) {
+          for (const t of tJson.data) {
+            const ao = t.activeOrder;
+            if (!ao || acknowledgedTableOrderIdsRef.current.has(ao.id)) continue;
+            if (!['OPEN', 'PENDING', 'PLACED', 'KOT_RUNNING'].includes(ao.status)) continue;
+            combinedOrders.push({
+              id: ao.id,
+              sourceType: 'TABLE',
+              orderNo: ao.orderNo || ao.id.slice(-6).toUpperCase(),
+              roomNumber: '',
+              tableName: t.name,
+              floorName: t.floor?.name || null,
+              guestName: t.floor?.name ? `Dine-In (${t.floor.name})` : 'Restaurant Dine-In',
+              staffName: ao.servedBy?.fullName || ao.staffMember?.name || null,
+              status: ao.status,
+              totalAmount: Number(ao.grandTotal || ao.amount || 0),
+              items: (ao.items || []).map((i: any) => ({
+                id: i.id,
+                name: i.product?.name || i.name || 'Item',
+                qty: i.quantity || 1,
+                unitPrice: i.unitPrice,
+                lineTotal: i.totalAmount,
+              })),
+              createdAt: ao.createdAt,
+            });
+          }
+        }
+      }
+
+      combinedOrders.sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+
+      // Check for newly arrived room or restaurant table orders
+      if (!isFirstOrdersLoadRef.current) {
+        const newOrders = combinedOrders.filter(o => !knownOrderIdsRef.current.has(o.id));
+
+        if (newOrders.length > 0) {
+          playNotificationSound('agent_booking', 1.4);
+          setIsExpanded(true);
+          setIsDismissed(false);
+          setActiveTab('orders');
+
+          const latest = newOrders[0];
+          const itemsSummary = latest.items?.map(i => `${i.name} x${i.qty}`).join(', ') || 'Order Items';
+          const isTable = latest.sourceType === 'TABLE';
+          const targetLabel = isTable
+            ? `Table ${latest.tableName || 'Dine-In'}`
+            : `Room ${latest.roomNumber || 'In-House'}`;
+          const staffSuffix = latest.staffName ? ` (by ${latest.staffName})` : '';
+
+          toast.info(`${isTable ? '🍽️ New Restaurant Table Order' : '🛎️ New Room Order'} — ${targetLabel}${staffSuffix}!`, {
+            description: `${itemsSummary} • ₹${Number(latest.totalAmount).toLocaleString('en-IN')}`,
+            duration: 9000,
+            action: {
+              label: isTable ? 'View Tables' : 'View Orders',
+              onClick: () => router.push(isTable ? '/hotel/pos/tables' : '/hotel/pos/room-orders'),
+            },
+          });
+
+          const originalTitle = document.title;
+          document.title = `(1) ${isTable ? '🍽️' : '🛎️'} ${targetLabel} Order! - Hotel PMS`;
+          setTimeout(() => {
+            document.title = originalTitle;
+          }, 10000);
+        }
+      }
+
+      combinedOrders.forEach(o => knownOrderIdsRef.current.add(o.id));
+      setPendingOrders(combinedOrders);
+      isFirstOrdersLoadRef.current = false;
+    } catch { }
+  }, [router]);
+
+  const fetchPendingRequests = useCallback(async () => {
+    try {
+      const res = await fetch('/api/hotel/housekeeping');
       if (!res.ok) return;
-
       const json = await res.json();
-      if (json.success && Array.isArray(json.data)) {
-        const orders: RoomOrder[] = json.data;
+      const tasks = json?.data?.tasks;
+      if (json.success && Array.isArray(tasks)) {
+        const guestReqs: GuestRequestAlert[] = tasks
+          .filter(
+            (t: any) =>
+              t.source === 'ROOM_PORTAL' &&
+              t.taskType !== 'ROOM_SERVICE' &&
+              t.status === 'PENDING'
+          )
+          .sort(
+            (a: any, b: any) =>
+              new Date(b.requestedAt || b.scheduledAt || 0).getTime() -
+              new Date(a.requestedAt || a.scheduledAt || 0).getTime()
+          )
+          .map((t: any) => ({
+            id: t.id,
+            roomNumber: t.room?.roomNumber || 'Room',
+            taskType: t.taskType || 'HOUSEKEEPING',
+            priority: t.priority || 'NORMAL',
+            notes: t.notes || '',
+            requestedAt: t.requestedAt || t.scheduledAt || new Date().toISOString(),
+          }));
 
-        // Check for newly arrived room orders
-        if (!isFirstOrdersLoadRef.current) {
-          const newOrders = orders.filter(o => !knownOrderIdsRef.current.has(o.id));
-
-          if (newOrders.length > 0) {
+        if (!isFirstRequestsLoadRef.current) {
+          const newReqs = guestReqs.filter((r) => !knownRequestIdsRef.current.has(r.id));
+          if (newReqs.length > 0) {
             playNotificationSound('agent_booking', 1.4);
             setIsExpanded(true);
             setIsDismissed(false);
-            setActiveTab('orders');
+            setActiveTab('requests');
 
-            const latest = newOrders[0];
-            const itemsSummary = latest.items?.map(i => `${i.name} x${i.qty}`).join(', ') || 'Room Service Items';
-
-            toast.info(`🛎️ New Room Order — Room ${latest.roomNumber || 'In-House'}!`, {
-              description: `${itemsSummary} • ₹${Number(latest.totalAmount).toLocaleString('en-IN')}`,
+            const latest = newReqs[0];
+            toast.info(`🧹 New Guest Request — Room ${latest.roomNumber}!`, {
+              description: `${latest.taskType}${latest.notes ? `: ${latest.notes.slice(0, 90)}` : ''}`,
               duration: 9000,
               action: {
-                label: 'View Orders',
-                onClick: () => router.push('/hotel/pos/room-orders'),
+                label: 'View Requests',
+                onClick: () => router.push('/hotel/guest-requests'),
               },
             });
 
             const originalTitle = document.title;
-            document.title = `(1) 🛎️ Room ${latest.roomNumber || ''} Order! - Hotel PMS`;
+            document.title = `(1) 🧹 Room ${latest.roomNumber} Request! - Hotel PMS`;
             setTimeout(() => {
               document.title = originalTitle;
             }, 10000);
           }
         }
 
-        orders.forEach(o => knownOrderIdsRef.current.add(o.id));
-        setPendingOrders(orders);
-        isFirstOrdersLoadRef.current = false;
+        guestReqs.forEach((r) => knownRequestIdsRef.current.add(r.id));
+        setPendingRequests(guestReqs);
+        isFirstRequestsLoadRef.current = false;
       }
     } catch { }
   }, [router]);
@@ -459,6 +590,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
     const interval = setInterval(() => {
       fetchPendingBookings();
       fetchPendingOrders();
+      fetchPendingRequests();
       fetchPendingMessages();
       fetchPendingEmailBookings();
       triggerAutoGmailSync();
@@ -469,11 +601,13 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
       if (bc) bc.close();
       clearInterval(interval);
     };
-  }, [fetchPendingBookings, fetchPendingOrders, fetchPendingMessages, fetchPendingEmailBookings, triggerAutoGmailSync, handleNewGuestMessage]);
+  }, [fetchPendingBookings, fetchPendingOrders, fetchPendingRequests, fetchPendingMessages, fetchPendingEmailBookings, triggerAutoGmailSync, handleNewGuestMessage]);
 
   // Adjust default tab when items update
   useEffect(() => {
-    if (pendingMessages.length > 0 && pendingOrders.length === 0 && pendingEmailBookings.length === 0) {
+    if (pendingRequests.length > 0 && pendingOrders.length === 0 && pendingMessages.length === 0 && pendingEmailBookings.length === 0) {
+      setActiveTab('requests');
+    } else if (pendingMessages.length > 0 && pendingOrders.length === 0 && pendingEmailBookings.length === 0) {
       setActiveTab('messages');
     } else if (pendingOrders.length > 0 && pendingMessages.length === 0 && pendingBookings.length === 0 && pendingEmailBookings.length === 0) {
       setActiveTab('orders');
@@ -482,7 +616,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
     } else if (pendingBookings.length > 0 && pendingOrders.length === 0 && pendingMessages.length === 0) {
       setActiveTab('agent');
     }
-  }, [pendingOrders.length, pendingBookings.length, pendingMessages.length, pendingEmailBookings.length]);
+  }, [pendingOrders.length, pendingRequests.length, pendingBookings.length, pendingMessages.length, pendingEmailBookings.length]);
 
   // Quick confirm agent booking
   const handleQuickConfirmBooking = async (e: React.MouseEvent, bookingId: string, guestName: string) => {
@@ -546,7 +680,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
     }
   };
 
-  const totalCount = pendingBookings.length + pendingOrders.length + pendingMessages.length + pendingEmailBookings.length;
+  const totalCount = pendingBookings.length + pendingOrders.length + pendingRequests.length + pendingMessages.length + pendingEmailBookings.length;
 
   if (!mounted || totalCount === 0 || isDismissed) {
     return null;
@@ -554,6 +688,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
 
   const latestBooking = pendingBookings[0];
   const latestOrder = pendingOrders[0];
+  const latestRequest = pendingRequests[0];
   const latestMessage = pendingMessages[0];
   const latestEmail = pendingEmailBookings[0];
 
@@ -573,6 +708,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
           <span className="text-xs font-black tracking-wide">
             {totalCount} New Alert{totalCount === 1 ? '' : 's'}
             {pendingOrders.length > 0 && ` (${pendingOrders.length} Orders)`}
+            {pendingRequests.length > 0 && ` (${pendingRequests.length} Requests)`}
             {pendingEmailBookings.length > 0 && ` (${pendingEmailBookings.length} OTA / Email)`}
             {pendingMessages.length > 0 && ` (${pendingMessages.length} Messages)`}
             {pendingBookings.length > 0 && ` (${pendingBookings.length} Agents)`}
@@ -591,7 +727,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
           {/* Header */}
           <div className="px-4 py-2.5 bg-violet-950/40 border-b border-violet-500/20 flex items-center justify-between gap-2">
             {/* Tab switchers if multiple types exist */}
-            {(Number(pendingOrders.length > 0) + Number(pendingMessages.length > 0) + Number(pendingBookings.length > 0) + Number(pendingEmailBookings.length > 0)) > 1 ? (
+            {(Number(pendingOrders.length > 0) + Number(pendingRequests.length > 0) + Number(pendingMessages.length > 0) + Number(pendingBookings.length > 0) + Number(pendingEmailBookings.length > 0)) > 1 ? (
               <div className="flex items-center gap-1 bg-slate-900/80 p-0.5 rounded-xl border border-slate-700/60 overflow-x-auto no-scrollbar">
                 {pendingOrders.length > 0 && (
                   <button
@@ -604,6 +740,19 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                   >
                     <UtensilsCrossed size={12} className="text-amber-400" />
                     <span>Orders ({pendingOrders.length})</span>
+                  </button>
+                )}
+                {pendingRequests.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('requests')}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 ${activeTab === 'requests'
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                  >
+                    <Sparkles size={12} className="text-emerald-400" />
+                    <span>Requests ({pendingRequests.length})</span>
                   </button>
                 )}
                 {pendingEmailBookings.length > 0 && (
@@ -671,11 +820,13 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                     <span className="text-xs font-black uppercase tracking-wider text-slate-200">
                       {activeTab === 'orders'
                         ? 'Room Order Alert'
-                        : activeTab === 'email'
-                          ? 'OTA / Email Booking Alert'
-                          : activeTab === 'messages'
-                            ? 'Guest Message Alert'
-                            : (latestBooking?.roomType?.includes('[GROUP]') ? 'Group Enquiry' : 'Agent Booking')}
+                        : activeTab === 'requests'
+                          ? 'Guest Room Request'
+                          : activeTab === 'email'
+                            ? 'OTA / Email Booking Alert'
+                            : activeTab === 'messages'
+                              ? 'Guest Message Alert'
+                              : (latestBooking?.roomType?.includes('[GROUP]') ? 'Group Enquiry' : 'Agent Booking')}
                     </span>
                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[9px] font-bold border border-emerald-500/30">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -829,24 +980,44 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
           {/* ── TAB 1: ROOM ORDERS ── */}
           {activeTab === 'orders' && latestOrder && (
             <div className="p-4 space-y-3 animate-in fade-in duration-200">
-              {/* Room & Order Badge Card */}
-              <div className="p-2.5 rounded-xl bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-slate-900 border border-amber-500/30 flex items-center justify-between gap-2">
+              {/* Room / Table & Order Badge Card */}
+              <div className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
+                latestOrder.sourceType === 'TABLE'
+                  ? 'bg-gradient-to-r from-cyan-500/10 via-blue-500/10 to-slate-900 border-cyan-500/30'
+                  : 'bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-slate-900 border-amber-500/30'
+              }`}>
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300 shrink-0 font-black text-xs">
-                    🛎️
+                  <div className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 font-black text-xs ${
+                    latestOrder.sourceType === 'TABLE'
+                      ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300'
+                      : 'bg-amber-500/20 border-amber-500/40 text-amber-300'
+                  }`}>
+                    {latestOrder.sourceType === 'TABLE' ? '🍽️' : '🛎️'}
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-black">
-                        Room {latestOrder.roomNumber || 'Room Order'}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`px-2 py-0.5 rounded-md border text-[11px] font-black ${
+                        latestOrder.sourceType === 'TABLE'
+                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                          : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                      }`}>
+                        {latestOrder.sourceType === 'TABLE'
+                          ? `Table ${latestOrder.tableName || 'Dine-In'}`
+                          : `Room ${latestOrder.roomNumber || 'Room Order'}`}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
                         #{latestOrder.orderNo}
                       </span>
                     </div>
                     <p className="text-[11px] font-semibold text-slate-200 mt-0.5 truncate">
-                      Guest: <span className="text-white font-bold">{latestOrder.guestName || 'In-House Guest'}</span>
+                      {latestOrder.sourceType === 'TABLE' ? 'Location: ' : 'Guest: '}
+                      <span className="text-white font-bold">{latestOrder.guestName || 'In-House Guest'}</span>
                     </p>
+                    {latestOrder.staffName && (
+                      <p className="text-[10.5px] font-semibold text-violet-300 mt-0.5 truncate">
+                        👤 Ordered by: <span className="text-white font-bold">{latestOrder.staffName}</span>
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div className="text-right shrink-0">
@@ -887,24 +1058,131 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
 
               {/* Action Buttons */}
               <div className="flex items-center gap-2 pt-1">
+                {latestOrder.sourceType === 'TABLE' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      acknowledgedTableOrderIdsRef.current.add(latestOrder.id);
+                      setPendingOrders(prev => prev.filter(o => o.id !== latestOrder.id));
+                      playNotificationSound('success');
+                      toast.success(`Table ${latestOrder.tableName || ''} order acknowledged!`);
+                    }}
+                    className="flex-1 h-9 px-3 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-cyan-600/25 active:scale-95 transition-all cursor-pointer"
+                  >
+                    <CheckCircle2 size={14} />
+                    <span>Acknowledge Table Order</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={actionLoadingId === latestOrder.id}
+                    onClick={(e) => handleQuickAcceptOrder(e, latestOrder.id, latestOrder.roomNumber || 'Room')}
+                    className="flex-1 h-9 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/25 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+                  >
+                    <ChefHat size={14} />
+                    <span>{actionLoadingId === latestOrder.id ? 'Accepting...' : 'Accept & Send to Kitchen'}</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  disabled={actionLoadingId === latestOrder.id}
-                  onClick={(e) => handleQuickAcceptOrder(e, latestOrder.id, latestOrder.roomNumber || 'Room')}
+                  onClick={() => {
+                    if (latestOrder.sourceType === 'TABLE') {
+                      acknowledgedTableOrderIdsRef.current.add(latestOrder.id);
+                      setPendingOrders(prev => prev.filter(o => o.id !== latestOrder.id));
+                      router.push('/hotel/pos/tables');
+                    } else {
+                      router.push('/hotel/pos/room-orders');
+                    }
+                    setIsExpanded(false);
+                  }}
+                  className="h-9 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-bold text-xs flex items-center justify-center gap-1 transition-all active:scale-95 cursor-pointer"
+                  title={latestOrder.sourceType === 'TABLE' ? 'View restaurant tables' : 'View all room service orders'}
+                >
+                  <span>View All</span>
+                  <ChevronRight size={13} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ── TAB: GUEST HOUSEKEEPING / ROOM REQUESTS ── */}
+          {activeTab === 'requests' && latestRequest && (
+            <div className="p-4 space-y-3 animate-in fade-in duration-200">
+              <div className="p-2.5 rounded-xl bg-gradient-to-r from-emerald-500/10 via-cyan-500/10 to-slate-900 border border-emerald-500/30 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-300 shrink-0 font-black text-xs">
+                    🧹
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-black">
+                        Room {latestRequest.roomNumber}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[10px] font-bold">
+                        {latestRequest.taskType}
+                      </span>
+                      {latestRequest.priority === 'URGENT' && (
+                        <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[9.5px] font-black">
+                          URGENT
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[10.5px] text-slate-400 mt-0.5">
+                      Requested at {new Date(latestRequest.requestedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-slate-900/80 rounded-xl p-3 border border-slate-800/80">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  Requested Items / Details:
+                </span>
+                <p className="text-xs text-slate-200 font-medium leading-relaxed">
+                  {latestRequest.notes || `${latestRequest.taskType} requested from room portal`}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={actionLoadingId === latestRequest.id}
+                  onClick={async () => {
+                    setActionLoadingId(latestRequest.id);
+                    try {
+                      const res = await fetch('/api/hotel/housekeeping', {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ id: latestRequest.id, status: 'COMPLETED' }),
+                      });
+                      const data = await res.json();
+                      if (data.success) {
+                        playNotificationSound('success');
+                        toast.success(`Room ${latestRequest.roomNumber} request marked completed!`);
+                        setPendingRequests((prev) => prev.filter((r) => r.id !== latestRequest.id));
+                      } else {
+                        toast.error(data.message || 'Failed to update request');
+                      }
+                    } catch {
+                      toast.error('Network error');
+                    } finally {
+                      setActionLoadingId(null);
+                    }
+                  }}
                   className="flex-1 h-9 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/25 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
                 >
-                  <ChefHat size={14} />
-                  <span>{actionLoadingId === latestOrder.id ? 'Accepting...' : 'Accept & Send to Kitchen'}</span>
+                  <CheckCircle2 size={14} />
+                  <span>{actionLoadingId === latestRequest.id ? 'Updating...' : 'Mark Done'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => {
-                    router.push('/hotel/pos/room-orders');
+                    router.push('/hotel/guest-requests');
                     setIsExpanded(false);
                   }}
                   className="h-9 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-bold text-xs flex items-center justify-center gap-1 transition-all active:scale-95 cursor-pointer"
-                  title="View all room service orders"
                 >
                   <span>View All</span>
                   <ChevronRight size={13} />

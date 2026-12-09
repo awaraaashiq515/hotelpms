@@ -130,6 +130,7 @@ interface QuickReservationModalProps {
     companyName?: string;
     billingAddress?: string;
   } | null;
+  editingBooking?: any | null;
 }
 
 // Room allocation mode
@@ -254,6 +255,7 @@ export function QuickReservationModal({
   initialRoomId,
   initialGuestData,
   initialEmailBooking,
+  editingBooking,
 }: QuickReservationModalProps) {
   const [mounted, setMounted] = useState(false);
   const [aiReadingEmail, setAiReadingEmail] = useState(false);
@@ -742,6 +744,72 @@ export function QuickReservationModal({
 
   // Initialize or reset dates, room selection and guest info when modal opens
   useEffect(() => {
+    if (isOpen && editingBooking) {
+      const b = editingBooking;
+      setGuestFirstName(b.guest?.firstName || '');
+      setGuestLastName(b.guest?.lastName || '');
+      setGuestMobile(b.guest?.mobile || '');
+      setGuestEmail(b.guest?.email || '');
+      if (b.guest?.idType) setIdType(b.guest.idType);
+      if (b.guest?.idNumber) setIdNumber(b.guest.idNumber);
+      if (b.guest?.address) setGuestAddress(b.guest.address);
+      if (b.guest?.nationality) setGuestNationality(b.guest.nationality);
+      setGuestNotes(b.addOnNotes || '');
+      setAdults(Number(b.adults || 1));
+      setChildren(Number(b.children || 0));
+      setIncludeExtraBed(Boolean(b.extraBed));
+      if (b.companyName || b.gstNumber || b.guest?.companyName || b.guest?.gstNumber) {
+        setIsCorporateBooking(true);
+        setCompanyName(b.companyName || b.guest?.companyName || '');
+        setGstNumber(b.gstNumber || b.guest?.gstNumber || '');
+        setBillingAddress(b.billingAddress || b.guest?.billingAddress || '');
+      } else {
+        setIsCorporateBooking(false);
+        setCompanyName('');
+        setGstNumber('');
+        setBillingAddress('');
+      }
+      if (b.arrivalDate) setArrivalDate(new Date(b.arrivalDate).toISOString().split('T')[0]);
+      if (b.departureDate) setDepartureDate(new Date(b.departureDate).toISOString().split('T')[0]);
+      setMealPlan(b.mealPlan === 'RO' ? 'EP' : b.mealPlan || 'EP');
+      setAdvanceAmount(Number(b.advanceAmount || 0));
+      setCustomTotalOverride(null);
+      const firstRoomId = b.assignedRoomId || b.rooms?.[0]?.roomId || b.rooms?.[0]?.room?.id || '';
+      if (firstRoomId) setSelectedRoomId(firstRoomId);
+      if (b.poolPackage && b.poolPackage !== 'NONE') setPoolPackageId(b.poolPackage);
+      if (b.spaPackage && b.spaPackage !== 'NONE') setSpaPackageId(b.spaPackage);
+      if (b.specialOffer) {
+        setHasSpecialOffer(true);
+        setSpecialOfferText(b.specialOffer);
+        if (b.offerCode) setSpecialOfferCode(b.offerCode);
+      }
+      if (Array.isArray(b.rooms) && b.rooms.length > 0) {
+        setSelectedRooms(
+          b.rooms.map((rr: any, idx: number) => ({
+            key: `edit-${idx}-${Date.now()}`,
+            roomTypeId: rr.room?.roomTypeId || b.roomTypeId || '',
+            roomId: rr.roomId || rr.room?.id || '',
+            ratePerNight: Number(rr.ratePerNight || rr.room?.roomType?.baseRate || 0),
+            adults: Number(b.adults || 1),
+            children: Number(b.children || 0),
+          })),
+        );
+      } else if (b.assignedRoomId || b.roomTypeId) {
+        const found = roomsList.find((r) => r.id === b.assignedRoomId);
+        setSelectedRooms([
+          {
+            key: `edit-0-${Date.now()}`,
+            roomTypeId: b.roomTypeId || found?.roomTypeId || '',
+            roomId: b.assignedRoomId || '',
+            ratePerNight: Number(found?.baseRate || b.totalAmount || 0),
+            adults: Number(b.adults || 1),
+            children: Number(b.children || 0),
+          },
+        ]);
+      }
+      return;
+    }
+
     if (isOpen) {
       if (initialGuestData) {
         setGuestFirstName(initialGuestData.firstName || '');
@@ -1322,6 +1390,18 @@ export function QuickReservationModal({
             billingAddress: isCorporateBooking && billingAddress.trim() ? billingAddress.trim() : null,
           }),
         });
+      } else if (editingBooking?.id) {
+        res = await fetch('/api/hotel/bookings', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: editingBooking.id,
+            ...payload,
+            totalAmount: computedGrandTotal,
+            advanceAmount: Number(advanceAmount || 0),
+            dueAmount: Math.max(0, computedGrandTotal - Number(advanceAmount || 0)),
+          }),
+        });
       } else {
         res = await fetch('/api/hotel/bookings', {
           method: 'POST',
@@ -1385,11 +1465,12 @@ export function QuickReservationModal({
           },
         ]);
       } else {
-        alert(data.message || 'Error creating reservation in database.');
+        const msg = data.message || data.error || 'Error saving reservation in database.';
+        toast.error(msg);
       }
     } catch (err) {
       console.error(err);
-      alert('Network error communicating with hotel reservation system.');
+      toast.error('Network error communicating with hotel reservation system.');
     } finally {
       setSubmitting(false);
     }
@@ -3647,7 +3728,7 @@ export function QuickReservationModal({
                 ) : (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Save Real Booking</span>
+                    <span>{editingBooking ? 'Update Real Booking' : 'Save Real Booking'}</span>
                   </>
                 )}
               </button>
@@ -3784,7 +3865,7 @@ export function QuickReservationModal({
                 ) : (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Save Real Booking</span>
+                    <span>{editingBooking ? 'Update Real Booking' : 'Save Real Booking'}</span>
                   </>
                 )}
               </button>

@@ -504,6 +504,30 @@ export default function RoomPortalDashboard() {
                       : 'EP (Room Only)'
                   }
                 />
+                {(data.config?.frontDeskPhone || data.reservation?.property?.phone) && (
+                  <a
+                    href={`tel:${String(data.config?.frontDeskPhone || data.reservation?.property?.phone).replace(/[^+\d]/g, '')}`}
+                    style={{
+                      background: 'rgba(16,185,129,0.14)',
+                      border: '1px solid rgba(52,211,153,0.4)',
+                      borderRadius: '12px',
+                      padding: '10px 14px',
+                      minWidth: '120px',
+                      textDecoration: 'none',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'center',
+                    }}
+                    title="Tap to Call Reception"
+                  >
+                    <p style={{ color: '#34d399', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', margin: '0 0 2px 0', letterSpacing: '1px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <PhoneCall size={10} /> Reception
+                    </p>
+                    <p style={{ color: '#fff', fontSize: '14px', fontWeight: 800, margin: 0 }}>
+                      {data.config?.frontDeskPhone || data.reservation?.property?.phone}
+                    </p>
+                  </a>
+                )}
                 {activeOfferTitle && (
                   <div
                     onClick={() => {
@@ -659,17 +683,25 @@ export default function RoomPortalDashboard() {
                 gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
                 gap: '16px',
               }}>
-                {visibleCards.map((card) => (
-                  <ServiceCardButton 
-                    key={card.id} 
-                    card={card} 
-                    router={router} 
-                    onOpenChat={() => {
-                      setIsChatModalOpen(true);
-                      setChatUnreadCount(0);
-                    }}
-                  />
-                ))}
+                {visibleCards.map((card) => {
+                  const receptionPhone = data.config?.frontDeskPhone || data.reservation?.property?.phone || '';
+                  const cardWithPhone =
+                    card.id === 'contact' && receptionPhone
+                      ? { ...card, sublabel: `Call ${receptionPhone}` }
+                      : card;
+                  return (
+                    <ServiceCardButton
+                      key={card.id}
+                      card={cardWithPhone}
+                      router={router}
+                      receptionPhone={receptionPhone}
+                      onOpenChat={() => {
+                        setIsChatModalOpen(true);
+                        setChatUnreadCount(0);
+                      }}
+                    />
+                  );
+                })}
               </div>
             </div>
 
@@ -779,10 +811,12 @@ function InfoBadge({ icon, label, value }: { icon: string; label: string; value:
 function ServiceCardButton({ 
   card, 
   router, 
+  receptionPhone,
   onOpenChat 
 }: { 
   card: ServiceCard; 
   router: ReturnType<typeof useRouter>; 
+  receptionPhone?: string;
   onOpenChat?: () => void;
 }) {
   const [pressed, setPressed] = useState(false);
@@ -791,6 +825,13 @@ function ServiceCardButton({
     if (card.id === 'concierge-chat' || card.href === '#chat') {
       if (onOpenChat) onOpenChat();
       return;
+    }
+    if (card.id === 'contact' && receptionPhone) {
+      const cleanDial = receptionPhone.replace(/[^+\d]/g, '');
+      if (cleanDial) {
+        window.location.href = `tel:${cleanDial}`;
+        return;
+      }
     }
     router.push(card.href);
   };

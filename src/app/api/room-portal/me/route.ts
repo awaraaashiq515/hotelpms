@@ -138,6 +138,7 @@ export async function GET(request: NextRequest) {
           ownerName: true,
           ownerBillingType: true,
           waiveBill: true,
+          addOnNotes: true,
           property: {
             select: {
               id: true,
@@ -146,6 +147,8 @@ export async function GET(request: NextRequest) {
               logoUrl: true,
               phone: true,
               city: true,
+              upiId: true,
+              upiName: true,
             },
           },
         },
@@ -194,12 +197,21 @@ export async function GET(request: NextRequest) {
 
     const effectiveWifiName = config?.wifiName || 'Hotel-Free-WiFi';
 
+    const isGroupBooking = Boolean(
+      (reservation as any).addOnNotes &&
+        String((reservation as any).addOnNotes).includes('[GROUP BOOKING')
+    );
+
     return NextResponse.json({
       success: true,
       data: {
         guest,
         room,
-        reservation,
+        reservation: {
+          ...reservation,
+          isGroupBooking,
+        },
+        isGroupBooking,
         sessionId: session.id,
         kioskLocked: tablet?.kioskLocked ?? false,
         wifiName: effectiveWifiName,

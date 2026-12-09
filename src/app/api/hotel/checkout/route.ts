@@ -8,6 +8,7 @@ import { canAccessProperty } from '@/lib/property-access';
 import { settleFolioLines } from '@/lib/hotel/folio-service';
 import { buildInvoiceLines, DUE_TOLERANCE, r2 } from '@/lib/hotel/folio-ledger';
 import { extractSupplierGstin } from '@/lib/hotel/gst-validation';
+import { enqueueCheckoutPostings } from '@/lib/tally/queue';
 
 /**
  * Guest checkout.
@@ -31,7 +32,7 @@ export async function POST(request: NextRequest) {
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const body = await request.json();
-    const { checkInId, paymentAmount = 0, paymentMode = 'CASH', splitPayment, allowDue = false, dueReason = '' } = body;
+    const { checkInId, paymentAmount = 0, paymentMode = 'CASH', splitPayment, allowDue = false, dueReason = '', sendWhatsAppBill } = body;
     if (!checkInId) return apiError(new Error('Check-In ID is required.'), 400);
 
     const checkIn = await prisma.checkIn.findUnique({
@@ -154,6 +155,26 @@ export async function POST(request: NextRequest) {
         data: { isActive: false, logoutAt: new Date(), expiresAt: new Date() },
       });
 
+      const guestFullName = `${checkIn.guest?.firstName || ''} ${checkIn.guest?.lastName || ''}`.trim() || 'Guest';
+      await enqueueCheckoutPostings(tx, {
+        propertyId,
+        propertyState: checkIn.room?.property?.state,
+        invoiceId: invoice.id,
+        invoiceNo: invoice.invoiceNo,
+        invoiceDate: invoice.invoiceDate,
+        guestName: guestFullName,
+        guestGstin: (checkIn.guest as any)?.gstNumber || null,
+        guestState: (checkIn.guest as any)?.state || null,
+        roomLabel,
+        folioNo: folio.folioNo,
+        lines: inv.lines,
+        subtotal: inv.subtotal,
+        discountAmount: summary.discounts,
+        taxAmount: inv.tax,
+        totalAmount: inv.total,
+        payments,
+      });
+
       return { checkOut, invoice, summary, paymentStatus };
     }, { timeout: 30_000, maxWait: 10_000 });
 
@@ -161,7 +182,7 @@ export async function POST(request: NextRequest) {
     const closingBalance = summary.balance;
     const grandTotal = invoice.totalAmount;
 
-    // Send Official WhatsApp Invoice Receipt with Download Button to Guest
+    // Send Official WhatsApp Invoice Receipt with Download Button to Guest (respecting setup ON/OFF toggle)
     const guestMobile = checkIn.guest?.mobile || '';
     if (guestMobile && guestMobile.replace(/[^0-9]/g, '').length >= 10) {
       try {
@@ -169,19 +190,36 @@ export async function POST(request: NextRequest) {
         const hotelName = checkIn.room?.property?.name || 'OrderMint Hotel';
         const totalAmountFormatted = Number(grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
 
-        sendMetaWhatsAppTemplate({
-          mobile: guestMobile,
-          templateName: 'hotel_order_receipt',
-          parameters: [
-            guestName,
-            hotelName,
-            invoice.invoiceNo,
-            totalAmountFormatted,
-            paymentStatus === 'DUE' ? 'Due' : 'Paid',
-          ],
-          buttonUrlParameter: invoice.id, // unguessable id, not the running number
-          propertyId,
-        }).catch((err) => console.error('[Checkout WhatsApp Invoice BG Error]:', err));
+        const receiptToggle = await prisma.systemSetting.findUnique({
+          where: { key: `WHATSAPP_ORDER_RECEIPT_${propertyId}` },
+        });
+        const linkedAgentBooking = checkIn.reservationId
+          ? await prisma.agentBooking.findFirst({
+              where: { reservationId: checkIn.reservationId },
+              select: { id: true },
+            })
+          : null;
+        const isAgentBooking = Boolean(linkedAgentBooking);
+        const allowByPolicy = receiptToggle?.value !== 'false';
+        const shouldSendReceipt =
+          allowByPolicy &&
+          (typeof sendWhatsAppBill === 'boolean' ? sendWhatsAppBill : !isAgentBooking);
+
+        if (shouldSendReceipt) {
+          sendMetaWhatsAppTemplate({
+            mobile: guestMobile,
+            templateName: 'hotel_order_receipt',
+            parameters: [
+              guestName,
+              hotelName,
+              invoice.invoiceNo,
+              totalAmountFormatted,
+              paymentStatus === 'DUE' ? 'Due' : 'Paid',
+            ],
+            buttonUrlParameter: invoice.id, // unguessable id, not the running number
+            propertyId,
+          }).catch((err) => console.error('[Checkout WhatsApp Invoice BG Error]:', err));
+        }
 
         sendMetaWhatsAppTemplate({
           mobile: guestMobile,
