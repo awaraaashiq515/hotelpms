@@ -120,6 +120,7 @@ export interface Reservation {
   spaPackage?: string | null;
   spaPackageCost?: number;
   addOnNotes?: string | null;
+  hideBillsEverywhere?: boolean;
   folios?: Folio[];
 }
 
@@ -141,5 +142,6 @@ export interface GuestData {
   billingAddress?: string;
   loyaltyPoints?: number;
   segment?: string;
+  hideBillsEverywhere?: boolean;
   reservations: Reservation[];
 }

@@ -56,6 +56,19 @@ function BillingContent() {
   const [showLinkOrderModal, setShowLinkOrderModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [sendWhatsAppBill, setSendWhatsAppBill] = useState(true);
+  const [billsHiddenEverywhere, setBillsHiddenEverywhere] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/hotel/bill-visibility')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && (d.data?.config?.whatsappBills === false || d.data?.hidden)) {
+          setBillsHiddenEverywhere(true);
+          setSendWhatsAppBill(false);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Link Order Modal State
   const [unlinkedOrders, setUnlinkedOrders] = useState<any[]>([]);
@@ -981,10 +994,11 @@ function BillingContent() {
                 </div>
               </div>
               <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3">
-                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <label className={`flex items-start gap-2.5 select-none ${billsHiddenEverywhere ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
                   <input
                     type="checkbox"
-                    checked={sendWhatsAppBill}
+                    disabled={billsHiddenEverywhere}
+                    checked={billsHiddenEverywhere ? false : sendWhatsAppBill}
                     onChange={(e) => setSendWhatsAppBill(e.target.checked)}
                     className="mt-0.5 h-4 w-4 rounded border-slate-700 accent-emerald-500"
                   />
@@ -998,7 +1012,9 @@ function BillingContent() {
                       )}
                     </div>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      {(selectedFolio as any)?.isAgentBooking
+                      {billsHiddenEverywhere
+                        ? 'Disabled by "Hide All Bills Everywhere" in Hotel Setup.'
+                        : (selectedFolio as any)?.isAgentBooking
                         ? 'Agent booking — OFF by default so guest does not receive agent rate.'
                         : 'Send GST bill receipt to guest on WhatsApp'}
                     </p>
@@ -1260,10 +1276,11 @@ function BillingContent() {
                 </div>
               )}
               <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-3">
-                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <label className={`flex items-start gap-2.5 select-none ${billsHiddenEverywhere ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
                   <input
                     type="checkbox"
-                    checked={sendWhatsAppBill}
+                    disabled={billsHiddenEverywhere}
+                    checked={billsHiddenEverywhere ? false : sendWhatsAppBill}
                     onChange={(e) => setSendWhatsAppBill(e.target.checked)}
                     className="mt-0.5 h-4 w-4 rounded border-slate-700 accent-emerald-500"
                   />
@@ -1277,7 +1294,9 @@ function BillingContent() {
                       )}
                     </div>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      {(selectedFolio as any)?.isAgentBooking
+                      {billsHiddenEverywhere
+                        ? 'Disabled by "Hide All Bills Everywhere" in Hotel Setup.'
+                        : (selectedFolio as any)?.isAgentBooking
                         ? 'Agent booking — OFF by default so guest does not receive agent rate.'
                         : 'Send GST bill receipt to guest on WhatsApp'}
                     </p>

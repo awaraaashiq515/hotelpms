@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { prisma } from './prisma';
+import { isEmailBillHidden } from './bill-visibility';
 
 export async function getTransporter() {
   const settings = await prisma.websiteSettings.findFirst();
@@ -55,13 +56,19 @@ export async function sendPropertyMail({
   to,
   subject,
   html,
+  isBillEmail = false,
 }: {
   propertyId?: string | null;
   to: string;
   subject: string;
   html: string;
+  isBillEmail?: boolean;
 }): Promise<boolean> {
   if (!to || !to.includes('@')) return false;
+  if (isBillEmail && propertyId && (await isEmailBillHidden(propertyId))) {
+    console.log(`[sendPropertyMail] Blocked bill email to ${to} — bills are hidden for property ${propertyId}`);
+    return false;
+  }
 
   // 1. Prefer the Property's own configured Gmail first (lands in Primary Inbox & Sent folder)
   if (propertyId) {

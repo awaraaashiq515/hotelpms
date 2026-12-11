@@ -60,7 +60,10 @@ function resolveStaffPortalUrl(
   if (combined.includes('SINGER') || combined.includes('ARTIST')) {
     return '/singer-portal/dashboard';
   }
-  // Waiter, Captain, Steward, Staff, etc. → staff-portal
+  if (combined.includes('CAPTAIN')) {
+    return propCode ? `/captain-portal/${propCode}` : '/captain-portal';
+  }
+  // Waiter, Steward, Staff, etc. → staff-portal
   return propCode ? `/staff-portal/${propCode}` : '/staff-portal';
 }
 

@@ -14,11 +14,11 @@ export default function BillingTab({ guest, token }: BillingTabProps) {
 
   const reservation = guest.reservations.find(r => r.id === selectedResId);
 
-  if (!reservation) {
+  if (!reservation || reservation.hideBillsEverywhere) {
     return (
       <div className="text-center py-20 text-slate-500 bg-[#0a0f1e]/40 border border-slate-800/60 rounded-3xl">
         <ReceiptText size={40} className="mx-auto mb-3 opacity-30" />
-        <p className="font-bold">No active bill found.</p>
+        <p className="font-bold">{reservation?.hideBillsEverywhere ? 'Bill viewing is disabled for this property.' : 'No active bill found.'}</p>
       </div>
     );
   }

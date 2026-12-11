@@ -10,6 +10,7 @@ import { sendAuthKeyWhatsAppTemplate, sendWhatsAppMessage, sendMetaWhatsAppTempl
 import { sendBookingConfirmationEmail } from '@/lib/mail';
 import { maskAadhaar } from '@/lib/hotel/security-utils';
 import { checkRoomAvailability } from '@/server/services/availability.service';
+import { isWhatsAppBillHidden } from '@/lib/bill-visibility';
 
 export async function GET(request: NextRequest) {
   try {
@@ -740,6 +741,7 @@ export async function POST(request: NextRequest) {
       // ── Send WhatsApp ────────────────────────────────────────────────────
       if (guestMobile) {
         try {
+          const billsHidden = await isWhatsAppBillHidden(property.id);
           const authKey = property.whatsAppApiKey || process.env.AUTHKEY_API_KEY;
           if (property.whatsAppProvider === 'AUTHKEY' && authKey) {
             await sendAuthKeyWhatsAppTemplate({
@@ -753,7 +755,7 @@ export async function POST(request: NextRequest) {
               authKey: authKey || undefined,
               roomNumber,
               floor: floorName,
-              roomPrice: roomPriceStr,
+              roomPrice: billsHidden ? '' : roomPriceStr,
             });
           } else {
             // Send Official Meta Cloud API Approved Template: hotel_booking_confirmation

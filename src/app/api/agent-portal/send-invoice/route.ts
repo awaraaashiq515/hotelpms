@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { sendWhatsAppMessage } from '@/lib/whatsapp';
+import { isAgentPortalBillHidden, isWhatsAppBillHidden } from '@/lib/bill-visibility';
 
 export async function POST(req: NextRequest) {
   try {
@@ -30,6 +31,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { success: false, message: 'Agent WhatsApp phone number is required.' },
         { status: 400 }
+      );
+    }
+
+    if (propertyId && ((await isAgentPortalBillHidden(propertyId)) || (await isWhatsAppBillHidden(propertyId)))) {
+      return NextResponse.json(
+        { success: false, message: 'Bills and invoices are disabled in Hotel Setup.' },
+        { status: 403 }
       );
     }
 

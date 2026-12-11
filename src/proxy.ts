@@ -345,12 +345,13 @@ export async function proxy(request: NextRequest) {
       const WRITE_API = ['/api/hotel/settings', '/api/settings', '/api/staff', '/api/staff-members', '/api/users', '/api/hotel/whatsapp-settings', '/api/payment-modes']
       const path = strippedPathname
       const isStaffAttendance = path === '/hotel/staff/attendance' || path.startsWith('/hotel/staff/attendance/')
+      const isStaffAttendanceApi = pathname === '/api/staff/attendance' || pathname.startsWith('/api/staff/attendance/')
       if (!isStaffAttendance && MGMT_PAGES.some((p) => path === p || path.startsWith(p + '/'))) {
         return NextResponse.redirect(new URL('/hotel', request.url))
       }
       const isWrite = !['GET', 'HEAD', 'OPTIONS'].includes(request.method)
       if (ALL_METHODS_API.some((p) => pathname === p || pathname.startsWith(p + '/')) ||
-          (isWrite && WRITE_API.some((p) => pathname === p || pathname.startsWith(p + '/')))) {
+          (isWrite && !isStaffAttendanceApi && WRITE_API.some((p) => pathname === p || pathname.startsWith(p + '/')))) {
         return NextResponse.json({ success: false, message: 'Only the owner or a manager can do this.' }, { status: 403 })
       }
     }

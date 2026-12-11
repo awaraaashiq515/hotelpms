@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
 import { getJwtKey } from '@/lib/jwt-secret';
+import { isRoomPortalBillHidden } from '@/lib/bill-visibility';
 
 
 async function verifyRoomPortalToken(request: NextRequest) {
@@ -27,12 +28,20 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Unauthorized.' }, { status: 401 });
     }
 
-    const { reservationId } = payload;
+    const { reservationId, propertyId } = payload;
+
+    if (await isRoomPortalBillHidden(propertyId)) {
+      return NextResponse.json(
+        { success: false, billHidden: true, message: 'Bill viewing is disabled by hotel management.' },
+        { status: 403 }
+      );
+    }
 
     const reservation = await prisma.reservation.findFirst({
       where: { deletedAt: null, id: reservationId },
       select: {
         id: true,
+        propertyId: true,
         bookingNo: true,
         arrivalDate: true,
         departureDate: true,
@@ -58,6 +67,13 @@ export async function GET(request: NextRequest) {
 
     if (!reservation) {
       return NextResponse.json({ success: false, message: 'Reservation not found.' }, { status: 404 });
+    }
+
+    if (await isRoomPortalBillHidden(reservation.propertyId)) {
+      return NextResponse.json(
+        { success: false, billHidden: true, message: 'Bill viewing is disabled by hotel management.' },
+        { status: 403 }
+      );
     }
 
     // Aggregate folio data

@@ -177,7 +177,7 @@ function HotelLayoutInner({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden print:h-auto print:overflow-visible print:block">
         {/* Portal Header */}
-        <div className="print:hidden">
+        <div className="print:hidden shrink-0">
           <HotelSubscriptionWarningBanner session={session} />
           <HotelHeader session={session} property={selectedProperty} />
         </div>
@@ -186,7 +186,7 @@ function HotelLayoutInner({ children }: { children: React.ReactNode }) {
         <main
           className={`flex-1 ${
             isPosTerminal
-              ? 'p-0 overflow-hidden flex flex-col min-h-0 h-full w-full print:overflow-visible print:h-auto'
+              ? 'p-0 overflow-hidden flex flex-col min-h-0 w-full print:overflow-visible print:h-auto'
               : 'overflow-y-auto no-scrollbar bg-[#090d16] p-4 md:p-6 lg:p-8 print:p-0 print:m-0 print:bg-white print:overflow-visible print:h-auto'
           }`}
         >

@@ -169,7 +169,7 @@ export default function StaffAttendancePanel({ user, wtToken }: StaffAttendanceP
     try {
       const res = await fetch(`/api/staff/attendance/status?userId=${user.id}`);
       const data = await res.json();
-      if (data.success && data.data) {
+      if (data.success && data.data && data.data.hasActive) {
         setActiveSession(data.data);
       } else {
         setActiveSession(null);

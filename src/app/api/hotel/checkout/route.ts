@@ -9,6 +9,7 @@ import { settleFolioLines } from '@/lib/hotel/folio-service';
 import { buildInvoiceLines, DUE_TOLERANCE, r2 } from '@/lib/hotel/folio-ledger';
 import { extractSupplierGstin } from '@/lib/hotel/gst-validation';
 import { enqueueCheckoutPostings } from '@/lib/tally/queue';
+import { isWhatsAppBillHidden } from '@/lib/bill-visibility';
 
 /**
  * Guest checkout.
@@ -200,7 +201,8 @@ export async function POST(request: NextRequest) {
             })
           : null;
         const isAgentBooking = Boolean(linkedAgentBooking);
-        const allowByPolicy = receiptToggle?.value !== 'false';
+        const billsHidden = await isWhatsAppBillHidden(propertyId);
+        const allowByPolicy = !billsHidden && receiptToggle?.value !== 'false';
         const shouldSendReceipt =
           allowByPolicy &&
           (typeof sendWhatsAppBill === 'boolean' ? sendWhatsAppBill : !isAgentBooking);

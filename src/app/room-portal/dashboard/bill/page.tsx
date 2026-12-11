@@ -1,10 +1,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Loader2, TrendingUp, TrendingDown, Receipt, Hotel, UtensilsCrossed, CheckCircle2, AlertCircle } from 'lucide-react';
 import DashboardSubpage from '@/components/room-portal/DashboardSubpage';
 
 export default function BillPage() {
+  const router = useRouter();
   const [bill, setBill] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -14,12 +16,18 @@ export default function BillPage() {
     fetch('/api/room-portal/bill', { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => r.json())
       .then((d) => {
-        if (d.success) setBill(d.data);
-        else setError(d.message || 'Could not load bill.');
+        if (d.success) {
+          setBill(d.data);
+        } else if (d.billHidden) {
+          setError(d.message || 'Bill viewing is disabled by hotel management.');
+          router.replace('/room-portal/dashboard');
+        } else {
+          setError(d.message || 'Could not load bill.');
+        }
       })
       .catch(() => setError('Connection error.'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [router]);
 
   const formatCurrency = (amount: number) =>
     `₹${(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -77,9 +85,26 @@ export default function BillPage() {
           <Loader2 size={32} color="rgb(99,102,241)" className="animate-spin" />
         </div>
       ) : error ? (
-        <div style={{ textAlign: 'center', padding: '60px', color: 'rgb(252,165,165)' }}>
-          <p style={{ fontSize: '40px' }}>⚠️</p>
-          <p style={{ fontWeight: 600 }}>{error}</p>
+        <div style={{ textAlign: 'center', padding: '60px 20px', color: 'rgb(252,165,165)' }}>
+          <p style={{ fontSize: '40px', marginBottom: '12px' }}>🔒</p>
+          <p style={{ fontWeight: 700, fontSize: '16px', color: '#f8fafc', marginBottom: '6px' }}>{error}</p>
+          <a
+            href="/room-portal/dashboard"
+            style={{
+              display: 'inline-block',
+              marginTop: '16px',
+              padding: '10px 20px',
+              borderRadius: '12px',
+              background: 'rgba(99,102,241,0.2)',
+              border: '1px solid rgba(99,102,241,0.4)',
+              color: '#c7d2fe',
+              fontSize: '13px',
+              fontWeight: 700,
+              textDecoration: 'none',
+            }}
+          >
+            Back to Dashboard
+          </a>
         </div>
       ) : bill ? (
         <div style={{ maxWidth: '720px', margin: '0 auto', paddingBottom: '40px' }}>

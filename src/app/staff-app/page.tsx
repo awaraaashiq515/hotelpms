@@ -19,9 +19,11 @@ import {
   Music2,
   ArrowRight,
   Tablet,
+  Crown,
 } from 'lucide-react';
 
 const ROLE_CHIPS = [
+  { label: 'Captain', icon: Crown, color: 'text-indigo-400' },
   { label: 'Kitchen Staff', icon: ChefHat, color: 'text-amber-400' },
   { label: 'Waiter', icon: Utensils, color: 'text-orange-400' },
   { label: 'Housekeeper', icon: BedDouble, color: 'text-emerald-400' },

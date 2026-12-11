@@ -32,6 +32,7 @@ interface HotelProperty {
   checkInTime?: string; checkOutTime?: string; breakfastTimings?: string;
   poolTimings?: string; gymTimings?: string;
   totalRooms: number; availableRooms: number; occupiedRooms: number;
+  hideBillsEverywhere?: boolean;
   roomTypes: RoomType[];
 }
 
@@ -2205,15 +2206,17 @@ export default function AgentPortal() {
                                   )}
                                 </button>
 
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedMasterInvoiceBooking(b)}
-                                  className="px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-                                  title="View Master Tax Invoice, Member Manifest & WhatsApp Bill"
-                                >
-                                  <FileText size={13} className="text-emerald-400" />
-                                  <span>Master Bill & Manifest</span>
-                                </button>
+                                {!hotels.find((h) => h.id === b.property?.id)?.hideBillsEverywhere && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedMasterInvoiceBooking(b)}
+                                    className="px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                                    title="View Master Tax Invoice, Member Manifest & WhatsApp Bill"
+                                  >
+                                    <FileText size={13} className="text-emerald-400" />
+                                    <span>Master Bill & Manifest</span>
+                                  </button>
+                                )}
 
                                 <button
                                   type="button"
@@ -2326,15 +2329,17 @@ export default function AgentPortal() {
                               )}
                             </button>
 
-                            <button
-                              type="button"
-                              onClick={() => setSelectedMasterInvoiceBooking(b)}
-                              className="px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
-                              title="View Master Tax Invoice, Member Manifest & WhatsApp Bill"
-                            >
-                              <FileText size={13} className="text-emerald-400" />
-                              <span>Master Bill & Manifest</span>
-                            </button>
+                            {!hotels.find((h) => h.id === b.property?.id)?.hideBillsEverywhere && (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedMasterInvoiceBooking(b)}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                                title="View Master Tax Invoice, Member Manifest & WhatsApp Bill"
+                              >
+                                <FileText size={13} className="text-emerald-400" />
+                                <span>Master Bill & Manifest</span>
+                              </button>
+                            )}
 
                             <button
                               type="button"

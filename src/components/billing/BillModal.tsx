@@ -72,6 +72,20 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
   const [ratingComments, setRatingComments] = React.useState('');
   const [settledInvoiceId, setSettledInvoiceId] = React.useState<string | null>(null);
   const [sendWhatsApp, setSendWhatsApp] = React.useState(true);
+  const [billsHidden, setBillsHidden] = React.useState(false);
+
+  React.useEffect(() => {
+    const pid = initialProperty?.id || bill?.propertyId || '';
+    fetch(pid ? `/api/hotel/bill-visibility?propertyId=${encodeURIComponent(pid)}` : '/api/hotel/bill-visibility')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && (d.data?.config?.whatsappBills === false || d.data?.hidden)) {
+          setBillsHidden(true);
+          setSendWhatsApp(false);
+        }
+      })
+      .catch(() => {});
+  }, [initialProperty?.id, bill?.propertyId]);
   const [isFinishing, setIsFinishing] = React.useState(false);
 
   const [newCustFirst, setNewCustFirst] = React.useState('');
@@ -673,6 +687,7 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
   };
 
   const handleWhatsApp = () => {
+    if (billsHidden) return;
     if (!bill) return;
     const guest = customers.find(c => c.id === selectedGuestId);
     let mobile = guest?.mobile || '';
@@ -1169,19 +1184,21 @@ Thank you! Visit again.`;
                   </div>
                 )}
 
-                <div className="flex items-center gap-3 mb-4 bg-slate-50 dark:bg-slate-950/45 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-800/80">
-                    <button 
-                      type="button"
-                      onClick={() => setSendWhatsApp(!sendWhatsApp)}
-                      className={`relative w-9 h-5 rounded-full transition-all duration-300 ${sendWhatsApp ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
-                    >
-                      <div className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-transform duration-300 ${sendWhatsApp ? 'translate-x-4' : 'translate-x-0'}`} />
-                    </button>
-                    <div className="flex flex-col">
-                      <span className="text-xs font-semibold text-slate-750 dark:text-slate-300 tracking-wide mb-0.5">WhatsApp Receipt</span>
-                      <span className="text-[9px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wider">Send automated message</span>
-                    </div>
-                </div>
+                {!billsHidden && (
+                  <div className="flex items-center gap-3 mb-4 bg-slate-50 dark:bg-slate-950/45 p-2.5 rounded-xl border border-slate-200/60 dark:border-slate-800/80">
+                      <button 
+                        type="button"
+                        onClick={() => setSendWhatsApp(!sendWhatsApp)}
+                        className={`relative w-9 h-5 rounded-full transition-all duration-300 ${sendWhatsApp ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'}`}
+                      >
+                        <div className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-transform duration-300 ${sendWhatsApp ? 'translate-x-4' : 'translate-x-0'}`} />
+                      </button>
+                      <div className="flex flex-col">
+                        <span className="text-xs font-semibold text-slate-750 dark:text-slate-300 tracking-wide mb-0.5">WhatsApp Receipt</span>
+                        <span className="text-[9px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wider">Send automated message</span>
+                      </div>
+                  </div>
+                )}
 
                 <div className="mt-auto">
                   <button 

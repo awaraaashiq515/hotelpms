@@ -67,6 +67,7 @@ const HIDDEN_DESIGNATIONS = new Set([
   'Cashier',
   'Helper',
   'Receptionist',
+  'Captain',
   'Other',
   'Manager',
 ]);
@@ -78,7 +79,8 @@ const ALL_DESIGNATIONS = [
   { value: 'Chef',          emoji: '👨‍🍳', color: '#EA580C' },
   { value: 'Cook',          emoji: '🥘', color: '#FB923C' },
   { value: 'Waiter',        emoji: '🍽', color: '#6366F1' },
-  { value: 'Captain',       emoji: '⭐', color: '#F59E0B' },
+  { value: 'Restaurant Captain',   emoji: '⭐', color: '#F59E0B' },
+  { value: 'Room Service Captain', emoji: '🛎️', color: '#818CF8' },
   { value: 'Head Waiter',   emoji: '👑', color: '#EF4444' },
   { value: 'Steward',       emoji: '🧹', color: '#8B5CF6' },
   { value: 'Cashier',       emoji: '💰', color: '#10B981' },
@@ -439,6 +441,37 @@ export const StaffMemberForm: React.FC<StaffMemberFormProps> = ({
                 </p>
                 <p style={{ margin: '2px 0 0 0', fontSize: '11px', color: '#C7D2FE', lineHeight: 1.4 }}>
                   Set the email and password below. Logging in with this account at <strong>/login</strong> will automatically pair the tablet device to <strong>/room-portal</strong> and launch the guest room login screen.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {(selectedDesignations.includes('Restaurant Captain') || selectedDesignations.includes('Room Service Captain')) && (
+            <div style={{
+              marginTop: '12px',
+              padding: '12px 16px',
+              borderRadius: '14px',
+              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.14) 0%, rgba(99, 102, 241, 0.12) 100%)',
+              border: '1px solid rgba(245, 158, 11, 0.35)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+            }}>
+              <span style={{ fontSize: '22px' }}>⭐</span>
+              <div>
+                <p style={{ margin: 0, fontSize: '12px', fontWeight: 800, color: '#FFFFFF' }}>
+                  {selectedDesignations.includes('Room Service Captain') && selectedDesignations.includes('Restaurant Captain')
+                    ? 'Restaurant & Room Service Captain Portal'
+                    : selectedDesignations.includes('Room Service Captain')
+                    ? 'Room Service Captain Portal'
+                    : 'Restaurant Captain Portal'}
+                </p>
+                <p style={{ margin: '2px 0 0 0', fontSize: '11px', color: '#FDE68A', lineHeight: 1.4 }}>
+                  Logging in at <strong>/staff-app</strong> will automatically launch the mobile-first <strong>/captain-portal</strong> with{' '}
+                  {selectedDesignations.includes('Room Service Captain') && !selectedDesignations.includes('Restaurant Captain')
+                    ? 'Room Service Orders & Occupied Rooms'
+                    : 'Restaurant Tables, Waiter Assignment & KOT'}
+                  {' '}as the default view.
                 </p>
               </div>
             </div>

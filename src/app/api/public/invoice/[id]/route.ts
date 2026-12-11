@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { canAccessProperty } from '@/lib/property-access';
+import { isPublicBillLinkHidden } from '@/lib/bill-visibility';
 
 // Security: links sent to guests use the record's random id. Running numbers
 // (INV/2026-27/0001, order and folio numbers) are easy to guess, so looking a bill up
@@ -54,6 +55,12 @@ export async function GET(
     });
 
     if (invoice && (invoice.id === rawId || (await numberLookupAllowed(invoice.propertyId)))) {
+      if (await isPublicBillLinkHidden(invoice.propertyId)) {
+        return NextResponse.json(
+          { success: false, message: 'Bill viewing is disabled for this property.' },
+          { status: 403 }
+        );
+      }
       const prop = invoice.property as any;
       const invoiceAny = invoice as any;
       const res = invoiceAny.folio?.reservation;
@@ -178,6 +185,12 @@ export async function GET(
     });
 
     if (posOrder && (posOrder.id === rawId || (await numberLookupAllowed(posOrder.propertyId)))) {
+      if (await isPublicBillLinkHidden(posOrder.propertyId)) {
+        return NextResponse.json(
+          { success: false, message: 'Bill viewing is disabled for this property.' },
+          { status: 403 }
+        );
+      }
       const prop = posOrder.property as any;
       const posAny = posOrder as any;
       const outletName = posAny.outlet?.name || 'Restaurant & Dining';
@@ -257,6 +270,12 @@ export async function GET(
     });
 
     if (folio && (folio.id === rawId || (await numberLookupAllowed((folio as any).reservation?.propertyId)))) {
+      if (await isPublicBillLinkHidden((folio as any).reservation?.propertyId)) {
+        return NextResponse.json(
+          { success: false, message: 'Bill viewing is disabled for this property.' },
+          { status: 403 }
+        );
+      }
       const folioAny = folio as any;
       const prop = folioAny.reservation?.property as any;
       const res = folioAny.reservation;

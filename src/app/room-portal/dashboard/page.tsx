@@ -283,12 +283,11 @@ export default function RoomPortalDashboard() {
   const timeStr = time.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
   const dateStr = time.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 
-  const visibleCards = data?.config
-    ? SERVICE_CARDS.filter((card) => {
-        if (!card.showKey) return true;
-        return (data.config as RoomPortalConfig)[card.showKey as keyof RoomPortalConfig] !== false;
-      })
-    : SERVICE_CARDS;
+  const visibleCards = SERVICE_CARDS.filter((card) => {
+    if (card.id === 'bill' && (data as any)?.billsHidden) return false;
+    if (!data?.config || !card.showKey) return true;
+    return (data.config as RoomPortalConfig)[card.showKey as keyof RoomPortalConfig] !== false;
+  });
 
   const sessionTimeoutMin = data?.config?.sessionTimeoutMin ?? 30;
   const kioskExitPin = '1234'; // Will come from config in production

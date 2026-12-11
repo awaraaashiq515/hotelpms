@@ -171,7 +171,7 @@ export default function GuestPortalDashboard() {
         <div className="hidden sm:block relative z-10 border-b border-slate-800/60 bg-[#050a14]/60 backdrop-blur-sm">
           <div className="max-w-3xl mx-auto px-4">
             <div className="flex gap-0">
-              {ALL_MENU_ITEMS.map(item => (
+              {(guest?.hideBillsEverywhere ? ALL_MENU_ITEMS.filter(i => i.id !== 'billing') : ALL_MENU_ITEMS).map(item => (
                 <button
                   key={item.id}
                   onClick={() => handleTabChange(item.id)}
@@ -287,7 +287,7 @@ export default function GuestPortalDashboard() {
             }}
           >
             <div className="flex items-center justify-around px-2 py-2">
-              {MAIN_NAV.map(item => (
+              {(guest?.hideBillsEverywhere ? MAIN_NAV.filter(i => i.id !== 'billing') : MAIN_NAV).map(item => (
                 <NavButton key={item.id} item={item} activeTab={activeTab} onClick={() => handleTabChange(item.id)} />
               ))}
 
@@ -460,7 +460,7 @@ export default function GuestPortalDashboard() {
                 </div>
               )}
             </>
-          ) : activeTab === 'billing' && guest ? (
+          ) : activeTab === 'billing' && guest && !guest.hideBillsEverywhere ? (
             <BillingTab guest={guest} token={token} />
           ) : activeTab === 'menu' && token ? (
             <MenuTab token={token} />

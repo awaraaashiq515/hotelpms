@@ -13,6 +13,7 @@ import StaffHRPanel from '@/components/staff/StaffHRPanel'
 import StaffUpiSettingCard from '@/components/staff/StaffUpiSettingCard'
 import ProfilePhotoUploader from '@/components/common/ProfilePhotoUploader'
 import { StaffKycModal } from '@/components/hotel/staff/StaffKycModal'
+import StaffCaptainChatPanel from '@/components/staff/StaffCaptainChatPanel'
 
 /* ─── Types ─── */
 interface StaffUser {
@@ -1071,6 +1072,14 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
 
   /* Unread messages badge */
   const [unreadCount, setUnreadCount] = useState(0)
+  const [messagesSubTab, setMessagesSubTab] = useState<'chat' | 'voice'>('chat')
+  const [unreadChatAlert, setUnreadChatAlert] = useState<{
+    active: boolean;
+    startedAt: number;
+    senderName: string;
+    message: string;
+  } | null>(null)
+  const seenChatIdsRef = useRef<Set<string> | null>(null)
   const [unreadOrdersCount, setUnreadOrdersCount] = useState(0)
   const prevOrdersRef = useRef<Record<string, string>>({})
   const isFirstLoadRef = useRef(true)
@@ -1453,6 +1462,106 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
       document.title = defaultTitle;
     }
   }, [unreadOrdersCount, activeTab, user]);
+
+  /* ── Poll Captain & Team Chat + Trigger 1-Minute Unread Alert ── */
+  useEffect(() => {
+    if (!user?.id || !propertyCode) return;
+    let cancelled = false;
+
+    const pollChat = async () => {
+      try {
+        const headers: Record<string, string> = wtToken ? { Authorization: `Bearer ${wtToken}` } : {};
+        const [grpRes, dmRes] = await Promise.all([
+          fetch(`/api/staff-chat?propertyCode=${encodeURIComponent(propertyCode)}&channelType=GROUP`, { headers, cache: 'no-store' }),
+          fetch(`/api/staff-chat?propertyCode=${encodeURIComponent(propertyCode)}&channelType=DIRECT&staffId=${encodeURIComponent(user.id)}`, { headers, cache: 'no-store' }),
+        ]);
+        const [grpJson, dmJson] = await Promise.all([grpRes.json(), dmRes.json()]);
+        if (cancelled) return;
+
+        const allMsgs: any[] = [
+          ...(grpJson?.success && Array.isArray(grpJson.data) ? grpJson.data : []),
+          ...(dmJson?.success && Array.isArray(dmJson.data) ? dmJson.data : []),
+        ];
+        const allIds = new Set(allMsgs.map((m) => m.id));
+
+        if (seenChatIdsRef.current === null) {
+          seenChatIdsRef.current = allIds;
+          return;
+        }
+
+        const newIncoming = allMsgs.filter(
+          (m) =>
+            !seenChatIdsRef.current!.has(m.id) &&
+            m.senderName !== user.fullName &&
+            m.staffId !== user.id
+        );
+
+        for (const id of allIds) seenChatIdsRef.current.add(id);
+
+        if (newIncoming.length > 0 && activeTabRef.current !== 'messages') {
+          const latest = newIncoming[newIncoming.length - 1];
+          setUnreadCount((c) => c + newIncoming.length);
+          setUnreadChatAlert({
+            active: true,
+            startedAt: Date.now(),
+            senderName: latest.senderName || 'Captain',
+            message: latest.message || 'New message',
+          });
+          toast.info(`💬 ${latest.senderName || 'Captain'}: ${latest.message}`, { duration: 6000 });
+        }
+      } catch {
+        // silent poll
+      }
+    };
+
+    pollChat();
+    const id = setInterval(pollChat, 4000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [user?.id, user?.fullName, propertyCode, wtToken]);
+
+  /* ── 1-Minute Continuous Ringing Until Message Is Viewed ── */
+  useEffect(() => {
+    if (!unreadChatAlert?.active || activeTab === 'messages') return;
+
+    const ringOnce = () => {
+      try {
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+          navigator.vibrate([350, 120, 350]);
+        }
+        const ctx = getSharedAudioCtx();
+        if (ctx) {
+          if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+          const now = ctx.currentTime;
+          [880, 1100].forEach((freq, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + i * 0.16);
+            gain.gain.setValueAtTime(0.12, now + i * 0.16);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.16 + 0.18);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + i * 0.16);
+            osc.stop(now + i * 0.16 + 0.18);
+          });
+        }
+      } catch {}
+    };
+
+    ringOnce();
+    const ringTimer = setInterval(() => {
+      if (Date.now() - unreadChatAlert.startedAt >= 60_000) {
+        setUnreadChatAlert(null);
+        return;
+      }
+      ringOnce();
+    }, 3500);
+
+    return () => clearInterval(ringTimer);
+  }, [unreadChatAlert, activeTab]);
 
   /* ── Load all channel histories when Messages tab is opened ── */
   useEffect(() => {
@@ -2434,6 +2543,7 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
     setActiveTab(key)
     if (key === 'messages') {
       setUnreadCount(0)
+      setUnreadChatAlert(null)
     }
     if (key === 'pos') {
       setUnreadOrdersCount(0)
@@ -2599,6 +2709,50 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
           </div>
         )}
       </div>
+
+      {/* ━━━ UNREAD CAPTAIN CHAT BANNER (1-MIN RINGING ALERT) ━━━ */}
+      {unreadChatAlert?.active && activeTab !== 'messages' && (
+        <div
+          onClick={() => {
+            setMessagesSubTab('chat')
+            handleTabChange('messages')
+          }}
+          style={{
+            flexShrink: 0,
+            padding: '10px 14px',
+            background: 'linear-gradient(90deg, rgba(244,63,94,0.22), rgba(99,102,241,0.22))',
+            borderBottom: '1px solid rgba(244,63,94,0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            cursor: 'pointer',
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 11, fontWeight: 900, color: '#fda4af' }}>
+              🔔 New Message from {unreadChatAlert.senderName}
+            </div>
+            <div style={{ fontSize: 11, color: '#f1f5f9', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {unreadChatAlert.message}
+            </div>
+          </div>
+          <span
+            style={{
+              padding: '6px 10px',
+              borderRadius: 8,
+              background: '#4f46e5',
+              color: '#fff',
+              fontSize: 10,
+              fontWeight: 900,
+              whiteSpace: 'nowrap',
+              flexShrink: 0,
+            }}
+          >
+            View Chat
+          </span>
+        </div>
+      )}
 
       {/* ━━━ TABS ━━━ */}
       <div style={{ flexShrink: 0, display: 'flex', background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid rgba(255,255,255,0.06)', padding: '3px 6px', gap: 3 }}>
@@ -2996,17 +3150,66 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
 
         {/* ══════════ MESSAGES TAB ══════════ */}
         {activeTab === 'messages' && (
-          <VoiceMessagesTab
-            channels={channels}
-            allChannelHistory={allChannelHistory}
-            selectedChannelId={selectedChannelId}
-            currentUserId={user?.id || ''}
-            autoPlayEnabled={true}
-            onRefreshAll={loadAllChannelHistories}
-            onRefreshChannel={(chId) => loadHistory(chId).then(() => loadAllChannelHistories())}
-            playingId={playingInfo?.id || null}
-            wtToken={wtToken}
-          />
+          <div style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={() => setMessagesSubTab('chat')}
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: 10,
+                  border: '1px solid rgba(255,255,255,0.08)',
+                  background: messagesSubTab === 'chat' ? 'rgba(99,102,241,0.22)' : 'rgba(255,255,255,0.03)',
+                  color: messagesSubTab === 'chat' ? '#a5b4fc' : '#94a3b8',
+                  fontSize: 11,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                💬 Captain &amp; Team Chat
+              </button>
+              <button
+                type="button"
+                onClick={() => setMessagesSubTab('voice')}
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: 10,
+                  border: '1px solid rgba(255,255,255,0.08)',
+                  background: messagesSubTab === 'voice' ? 'rgba(99,102,241,0.22)' : 'rgba(255,255,255,0.03)',
+                  color: messagesSubTab === 'voice' ? '#a5b4fc' : '#94a3b8',
+                  fontSize: 11,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                🎙️ Voice Messages
+              </button>
+            </div>
+
+            {messagesSubTab === 'chat' ? (
+              <div style={{ flex: 1, minHeight: 0 }}>
+                <StaffCaptainChatPanel
+                  userId={user.id}
+                  userName={user.fullName}
+                  propertyId={user.propertyId}
+                  propertyCode={propertyCode}
+                  wtToken={wtToken}
+                />
+              </div>
+            ) : (
+              <VoiceMessagesTab
+                channels={channels}
+                allChannelHistory={allChannelHistory}
+                selectedChannelId={selectedChannelId}
+                currentUserId={user?.id || ''}
+                autoPlayEnabled={true}
+                onRefreshAll={loadAllChannelHistories}
+                onRefreshChannel={(chId) => loadHistory(chId).then(() => loadAllChannelHistories())}
+                playingId={playingInfo?.id || null}
+                wtToken={wtToken}
+              />
+            )}
+          </div>
         )}
 
         {/* ══════════ POS TAB ══════════ */}

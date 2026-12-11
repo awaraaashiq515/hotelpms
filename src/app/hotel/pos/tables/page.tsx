@@ -847,7 +847,7 @@ export default function TableManagementPage() {
   };
 
   return (
-    <div className="flex flex-col min-h-full gap-4 p-3 rounded-3xl" style={{ 
+    <div className="flex flex-col flex-1 min-h-0 h-full overflow-hidden gap-4 p-3 rounded-3xl" style={{ 
       background: 'radial-gradient(circle at top right, #13141f, #050505 70%)',
       boxShadow: 'inset 0 0 100px rgba(0,0,0,0.8)'
     }}>

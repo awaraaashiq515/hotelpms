@@ -7,7 +7,7 @@ import {
   Users, Wifi, Mail, Handshake, Sparkles, Plus, Save, BookOpen,
   ArrowRight, Clock, Shield, Printer, UtensilsCrossed, QrCode,
   Loader2, AlertCircle, ExternalLink, RefreshCw, Star, Globe, X, Pencil, Trash2,
-  LayoutGrid, Package, Building, Search
+  LayoutGrid, Package, Building, Search, ReceiptText
 } from 'lucide-react';
 import CategoryAddModal from '@/components/hotel/CategoryAddModal';
 import RoomAddModal from '@/components/hotel/RoomAddModal';
@@ -37,7 +37,8 @@ const STEPS: StepDef[] = [
   { id: 7, title: 'WiFi, Portal & Rules', subtitle: 'Guest WiFi, timings, room billing & Google Review', icon: Wifi },
   { id: 8, title: 'OTA & Gmail Sync', subtitle: 'Connect multiple Gmails for Booking.com, MMT, Agoda', icon: Mail },
   { id: 9, title: 'Travel Agents', subtitle: 'Add B2B travel agents & commission rates', icon: Handshake },
-  { id: 10, title: 'Review & Launch', subtitle: 'Check readiness, printers/QR links & User Guide', icon: Sparkles },
+  { id: 10, title: 'Bill & Receipt Control', subtitle: 'Hide bills from Email, WhatsApp & all portals', icon: ReceiptText },
+  { id: 11, title: 'Review & Launch', subtitle: 'Check readiness, printers/QR links & User Guide', icon: Sparkles },
 ];
 
 const inputClass =
@@ -93,6 +94,22 @@ export default function HotelSetupWizardPage() {
   const [portalWelcomeTitle, setPortalWelcomeTitle] = useState('');
   const [portalWelcomeSubtitle, setPortalWelcomeSubtitle] = useState('');
   const [sendOrderReceiptEnabled, setSendOrderReceiptEnabled] = useState(true);
+  const [billControlConfig, setBillControlConfig] = useState({
+    emailBills: true,
+    whatsappBills: true,
+    roomPortalBill: true,
+    guestPortalBill: true,
+    agentPortalBill: true,
+    publicBillLinks: true,
+  });
+  const hideBillsEverywhere =
+    !billControlConfig.emailBills &&
+    !billControlConfig.whatsappBills &&
+    !billControlConfig.roomPortalBill &&
+    !billControlConfig.guestPortalBill &&
+    !billControlConfig.agentPortalBill &&
+    !billControlConfig.publicBillLinks;
+  const activeBillChannelsCount = Object.values(billControlConfig).filter(Boolean).length;
 
   // Room Service & Guest Portal Ordering Timings
   const [orderTimingsEnabled, setOrderTimingsEnabled] = useState(false);
@@ -280,6 +297,22 @@ export default function HotelSetupWizardPage() {
             }
           })
           .catch(() => {});
+
+        fetch(`/api/hotel/bill-visibility?propertyId=${encodeURIComponent(p.id)}`)
+          .then(r => r.json())
+          .then(d => {
+            if (d?.success && d.data?.config) {
+              setBillControlConfig({
+                emailBills: d.data.config.emailBills !== false,
+                whatsappBills: d.data.config.whatsappBills !== false,
+                roomPortalBill: d.data.config.roomPortalBill !== false,
+                guestPortalBill: d.data.config.guestPortalBill !== false,
+                agentPortalBill: d.data.config.agentPortalBill !== false,
+                publicBillLinks: d.data.config.publicBillLinks !== false,
+              });
+            }
+          })
+          .catch(() => {});
       }
 
       if (portalRes?.success && portalRes.data) {
@@ -412,6 +445,15 @@ export default function HotelSetupWizardPage() {
         }),
       }).catch(() => {});
 
+      await fetch('/api/hotel/bill-visibility', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          propertyId,
+          config: billControlConfig,
+        }),
+      }).catch(() => {});
+
       await fetch('/api/hotel/order-timings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -427,7 +469,7 @@ export default function HotelSetupWizardPage() {
       const data = await res.json();
       if (data.success) {
         notify('Saved successfully!');
-        if (goNext) goToStep(Math.min(10, currentStep + 1));
+        if (goNext) goToStep(Math.min(11, currentStep + 1));
       } else {
         notify(data.message || 'Failed to save settings', 'err');
       }
@@ -829,11 +871,12 @@ export default function HotelSetupWizardPage() {
     7: Boolean(hotelWifiName.trim() || breakfastTimings.trim()),
     8: Boolean(gmailAccounts.length > 0 || (bookingEmail.trim() && hasGmailPassword)),
     9: agents.length > 0,
-    10: Boolean(propertyName.trim() && roomTypes.length > 0 && rooms.length > 0 && staffList.length > 0),
+    10: true,
+    11: Boolean(propertyName.trim() && roomTypes.length > 0 && rooms.length > 0 && staffList.length > 0),
   };
 
-  const completedCount = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(id => stepDone[id]).length;
-  const progressPct = Math.round((completedCount / 9) * 100);
+  const completedCount = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(id => stepDone[id]).length;
+  const progressPct = Math.round((completedCount / 10) * 100);
 
   if (loading) {
     return (
@@ -2557,32 +2600,6 @@ export default function HotelSetupWizardPage() {
                     className="w-4 h-4 accent-indigo-500"
                   />
                 </label>
-
-                <label className="sm:col-span-2 flex items-center justify-between p-3.5 rounded-xl bg-slate-950/60 border border-emerald-500/30 cursor-pointer">
-                  <div>
-                    <p className="text-xs font-bold text-emerald-300">Send WhatsApp Bill Receipt (hotel_order_receipt)</p>
-                    <p className="text-[11px] text-slate-400">
-                      Turn ON to send checkout/order bill receipts on WhatsApp, or turn OFF to stop sending bills to guests
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={sendOrderReceiptEnabled}
-                    onChange={async (e) => {
-                      const next = e.target.checked;
-                      setSendOrderReceiptEnabled(next);
-                      if (propertyId) {
-                        await fetch('/api/hotel/receipt-settings', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ propertyId, enabled: next }),
-                        }).catch(() => {});
-                        notify(next ? 'WhatsApp bill receipt turned ON' : 'WhatsApp bill receipt turned OFF');
-                      }
-                    }}
-                    className="w-4 h-4 accent-emerald-500"
-                  />
-                </label>
               </div>
 
               {/* Room Tablet & Guest Portal Ordering Timings */}
@@ -2874,11 +2891,213 @@ export default function HotelSetupWizardPage() {
             </div>
           )}
 
-          {/* STEP 10: Review, Quick Extras & User Guide */}
+          {/* STEP 10: Bill & Receipt Control */}
           {currentStep === 10 && (
             <div className="space-y-6">
+              <div className="border-b border-slate-800 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="text-xs font-bold text-rose-400 uppercase tracking-wider">Step 10 of 11</span>
+                  <h2 className="text-xl font-black text-white mt-1">Bill &amp; Receipt Control</h2>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Independently choose where bills and invoices are shown or sent, and where they are disabled.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const nextCfg = {
+                        emailBills: true,
+                        whatsappBills: true,
+                        roomPortalBill: true,
+                        guestPortalBill: true,
+                        agentPortalBill: true,
+                        publicBillLinks: true,
+                      };
+                      setBillControlConfig(nextCfg);
+                      if (propertyId) {
+                        const r = await fetch('/api/hotel/bill-visibility', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ propertyId, config: nextCfg }),
+                        }).catch(() => null);
+                        const d = await r?.json().catch(() => null);
+                        if (d?.success) notify('All bill channels turned ON');
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    Turn All ON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const nextCfg = {
+                        emailBills: false,
+                        whatsappBills: false,
+                        roomPortalBill: false,
+                        guestPortalBill: false,
+                        agentPortalBill: false,
+                        publicBillLinks: false,
+                      };
+                      setBillControlConfig(nextCfg);
+                      if (propertyId) {
+                        const r = await fetch('/api/hotel/bill-visibility', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ propertyId, config: nextCfg }),
+                        }).catch(() => null);
+                        const d = await r?.json().catch(() => null);
+                        if (d?.success) notify('All bill channels turned OFF everywhere');
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    Turn All OFF
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {([
+                  {
+                    key: 'emailBills' as const,
+                    title: 'Email Bills & Invoices',
+                    desc: 'Send or block bill/invoice emails to guests.',
+                  },
+                  {
+                    key: 'whatsappBills' as const,
+                    title: 'WhatsApp & SMS Bills',
+                    desc: 'Checkout, POS, Agent WhatsApp bills & payment SMS.',
+                  },
+                  {
+                    key: 'roomPortalBill' as const,
+                    title: 'Room Portal — My Bill',
+                    desc: 'Show or hide "My Bill" menu & /room-portal/dashboard/bill.',
+                  },
+                  {
+                    key: 'guestPortalBill' as const,
+                    title: 'Guest Portal — Bill & Amounts',
+                    desc: 'Show or hide "Bill" tab & booking amounts in /guest-portal.',
+                  },
+                  {
+                    key: 'agentPortalBill' as const,
+                    title: 'Agent Portal — Master Bill',
+                    desc: 'Show or hide "Master Bill & Manifest" in /agent-portal.',
+                  },
+                  {
+                    key: 'publicBillLinks' as const,
+                    title: 'Public Bill Links (/bill & /invoice)',
+                    desc: 'Allow or block direct /bill/... and /invoice/... links.',
+                  },
+                ]).map((item) => {
+                  const enabled = billControlConfig[item.key];
+                  return (
+                    <label
+                      key={item.key}
+                      className={`flex items-center justify-between p-4 rounded-2xl bg-slate-950/70 border cursor-pointer transition-colors ${
+                        enabled
+                          ? 'border-emerald-500/40 hover:border-emerald-500/70'
+                          : 'border-rose-500/50 bg-rose-950/10 hover:border-rose-500/80'
+                      }`}
+                    >
+                      <div className="pr-3">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-xs font-bold text-white">{item.title}</p>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${
+                              enabled
+                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                            }`}
+                          >
+                            {enabled ? 'ON' : 'OFF'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-1">{item.desc}</p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={enabled}
+                        onChange={async (e) => {
+                          const nextVal = e.target.checked;
+                          const nextCfg = { ...billControlConfig, [item.key]: nextVal };
+                          setBillControlConfig(nextCfg);
+                          if (propertyId) {
+                            const r = await fetch('/api/hotel/bill-visibility', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ propertyId, config: nextCfg }),
+                            }).catch(() => null);
+                            const d = await r?.json().catch(() => null);
+                            if (d?.success) {
+                              notify(`${item.title} turned ${nextVal ? 'ON' : 'OFF'}`);
+                            } else {
+                              notify(d?.message || 'Failed to update setting', 'err');
+                            }
+                          }
+                        }}
+                        className="w-4 h-4 accent-emerald-500 shrink-0"
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+
+              <label className={`flex items-center justify-between p-4 rounded-2xl bg-slate-950/70 border border-emerald-500/30 ${!billControlConfig.whatsappBills ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-emerald-500/60 transition-colors'}`}>
+                <div className="pr-4">
+                  <p className="text-sm font-bold text-emerald-300">Send WhatsApp Bill Receipt (hotel_order_receipt)</p>
+                  <p className="text-xs text-slate-400 mt-1">
+                    {!billControlConfig.whatsappBills
+                      ? 'Overridden because "WhatsApp & SMS Bills" is turned OFF above.'
+                      : 'Turn ON to send checkout/order bill receipts on WhatsApp, or turn OFF to stop sending bills to guests.'}
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  disabled={!billControlConfig.whatsappBills}
+                  checked={!billControlConfig.whatsappBills ? false : sendOrderReceiptEnabled}
+                  onChange={async (e) => {
+                    const next = e.target.checked;
+                    setSendOrderReceiptEnabled(next);
+                    if (propertyId) {
+                      await fetch('/api/hotel/receipt-settings', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ propertyId, enabled: next }),
+                      }).catch(() => {});
+                      notify(next ? 'WhatsApp bill receipt turned ON' : 'WhatsApp bill receipt turned OFF');
+                    }
+                  }}
+                  className="w-5 h-5 accent-emerald-500 shrink-0"
+                />
+              </label>
+
+              <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
+                <button
+                  onClick={() => savePropertySettings(false)}
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold"
+                >
+                  {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                  Save Only
+                </button>
+                <button
+                  onClick={() => savePropertySettings(true)}
+                  disabled={saving}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold"
+                >
+                  Save &amp; Next Step <ChevronRight size={15} />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 11: Review, Quick Extras & User Guide */}
+          {currentStep === 11 && (
+            <div className="space-y-6">
               <div className="border-b border-slate-800 pb-4">
-                <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Step 10 of 10</span>
+                <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Step 11 of 11</span>
                 <h2 className="text-xl font-black text-white mt-1">Your PMS Setup Summary &amp; Next Steps</h2>
                 <p className="text-xs text-slate-400 mt-1">
                   Review what&apos;s ready, configure optional extras (Printers, QR Standees), and read the full User Guide.
@@ -2897,6 +3116,7 @@ export default function HotelSetupWizardPage() {
                   { label: 'WiFi & Guest Portal', ok: stepDone[7], step: 7, detail: hotelWifiName ? `WiFi: ${hotelWifiName}` : 'Optional' },
                   { label: 'OTA / Gmail Sync', ok: stepDone[8], step: 8, detail: gmailAccounts.length > 0 ? `${gmailAccounts.length} Gmail(s)` : 'Optional' },
                   { label: 'Travel Agents', ok: stepDone[9], step: 9, detail: `${agents.length} agents` },
+                  { label: 'Bill & Receipt Control', ok: stepDone[10], step: 10, detail: hideBillsEverywhere ? 'All Hidden' : `${activeBillChannelsCount}/6 Active` },
                 ].map(item => (
                   <button
                     key={item.step}
@@ -2989,9 +3209,9 @@ export default function HotelSetupWizardPage() {
               Step {currentStep} of {STEPS.length}
             </span>
 
-            {currentStep < 10 ? (
+            {currentStep < 11 ? (
               <button
-                onClick={() => goToStep(Math.min(10, currentStep + 1))}
+                onClick={() => goToStep(Math.min(11, currentStep + 1))}
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/20 transition-colors cursor-pointer"
               >
                 Next: {STEPS[currentStep]?.title} <ChevronRight size={15} />

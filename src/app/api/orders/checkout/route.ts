@@ -5,6 +5,7 @@ import { getSession } from '@/lib/session';
 import { sendSMS, createNotification } from '@/lib/notificationService';
 import { processDriverRide } from '@/lib/driverOfferEngine';
 import { sendWhatsAppMessage, formatWhatsAppReceipt, sendMetaWhatsAppTemplate } from '@/lib/whatsapp';
+import { isWhatsAppBillHidden } from '@/lib/bill-visibility';
 
 export async function POST(request: NextRequest) {
   try {
@@ -706,11 +707,12 @@ export async function POST(request: NextRequest) {
       const property = await prisma.property.findUnique({ where: { id: session.propertyId! } });
 
       if (guest?.mobile) {
+        const billsHidden = await isWhatsAppBillHidden(session.propertyId);
         // 1. WhatsApp Receipt (Template first, then fallback to text) — respect setup ON/OFF toggle
         const receiptToggle = await prisma.systemSetting.findUnique({
           where: { key: `WHATSAPP_ORDER_RECEIPT_${session.propertyId}` },
         });
-        const shouldSendReceipt = receiptToggle?.value !== 'false';
+        const shouldSendReceipt = !billsHidden && receiptToggle?.value !== 'false';
 
         if (sendWhatsApp && shouldSendReceipt) {
           const totalAmountFormatted = Number(result.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
@@ -739,13 +741,15 @@ export async function POST(request: NextRequest) {
           }).catch(err => console.error('Failed to trigger WhatsApp template:', err));
         }
 
-        // 2. Standard SMS
-        sendSMS(guest.mobile, 'TEMPLATE_BILL_PAID', {
-          NAME: guest.firstName || 'Guest',
-          AMOUNT: result.grandTotal.toString(),
-          HOTEL: property?.name || 'OrderMint PMS',
-          ORDER_NO: result.orderNo
-        }).catch(err => console.error('Failed to trigger SMS:', err));
+        // 2. Standard SMS (blocked when bills are hidden everywhere)
+        if (!billsHidden) {
+          sendSMS(guest.mobile, 'TEMPLATE_BILL_PAID', {
+            NAME: guest.firstName || 'Guest',
+            AMOUNT: result.grandTotal.toString(),
+            HOTEL: property?.name || 'OrderMint PMS',
+            ORDER_NO: result.orderNo
+          }).catch(err => console.error('Failed to trigger SMS:', err));
+        }
       }
     }
 

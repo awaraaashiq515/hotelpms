@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
 import { getJwtKey } from '@/lib/jwt-secret';
+import { isRoomPortalBillHidden } from '@/lib/bill-visibility';
 
 
 export const dynamic = 'force-dynamic';
@@ -202,6 +203,8 @@ export async function GET(request: NextRequest) {
         String((reservation as any).addOnNotes).includes('[GROUP BOOKING')
     );
 
+    const billsHidden = await isRoomPortalBillHidden(reservation.property?.id || propertyId);
+
     return NextResponse.json({
       success: true,
       data: {
@@ -209,9 +212,14 @@ export async function GET(request: NextRequest) {
         room,
         reservation: {
           ...reservation,
+          totalAmount: billsHidden ? 0 : reservation.totalAmount,
+          advanceAmount: billsHidden ? 0 : reservation.advanceAmount,
+          dueAmount: billsHidden ? 0 : reservation.dueAmount,
           isGroupBooking,
+          billsHidden,
         },
         isGroupBooking,
+        billsHidden,
         sessionId: session.id,
         kioskLocked: tablet?.kioskLocked ?? false,
         wifiName: effectiveWifiName,
@@ -224,7 +232,7 @@ export async function GET(request: NextRequest) {
               showHousekeeping: config.showHousekeeping,
               showWifi: config.showWifi,
               showAmenities: config.showAmenities,
-              showBill: config.showBill,
+              showBill: billsHidden ? false : config.showBill,
               showContact: config.showContact,
               showFeedback: config.showFeedback,
               showCheckout: config.showCheckout,
@@ -244,6 +252,8 @@ export async function GET(request: NextRequest) {
               promotionalOfferCode: config.promotionalOfferCode,
               showPromotionalOffer: config.showPromotionalOffer ?? true,
             }
+          : billsHidden
+          ? { showBill: false }
           : null,
       },
     }, {

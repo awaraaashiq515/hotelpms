@@ -112,6 +112,19 @@ function CheckoutDetailContent() {
   const [activeSlip, setActiveSlip] = useState<DepartmentalSlipData | null>(null);
   const [deptTab, setDeptTab] = useState<'ALL' | 'POS' | 'LAUNDRY' | 'SPA' | 'OTHER'>('ALL');
   const [sendWhatsAppBill, setSendWhatsAppBill] = useState(true);
+  const [billsHiddenEverywhere, setBillsHiddenEverywhere] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/hotel/bill-visibility')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && (d.data?.config?.whatsappBills === false || d.data?.hidden)) {
+          setBillsHiddenEverywhere(true);
+          setSendWhatsAppBill(false);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Load folio directly by folioId (passed as query param from list page)
   const loadFolio = useCallback(async () => {
@@ -2399,10 +2412,11 @@ function CheckoutDetailContent() {
 
               {/* WhatsApp Bill Option */}
               <div className="mb-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <label className={`flex items-start gap-2.5 select-none ${billsHiddenEverywhere ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
                   <input
                     type="checkbox"
-                    checked={sendWhatsAppBill}
+                    disabled={billsHiddenEverywhere}
+                    checked={billsHiddenEverywhere ? false : sendWhatsAppBill}
                     onChange={(e) => setSendWhatsAppBill(e.target.checked)}
                     className="mt-0.5 h-4 w-4 rounded border-slate-700 accent-emerald-500"
                   />
@@ -2416,7 +2430,9 @@ function CheckoutDetailContent() {
                       )}
                     </div>
                     <p className="text-[11px] text-slate-400 mt-0.5">
-                      {(folio as any)?.isAgentBooking
+                      {billsHiddenEverywhere
+                        ? 'Disabled by "Hide All Bills Everywhere" in Hotel Setup.'
+                        : (folio as any)?.isAgentBooking
                         ? `Booked via ${(folio as any)?.agentBooking?.agentName || 'Travel Agent'} — bill is OFF by default so guest does not receive agent rate.`
                         : folio?.guest?.mobile
                         ? `Send GST bill receipt to ${folio.guest.mobile}`

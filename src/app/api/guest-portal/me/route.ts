@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
 import { getJwtKey } from '@/lib/jwt-secret';
+import { getBillHiddenPropertyIds } from '@/lib/bill-visibility';
 
 
 export async function GET(request: NextRequest) {
@@ -77,6 +78,29 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Guest not found.' }, { status: 404 });
     }
 
+    const hiddenPropertyIds = await getBillHiddenPropertyIds(
+      guest.reservations.map((r) => r.propertyId)
+    );
+    const sanitizedReservations = guest.reservations.map((r) => {
+      const hidden = hiddenPropertyIds.has(r.propertyId);
+      if (!hidden) {
+        return { ...r, hideBillsEverywhere: false };
+      }
+      return {
+        ...r,
+        hideBillsEverywhere: true,
+        totalAmount: 0,
+        advanceAmount: 0,
+        dueAmount: 0,
+        poolPassCost: 0,
+        spaPackageCost: 0,
+        folios: [],
+      };
+    });
+    const allBillsHidden =
+      sanitizedReservations.length > 0 &&
+      sanitizedReservations.every((r) => r.hideBillsEverywhere);
+
     return NextResponse.json({
       success: true,
       data: {
@@ -97,7 +121,8 @@ export async function GET(request: NextRequest) {
         billingAddress: guest.billingAddress,
         loyaltyPoints: guest.loyaltyPoints,
         segment: guest.segment,
-        reservations: guest.reservations,
+        hideBillsEverywhere: allBillsHidden,
+        reservations: sanitizedReservations,
       },
     });
   } catch (error: any) {

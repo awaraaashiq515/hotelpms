@@ -4,6 +4,7 @@ import { getWebsiteLogoUrl, sanitizePropertyLogo } from '@/lib/agent-portal-logo
 import { Prisma } from '@prisma/client';
 import { apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { isAgentPortalBillHidden } from '@/lib/bill-visibility';
 
 // Public API — lists properties that have hotel rooms for agent portal
 export async function GET(request: NextRequest) {
@@ -178,6 +179,7 @@ export async function GET(request: NextRequest) {
 
       const rel = relationsMap[prop.id];
       const agentCommission = agent?.commissionRate || 10.0;
+      const hideBillsEverywhere = await isAgentPortalBillHidden(prop.id);
 
       return {
         ...prop,
@@ -186,6 +188,7 @@ export async function GET(request: NextRequest) {
         availableRooms: statsMap['AVAILABLE'] || 0,
         occupiedRooms: statsMap['OCCUPIED'] || 0,
         commissionRate: rel ? rel.commissionRate : agentCommission,
+        hideBillsEverywhere,
         roomTypes,
       };
     }));
