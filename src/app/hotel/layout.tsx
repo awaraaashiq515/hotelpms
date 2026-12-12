@@ -8,6 +8,7 @@ import { Building2, User, ChevronDown, PanelLeftOpen, PanelLeftClose, ArrowLeft 
 import { NotificationBell } from '@/components/hotel/NotificationBell';
 import { RoomStatusTicker } from '@/components/hotel/navigation/RoomStatusTicker';
 import { HotelBackButton } from '@/components/hotel/navigation/HotelBackButton';
+import { HotelMobileBottomNav } from '@/components/hotel/navigation/HotelMobileBottomNav';
 import { HotelHeader } from '@/components/hotel/HotelHeader';
 import { HotelSubscriptionWarningBanner } from '@/components/hotel/HotelSubscriptionWarningBanner';
 import { setupAudioUnlock } from '@/lib/notification-sound';
@@ -187,7 +188,7 @@ function HotelLayoutInner({ children }: { children: React.ReactNode }) {
           className={`flex-1 ${
             isPosTerminal
               ? 'p-0 overflow-hidden flex flex-col min-h-0 w-full print:overflow-visible print:h-auto'
-              : 'overflow-y-auto no-scrollbar bg-[#090d16] p-4 md:p-6 lg:p-8 print:p-0 print:m-0 print:bg-white print:overflow-visible print:h-auto'
+              : 'overflow-y-auto no-scrollbar bg-[#090d16] p-2.5 pb-20 sm:p-4 sm:pb-20 md:p-6 md:pb-24 lg:p-8 print:p-0 print:m-0 print:bg-white print:overflow-visible print:h-auto'
           }`}
         >
           {isPosTerminal ? (
@@ -219,6 +220,9 @@ function HotelLayoutInner({ children }: { children: React.ReactNode }) {
             </div>
           )}
         </main>
+
+        {/* Mobile App-Style Bottom Navigation Bar (hidden on lg+ desktop) */}
+        {!isPosTerminal && <HotelMobileBottomNav />}
       </div>
     </div>
   );

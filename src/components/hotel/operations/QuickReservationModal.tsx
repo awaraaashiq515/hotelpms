@@ -1480,26 +1480,30 @@ export function QuickReservationModal({
   if (!mounted || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in overflow-y-auto">
-      <div className="bg-[#0f172a] rounded-2xl max-w-6xl w-full max-h-[94vh] my-auto flex flex-col shadow-2xl border border-slate-800 text-white overflow-hidden relative">
+    <div className="fixed inset-0 z-[99999] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in overflow-y-auto">
+      <div className="bg-[#0f172a] rounded-none sm:rounded-2xl max-w-6xl w-full h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[94vh] my-auto flex flex-col shadow-2xl border-0 sm:border sm:border-slate-800 text-white overflow-hidden relative">
         {/* ── Modal Header ── */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between shrink-0 bg-slate-900/70">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#00b894] to-emerald-400 flex items-center justify-center shadow-lg shadow-[#00b894]/20">
+        <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0 bg-slate-900/80 sm:bg-slate-900/70">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#00b894] to-emerald-400 flex items-center justify-center shadow-lg shadow-[#00b894]/20 shrink-0">
               <BedDouble className="w-5 h-5 text-white" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-lg font-bold text-white tracking-tight">
+                <h2 className="text-sm sm:text-lg font-bold text-white tracking-tight truncate">
                   Front Desk Real Reservation
                 </h2>
-                <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <span className="hidden sm:flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 whitespace-nowrap shrink-0">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
                   Live Front Desk
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
+              <p className="hidden sm:block text-xs text-slate-400">
                 Complete guest registration with ID proof KYC, corporate GST, meal plans, spa perks & stay duration.
+              </p>
+              <p className="sm:hidden text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                Live Front Desk • Guest Registration
               </p>
             </div>
           </div>
@@ -1507,7 +1511,7 @@ export function QuickReservationModal({
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-white hover:bg-slate-800 transition-colors p-1.5 rounded-xl cursor-pointer"
+            className="text-slate-400 hover:text-white hover:bg-slate-800 transition-colors p-1.5 rounded-xl shrink-0 cursor-pointer"
             title="Close"
           >
             <X className="w-5 h-5" />
@@ -1515,7 +1519,7 @@ export function QuickReservationModal({
         </div>
 
         {/* ── Section Quick Navigation Pills ── */}
-        <div className="px-6 py-2.5 bg-slate-900/40 border-b border-slate-800/80 flex items-center gap-2 overflow-x-auto shrink-0 scrollbar-none">
+        <div className="px-3 sm:px-6 py-2 sm:py-2.5 bg-slate-900/40 border-b border-slate-800/80 flex items-center gap-2 overflow-x-auto shrink-0 no-scrollbar">
           <button
             type="button"
             onClick={() => scrollToSection('guest')}
@@ -1606,7 +1610,7 @@ export function QuickReservationModal({
           onSubmit={handleSubmit}
           className="flex-1 flex flex-col lg:flex-row overflow-hidden"
         >
-          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6 scroll-smooth">
+          <div className="flex-1 overflow-y-auto p-3 sm:p-6 space-y-4 sm:space-y-6 scroll-smooth">
           {initialEmailBooking?.id && (
             <div className="p-3.5 rounded-2xl bg-gradient-to-r from-indigo-950/70 via-slate-900 to-cyan-950/60 border border-cyan-500/30 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -1638,20 +1642,20 @@ export function QuickReservationModal({
           {/* ══════════════════════════════════════════════════════════════════
               SECTION 0: BOOKING SOURCE & TRAVEL AGENT (OPTIONAL)
              ══════════════════════════════════════════════════════════════════ */}
-          <div className="p-5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-4">
-            <div className="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-slate-800">
+          <div className="p-3.5 sm:p-5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-3 sm:space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 pb-2 border-b border-slate-800">
               <div className="flex items-center gap-2">
-                <Briefcase className="w-4 h-4 text-amber-400" />
-                <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                <Briefcase className="w-4 h-4 text-amber-400 shrink-0" />
+                <h3 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
                   Booking Source (Direct / Travel Agent)
                 </h3>
               </div>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[10.5px] sm:text-[11px] text-slate-400">
                 Agent booking par bhi niche Guest KYC fill kar sakte hain
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setBookingSource('DIRECT')}
@@ -1875,16 +1879,16 @@ export function QuickReservationModal({
              ══════════════════════════════════════════════════════════════════ */}
           <div
             id="section-guest"
-            className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800 space-y-4"
+            className="p-3.5 sm:p-5 rounded-2xl bg-slate-900/60 border border-slate-800 space-y-3.5 sm:space-y-4"
           >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 pb-2 border-b border-slate-800">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#00b894]" />
-                <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                <ShieldCheck className="w-4 h-4 text-[#00b894] shrink-0" />
+                <h3 className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider">
                   Guest Information & ID Proof (Government KYC)
                 </h3>
               </div>
-              <span className="text-[11px] text-slate-400">Mandatory for Hotel Police GRC</span>
+              <span className="text-[10.5px] sm:text-[11px] text-slate-400">Mandatory for Hotel Police GRC</span>
             </div>
 
             {/* ── Returning Guest Search & Fast Select ── */}
@@ -1922,7 +1926,7 @@ export function QuickReservationModal({
                   onFocus={() => {
                     if (customerSearchResults.length > 0) setShowCustomerDropdown(true);
                   }}
-                  placeholder="🔍 Type mobile number (e.g. 9876543210) or guest name to auto-fill..."
+                  placeholder="Type mobile number (e.g. 9876543210) or guest name to auto-fill..."
                   className="w-full bg-[#0b1120] border border-indigo-500/40 focus:border-indigo-400 rounded-xl pl-9 pr-8 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 placeholder:text-slate-500 font-medium"
                 />
                 {customerSearchQuery && (

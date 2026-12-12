@@ -17,7 +17,7 @@ import {
 import { ReportCard, REPORT_CATALOG } from './components/ReportCard';
 import { ReportPreviewModal } from './components/ReportPreviewModal';
 import type { ReportCategory, GeneratedReportData } from '@/types/hotel/report.types';
-import { exportHotelPDF } from '@/lib/export-utils';
+import { exportHotelPDF, exportHotelExcel } from '@/lib/export-utils';
 import { toast } from 'sonner';
 
 const CATEGORIES: ReportCategory[] = ['All', 'Financial', 'Occupancy', 'Bookings', 'Operations', 'HR', 'AI'];
@@ -85,18 +85,21 @@ export default function ReportsPage() {
     setGeneratingId(reportId);
     const data = await handleFetchReport(reportId);
     setGeneratingId(null);
-    if (data && data.csvContent) {
-      const encodedUri = encodeURI('data:text/csv;charset=utf-8,' + data.csvContent);
-      const link = document.createElement('a');
-      link.setAttribute('href', encodedUri);
-      link.setAttribute(
-        'download',
-        `${data.title.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${new Date().toISOString().split('T')[0]}.csv`
+    if (data) {
+      exportHotelExcel(
+        data.headers,
+        data.rows,
+        `${data.title.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${new Date().toISOString().split('T')[0]}`,
+        data.title,
+        {
+          hotelName: data.hotelName || 'Grand Luxury Hotel & Resort',
+          hotelAddress: data.hotelAddress || 'Executive Hotel PMS & Revenue System',
+          generatedBy: data.generatedBy || 'Admin / General Manager',
+          dateRangeFormatted: data.dateRangeFormatted,
+          summaryCards: data.summaryCards?.map((s) => ({ label: s.label, value: s.value })),
+        }
       );
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      toast.success(`${data.title} CSV downloaded!`);
+      toast.success(`${data.title} Excel (.xlsx) downloaded!`);
     }
   };
 

@@ -168,6 +168,10 @@ export default function RoomPortalLogin() {
 
       const data = await res.json();
       if (data.success) {
+        // Clear any previous guest/booking's active room-service tracker on fresh login
+        localStorage.removeItem('room_portal_active_order_id');
+        localStorage.removeItem('room_portal_active_order_reservation_id');
+        localStorage.removeItem('room_portal_session_orders');
         localStorage.setItem('room_portal_token', data.token);
         if (data.guest?.mobile) {
           localStorage.setItem('room_portal_guest_mobile', data.guest.mobile);
@@ -427,14 +431,9 @@ export default function RoomPortalLogin() {
 
             {/* Feature preview badges */}
             <div
+              className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-1.5 mt-5 pt-4 text-center"
               style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(4, 1fr)',
-                gap: '6px',
-                marginTop: '22px',
-                paddingTop: '18px',
                 borderTop: '1px solid rgba(255,255,255,0.08)',
-                textAlign: 'center',
               }}
             >
               <div style={{ color: 'rgb(148,163,184)', fontSize: '10px', fontWeight: 700 }}>

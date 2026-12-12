@@ -175,6 +175,9 @@ export default function RoomPortalDashboard() {
         } else {
           setError(d.message || 'Session expired.');
           localStorage.removeItem('room_portal_token');
+          localStorage.removeItem('room_portal_active_order_id');
+          localStorage.removeItem('room_portal_active_order_reservation_id');
+          localStorage.removeItem('room_portal_session_orders');
           setTimeout(() => router.replace('/room-portal'), 2000);
         }
       })
@@ -277,6 +280,9 @@ export default function RoomPortalDashboard() {
       }).catch(() => {});
     }
     localStorage.removeItem('room_portal_token');
+    localStorage.removeItem('room_portal_active_order_id');
+    localStorage.removeItem('room_portal_active_order_reservation_id');
+    localStorage.removeItem('room_portal_session_orders');
     router.replace('/room-portal');
   };
 
@@ -363,102 +369,105 @@ export default function RoomPortalDashboard() {
           </div>
 
           {/* Header */}
-          <header style={{
-            position: 'relative', zIndex: 10,
-            background: 'rgba(5,10,20,0.85)', backdropFilter: 'blur(20px)',
-            borderBottom: '1px solid rgba(99,102,241,0.15)',
-            padding: '0 28px',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '72px', maxWidth: '1100px', margin: '0 auto' }}>
+          <header
+            className="relative z-10 px-3.5 py-2.5 sm:px-7 sm:py-0"
+            style={{
+              background: 'rgba(5,10,20,0.85)',
+              backdropFilter: 'blur(20px)',
+              borderBottom: '1px solid rgba(99,102,241,0.15)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2 sm:h-[72px] max-w-[1100px] mx-auto">
               {/* Hotel info */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+              <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
                 <div
                   data-kiosk-logo
+                  className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl sm:rounded-[14px] flex items-center justify-center shrink-0 cursor-pointer select-none"
                   style={{
-                    width: '44px', height: '44px', borderRadius: '14px',
                     background: 'linear-gradient(135deg, #6366f1, #8b5cf6)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
                     boxShadow: '0 4px 16px rgba(99,102,241,0.3)',
-                    cursor: 'pointer', flexShrink: 0,
-                    userSelect: 'none',
                   }}
                   title="Hold for 5 seconds to access admin exit"
                 >
-                  <Hotel size={22} color="white" />
+                  <Hotel size={20} color="white" />
                 </div>
-                <div>
-                  <p style={{ color: 'rgb(99,102,241)', fontSize: '10px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '2px', margin: 0 }}>
+                <div className="min-w-0">
+                  <p className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-[1.5px] sm:tracking-[2px] text-indigo-400 truncate m-0">
                     {propertyName}
                   </p>
-                  <p style={{ color: 'white', fontSize: '14px', fontWeight: 900, margin: 0 }}>
+                  <p className="text-xs sm:text-sm font-black text-white truncate m-0">
                     Room {room.roomNumber}
-                    {room.floor && <span style={{ color: 'rgb(100,116,139)', fontWeight: 500, fontSize: '13px' }}> · Floor {room.floor}</span>}
+                    {room.floor && <span className="text-slate-500 font-medium text-[11px] sm:text-[13px]"> · Floor {room.floor}</span>}
                   </p>
                 </div>
               </div>
 
-              {/* Center: Clock */}
-              <div style={{ textAlign: 'center' }}>
+              {/* Center: Clock (Desktop) */}
+              <div className="hidden sm:block text-center shrink-0">
                 <div style={{ color: 'white', fontSize: '20px', fontWeight: 900, letterSpacing: '-0.5px' }}>{timeStr}</div>
                 <div style={{ color: 'rgb(100,116,139)', fontSize: '11px' }}>{dateStr}</div>
               </div>
 
-              {/* Right: Guest info */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ textAlign: 'right' }}>
-                  <p style={{ color: 'rgb(148,163,184)', fontSize: '11px', margin: 0 }}>Welcome</p>
-                  <p style={{ color: 'white', fontSize: '14px', fontWeight: 800, margin: 0 }}>
+              {/* Right: Guest info & Actions */}
+              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                <div className="text-right hidden xs:block sm:block">
+                  <p className="text-slate-400 text-[10px] sm:text-[11px] m-0">Welcome</p>
+                  <p className="text-white text-xs sm:text-sm font-extrabold m-0 max-w-[110px] sm:max-w-none truncate">
                     {guest.firstName} {guest.lastName || ''}
                   </p>
                 </div>
-                <div style={{
-                  display: 'flex', gap: '8px',
-                }}>
+                <div className="flex gap-1.5 sm:gap-2">
                   <button
                     onClick={fetchData}
                     title="Refresh"
+                    className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center cursor-pointer text-indigo-400"
                     style={{
-                      width: '40px', height: '40px', borderRadius: '12px',
-                      background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.25)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-                      color: 'rgb(99,102,241)',
+                      background: 'rgba(99,102,241,0.1)',
+                      border: '1px solid rgba(99,102,241,0.25)',
                     }}
                   >
-                    <RefreshCw size={16} />
+                    <RefreshCw size={15} />
                   </button>
                   <button
                     onClick={handleLogout}
                     title="Sign Out"
+                    className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center cursor-pointer text-rose-500"
                     style={{
-                      width: '40px', height: '40px', borderRadius: '12px',
-                      background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.25)',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-                      color: 'rgb(239,68,68)',
+                      background: 'rgba(239,68,68,0.1)',
+                      border: '1px solid rgba(239,68,68,0.25)',
                     }}
                   >
-                    <LogIn size={16} style={{ transform: 'rotate(180deg)' }} />
+                    <LogIn size={15} style={{ transform: 'rotate(180deg)' }} />
                   </button>
                 </div>
+              </div>
+            </div>
+
+            {/* Mobile Clock & Guest Strip */}
+            <div className="flex sm:hidden items-center justify-between gap-2 pt-2 mt-2 border-t border-indigo-500/15 text-[11px]">
+              <div className="flex items-center gap-1.5 text-slate-300 font-bold">
+                <span>{timeStr}</span>
+                <span className="text-slate-600">•</span>
+                <span className="text-slate-400 font-medium truncate">{dateStr}</span>
+              </div>
+              <div className="text-slate-300 font-semibold truncate max-w-[140px]">
+                Hi, <span className="text-white font-bold">{guest.firstName}</span>
               </div>
             </div>
           </header>
 
           {/* Main Content */}
-          <main style={{ flex: 1, position: 'relative', zIndex: 1, padding: '28px', maxWidth: '1100px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
+          <main className="flex-1 relative z-[1] px-3.5 pt-4 pb-28 sm:p-7 sm:pb-24 max-w-[1100px] mx-auto w-full box-border">
 
             {/* Welcome banner */}
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(99,102,241,0.15) 0%, rgba(139,92,246,0.08) 100%)',
-              border: '1px solid rgba(99,102,241,0.25)',
-              borderRadius: '20px',
-              padding: '20px 24px',
-              marginBottom: activeOfferTitle ? '16px' : '28px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '12px',
-            }}>
+            <div
+              className="rounded-[20px] p-4 sm:px-6 sm:py-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+              style={{
+                background: 'linear-gradient(135deg, rgba(99,102,241,0.15) 0%, rgba(139,92,246,0.08) 100%)',
+                border: '1px solid rgba(99,102,241,0.25)',
+                marginBottom: activeOfferTitle ? '16px' : '24px',
+              }}
+            >
               <div>
                 {reservation.isOwnerGuest && (
                   <div style={{
@@ -487,7 +496,7 @@ export default function RoomPortalDashboard() {
                   {data.config?.welcomeSubtitle || 'How can we make your stay more comfortable?'}
                 </p>
               </div>
-              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5 sm:gap-3 w-full lg:w-auto items-stretch sm:items-center">
                 <InfoBadge icon="🏨" label="Check-out" value={checkoutDate} />
                 <InfoBadge icon="🌙" label="Nights" value={`${nights} nights`} />
                 <InfoBadge
@@ -506,23 +515,17 @@ export default function RoomPortalDashboard() {
                 {(data.config?.frontDeskPhone || data.reservation?.property?.phone) && (
                   <a
                     href={`tel:${String(data.config?.frontDeskPhone || data.reservation?.property?.phone).replace(/[^+\d]/g, '')}`}
+                    className="rounded-xl px-3 py-2.5 sm:px-3.5 min-w-0 sm:min-w-[120px] no-underline flex flex-col justify-center"
                     style={{
                       background: 'rgba(16,185,129,0.14)',
                       border: '1px solid rgba(52,211,153,0.4)',
-                      borderRadius: '12px',
-                      padding: '10px 14px',
-                      minWidth: '120px',
-                      textDecoration: 'none',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'center',
                     }}
                     title="Tap to Call Reception"
                   >
-                    <p style={{ color: '#34d399', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', margin: '0 0 2px 0', letterSpacing: '1px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <p className="text-emerald-400 text-[9px] sm:text-[10px] font-bold uppercase m-0 mb-0.5 tracking-wider flex items-center gap-1 truncate">
                       <PhoneCall size={10} /> Reception
                     </p>
-                    <p style={{ color: '#fff', fontSize: '14px', fontWeight: 800, margin: 0 }}>
+                    <p className="text-white text-xs sm:text-sm font-extrabold m-0 truncate">
                       {data.config?.frontDeskPhone || data.reservation?.property?.phone}
                     </p>
                   </a>
@@ -673,15 +676,11 @@ export default function RoomPortalDashboard() {
             )}
 
             {/* ━━━ 🛎️ Our Services — Main Action Center ━━━ */}
-            <div style={{ marginBottom: '28px' }}>
-              <p style={{ color: 'rgb(100,116,139)', fontSize: '12px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '2px', margin: '0 0 16px 0' }}>
+            <div className="mb-6 sm:mb-7">
+              <p className="text-slate-500 text-[11px] sm:text-xs font-extrabold uppercase tracking-[1.5px] sm:tracking-[2px] mb-3 sm:mb-4 m-0">
                 🛎️ Our Services — Tap to access
               </p>
-              <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-                gap: '16px',
-              }}>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
                 {visibleCards.map((card) => {
                   const receptionPhone = data.config?.frontDeskPhone || data.reservation?.property?.phone || '';
                   const cardWithPhone =
@@ -727,29 +726,15 @@ export default function RoomPortalDashboard() {
               setIsChatModalOpen(true);
               setChatUnreadCount(0);
             }}
+            className="fixed bottom-16 right-3.5 sm:bottom-16 sm:right-6 z-[9990] px-3.5 py-2.5 sm:px-5 sm:py-3 rounded-full text-white flex items-center gap-2 sm:gap-2.5 cursor-pointer font-extrabold text-xs sm:text-[13px] tracking-wide transition-all"
             style={{
-              position: 'fixed',
-              bottom: '24px',
-              right: '24px',
-              zIndex: 9990,
-              padding: '12px 20px',
-              borderRadius: '30px',
               background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
               border: '1.5px solid rgba(255, 255, 255, 0.25)',
-              color: 'white',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
               boxShadow: '0 8px 30px rgba(139, 92, 246, 0.45)',
-              cursor: 'pointer',
-              fontWeight: 800,
-              fontSize: '13px',
-              letterSpacing: '0.5px',
-              transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
             }}
           >
-            <span style={{ fontSize: '18px' }}>🤖</span>
-            <span>Chat with AI Concierge</span>
+            <span className="text-base sm:text-lg">🤖</span>
+            <span>AI Concierge</span>
             <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#34d399' }} className="animate-pulse" />
             {chatUnreadCount > 0 && (
               <span style={{
@@ -795,14 +780,17 @@ export default function RoomPortalDashboard() {
 
 function InfoBadge({ icon, label, value }: { icon: string; label: string; value: string }) {
   return (
-    <div style={{
-      background: 'rgba(15,23,42,0.7)', border: '1px solid rgba(99,102,241,0.2)',
-      borderRadius: '12px', padding: '10px 14px', minWidth: '90px',
-    }}>
-      <p style={{ color: 'rgb(100,116,139)', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', margin: '0 0 2px 0', letterSpacing: '1px' }}>
+    <div
+      className="rounded-xl px-3 py-2.5 sm:px-3.5 sm:py-2.5 min-w-0 sm:min-w-[90px]"
+      style={{
+        background: 'rgba(15,23,42,0.7)',
+        border: '1px solid rgba(99,102,241,0.2)',
+      }}
+    >
+      <p className="text-slate-500 text-[9px] sm:text-[10px] font-bold uppercase m-0 mb-0.5 tracking-wider truncate">
         {icon} {label}
       </p>
-      <p style={{ color: 'white', fontSize: '14px', fontWeight: 800, margin: 0 }}>{value}</p>
+      <p className="text-white text-xs sm:text-sm font-extrabold m-0 truncate">{value}</p>
     </div>
   );
 }
@@ -843,37 +831,29 @@ function ServiceCardButton({
       onMouseUp={() => setPressed(false)}
       onTouchStart={() => setPressed(true)}
       onTouchEnd={() => setPressed(false)}
+      className="rounded-[18px] sm:rounded-[20px] p-4 sm:p-5 flex flex-col items-center justify-center gap-2.5 sm:gap-3 min-h-[120px] sm:min-h-[140px] cursor-pointer transition-transform"
       style={{
         background: pressed ? card.gradient.replace('0.2', '0.35').replace('0.1', '0.2') : card.gradient,
         border: `1px solid ${card.glow.replace('0.4', '0.35')}`,
-        borderRadius: '20px',
-        padding: '24px 20px',
-        cursor: 'pointer',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: '12px',
-        transition: 'transform 0.1s, box-shadow 0.2s',
         transform: pressed ? 'scale(0.96)' : 'scale(1)',
         boxShadow: pressed
           ? `0 0 0 2px ${card.glow}, 0 8px 32px ${card.glow.replace('0.4', '0.2')}`
           : `0 0 0 0 transparent, 0 4px 16px ${card.glow.replace('0.4', '0.1')}`,
-        minHeight: '140px',
       }}
     >
-      <div style={{
-        width: '56px', height: '56px', borderRadius: '18px',
-        background: `${card.glow.replace('0.4', '0.15')}`,
-        border: `1px solid ${card.glow.replace('0.4', '0.4')}`,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: '28px',
-        boxShadow: `0 0 20px ${card.glow.replace('0.4', '0.2')}`,
-      }}>
+      <div
+        className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl sm:rounded-[18px] flex items-center justify-center text-2xl sm:text-[28px]"
+        style={{
+          background: `${card.glow.replace('0.4', '0.15')}`,
+          border: `1px solid ${card.glow.replace('0.4', '0.4')}`,
+          boxShadow: `0 0 20px ${card.glow.replace('0.4', '0.2')}`,
+        }}
+      >
         {card.emoji}
       </div>
-      <div style={{ textAlign: 'center' }}>
-        <p style={{ color: 'white', fontSize: '15px', fontWeight: 800, margin: '0 0 3px 0' }}>{card.label}</p>
-        <p style={{ color: 'rgb(148,163,184)', fontSize: '11px', fontWeight: 500, margin: 0 }}>{card.sublabel}</p>
+      <div className="text-center">
+        <p className="text-white text-xs sm:text-[15px] font-extrabold m-0 mb-0.5 leading-tight">{card.label}</p>
+        <p className="text-slate-400 text-[10px] sm:text-[11px] font-medium m-0 leading-snug">{card.sublabel}</p>
       </div>
     </button>
   );

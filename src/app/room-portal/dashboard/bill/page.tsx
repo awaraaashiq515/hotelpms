@@ -140,7 +140,7 @@ export default function BillPage() {
           )}
 
           {/* Summary Cards: Shows real total with all charges summed */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '14px', marginBottom: '24px' }}>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-3.5 mb-6">
             <BillSummaryCard
               label="Total Amount"
               value={formatCurrency(totalCharges)}

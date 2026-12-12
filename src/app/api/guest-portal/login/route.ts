@@ -132,9 +132,80 @@ export async function POST(request: NextRequest) {
       .setExpirationTime('24h')
       .sign(getJwtKey());
 
+    // Also resolve guest's active reservation + room so Guest Portal can open the Room Portal Dashboard directly
+    let roomPortalToken: string | null = null;
+    try {
+      const activeReservations = await prisma.reservation.findMany({
+        where: {
+          guestId: guest.id,
+          deletedAt: null,
+          status: { in: ['CHECKED_IN', 'CONFIRMED'] },
+        },
+        orderBy: [{ status: 'asc' }, { arrivalDate: 'desc' }],
+        include: {
+          rooms: {
+            include: { room: { select: { id: true, roomNumber: true, propertyId: true } } },
+            take: 1,
+          },
+          checkIns: {
+            where: { status: 'ACTIVE' },
+            include: { room: { select: { id: true, roomNumber: true, propertyId: true } } },
+            take: 1,
+          },
+        },
+      });
+
+      const preferredRes =
+        activeReservations.find((r) => r.status === 'CHECKED_IN') ||
+        activeReservations[0];
+
+      let resolvedRoom: { id: string; roomNumber: string; propertyId: string } | null =
+        preferredRes?.checkIns?.[0]?.room ||
+        preferredRes?.rooms?.[0]?.room ||
+        null;
+
+      if (!resolvedRoom && preferredRes?.assignedRoomId) {
+        resolvedRoom = await prisma.room.findUnique({
+          where: { id: preferredRes.assignedRoomId },
+          select: { id: true, roomNumber: true, propertyId: true },
+        });
+      }
+
+      if (preferredRes && resolvedRoom) {
+        const propId = resolvedRoom.propertyId || preferredRes.propertyId;
+        roomPortalToken = await new SignJWT({
+          type: 'ROOM_PORTAL',
+          guestId: guest.id,
+          roomId: resolvedRoom.id,
+          roomNumber: resolvedRoom.roomNumber,
+          reservationId: preferredRes.id,
+          propertyId: propId,
+          isOwnerGuest: Boolean(preferredRes.isOwnerGuest),
+        })
+          .setProtectedHeader({ alg: 'HS256' })
+          .setIssuedAt()
+          .setExpirationTime('24h')
+          .sign(getJwtKey());
+
+        await prisma.roomPortalSession.create({
+          data: {
+            propertyId: propId,
+            roomId: resolvedRoom.id,
+            guestId: guest.id,
+            reservationId: preferredRes.id,
+            token: roomPortalToken,
+            isActive: true,
+          },
+        });
+      }
+    } catch (rpErr) {
+      console.warn('[Guest Portal Login] Could not create room portal session:', rpErr);
+    }
+
     const response = NextResponse.json({
       success: true,
       token,
+      roomPortalToken,
       guest: {
         id: guest.id,
         firstName: guest.firstName,

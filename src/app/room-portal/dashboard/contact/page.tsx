@@ -104,7 +104,7 @@ export default function ContactPage() {
             <p style={{ color: 'rgb(100,116,139)', fontSize: '12px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '2px', margin: '0 0 16px 0' }}>
               We can help with
             </p>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {[
                 '🔑 Room key replacement',
                 '🧳 Luggage assistance',

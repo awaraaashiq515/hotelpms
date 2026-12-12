@@ -305,61 +305,33 @@ export default function GuestConciergeChatModal({
   if (!isOpen) return null;
 
   return (
-    <div 
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 99999,
-        background: 'rgba(3, 7, 18, 0.75)',
-        backdropFilter: 'blur(12px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-      }}
+    <div
+      className="fixed inset-0 z-[99999] bg-[#030712]/80 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
-      <div 
+      <div
+        className="w-full sm:max-w-[560px] h-[100dvh] sm:h-[92vh] sm:max-h-[680px] bg-[#090d16] sm:border sm:border-violet-500/35 rounded-none sm:rounded-3xl flex flex-col overflow-hidden"
         style={{
-          width: '100%',
-          maxWidth: '560px',
-          height: '92vh',
-          maxHeight: '680px',
-          background: '#090d16',
-          border: '1px solid rgba(139, 92, 246, 0.35)',
-          borderRadius: '24px',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
           boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.8), 0 0 35px rgba(139, 92, 246, 0.25)',
         }}
       >
         {/* Header */}
-        <div 
+        <div
+          className="px-3.5 py-3 sm:px-5 sm:py-4 flex items-center justify-between gap-2.5 shrink-0"
           style={{
-            padding: '16px 20px',
             background: 'linear-gradient(135deg, rgba(139, 92, 246, 0.2) 0%, rgba(99, 102, 241, 0.15) 100%)',
             borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div 
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <div
+              className="w-10 h-10 sm:w-[42px] sm:h-[42px] rounded-xl sm:rounded-[14px] flex items-center justify-center relative shrink-0"
               style={{
-                width: '42px',
-                height: '42px',
-                borderRadius: '14px',
                 background: 'linear-gradient(135deg, #8b5cf6, #6366f1)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
                 boxShadow: '0 4px 16px rgba(139, 92, 246, 0.4)',
-                position: 'relative',
               }}
             >
-              <Sparkles size={20} color="white" />
-              <span 
+              <Sparkles size={18} color="white" />
+              <span
                 style={{
                   position: 'absolute',
                   bottom: '-2px',
@@ -372,48 +344,38 @@ export default function GuestConciergeChatModal({
                 }}
               />
             </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <h3 style={{ color: 'white', fontSize: '15px', fontWeight: 900, margin: 0 }}>
-                  AI Concierge & Helpdesk
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <h3 className="text-white text-sm sm:text-[15px] font-black m-0 truncate">
+                  AI Concierge &amp; Helpdesk
                 </h3>
-                <span 
+                <span
+                  className="px-2 py-0.5 rounded-md text-[10px] font-extrabold whitespace-nowrap shrink-0"
                   style={{
-                    padding: '2px 8px',
-                    borderRadius: '6px',
                     background: 'rgba(16, 185, 129, 0.15)',
                     border: '1px solid rgba(16, 185, 129, 0.3)',
                     color: '#6ee7b7',
-                    fontSize: '10px',
-                    fontWeight: 800,
                   }}
                 >
                   Room {roomNumber}
                 </span>
               </div>
-              <p style={{ color: 'rgb(148, 163, 184)', fontSize: '11px', margin: '2px 0 0 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span>Guest: {guestName}</span>
-                <span>•</span>
-                <span style={{ color: '#a78bfa', fontWeight: 700 }}>24/7 Live Assistance</span>
+              <p className="text-slate-400 text-[11px] m-0 mt-0.5 flex items-center gap-1.5 truncate">
+                <span className="truncate">Guest: {guestName}</span>
+                <span className="shrink-0">•</span>
+                <span className="text-violet-400 font-bold whitespace-nowrap shrink-0">24/7 Live</span>
               </p>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               onClick={() => fetchHistory(false)}
               title="Refresh Chat"
+              className="w-8 h-8 sm:w-[34px] sm:h-[34px] rounded-[10px] flex items-center justify-center cursor-pointer text-slate-400"
               style={{
-                width: '34px',
-                height: '34px',
-                borderRadius: '10px',
                 background: 'rgba(255, 255, 255, 0.05)',
                 border: '1px solid rgba(255, 255, 255, 0.1)',
-                color: 'rgb(148, 163, 184)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
               }}
             >
               <RefreshCw size={14} />
@@ -421,17 +383,10 @@ export default function GuestConciergeChatModal({
             <button
               onClick={onClose}
               title="Close"
+              className="w-8 h-8 sm:w-[34px] sm:h-[34px] rounded-[10px] flex items-center justify-center cursor-pointer text-red-300"
               style={{
-                width: '34px',
-                height: '34px',
-                borderRadius: '10px',
                 background: 'rgba(239, 68, 68, 0.15)',
                 border: '1px solid rgba(239, 68, 68, 0.3)',
-                color: 'rgb(252, 165, 165)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
               }}
             >
               <X size={18} />
@@ -440,16 +395,11 @@ export default function GuestConciergeChatModal({
         </div>
 
         {/* Quick Suggestion Chips Bar */}
-        <div 
+        <div
+          className="px-3.5 py-2 sm:px-4 flex items-center gap-2 overflow-x-auto whitespace-nowrap shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           style={{
-            padding: '8px 16px',
             background: 'rgba(15, 23, 42, 0.6)',
             borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            overflowX: 'auto',
-            whiteSpace: 'nowrap',
           }}
         >
           <span style={{ fontSize: '10px', fontWeight: 800, color: 'rgb(100, 116, 139)', textTransform: 'uppercase', letterSpacing: '1px', flexShrink: 0 }}>

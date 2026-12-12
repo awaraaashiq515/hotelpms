@@ -156,11 +156,47 @@ export default function RoomServicePage() {
   // Active Order Live Tracking State
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
   const [activeOrder, setActiveOrder] = useState<ActiveOrderData | null>(null);
+  const [sessionOrders, setSessionOrders] = useState<ActiveOrderData[]>([]);
+  const [currentReservationId, setCurrentReservationId] = useState<string | null>(null);
   const [refreshingStatus, setRefreshingStatus] = useState(false);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date());
 
+  const clearSavedActiveOrder = useCallback(() => {
+    try {
+      localStorage.removeItem('room_portal_active_order_id');
+      localStorage.removeItem('room_portal_active_order_reservation_id');
+      localStorage.removeItem('room_portal_session_orders');
+    } catch {}
+    setActiveOrderId(null);
+    setActiveOrder(null);
+    setSessionOrders([]);
+    setSubmitted(false);
+  }, []);
+
+  const upsertSessionOrder = useCallback((order: ActiveOrderData) => {
+    setSessionOrders((prev) => {
+      const idx = prev.findIndex((o) => o.id === order.id);
+      const next = idx >= 0
+        ? prev.map((o) => (o.id === order.id ? { ...o, ...order } : o))
+        : [order, ...prev];
+      try {
+        localStorage.setItem('room_portal_session_orders', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
   // Check existing active order and pre-order query params on mount
   useEffect(() => {
+    try {
+      const savedList = localStorage.getItem('room_portal_session_orders');
+      if (savedList) {
+        const parsed = JSON.parse(savedList);
+        if (Array.isArray(parsed)) {
+          setSessionOrders(parsed);
+        }
+      }
+    } catch {}
     const savedOrderId = localStorage.getItem('room_portal_active_order_id');
     if (savedOrderId) {
       setActiveOrderId(savedOrderId);
@@ -227,11 +263,30 @@ export default function RoomServicePage() {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       })
-        .then((r) => r.json())
+        .then(async (r) => {
+          if (r.status === 401) {
+            localStorage.removeItem('room_portal_token');
+            clearSavedActiveOrder();
+            window.location.replace('/room-portal');
+            return null;
+          }
+          return r.json();
+        })
         .then((d) => {
+          if (!d) return;
           if (d.success && d.data) {
             const isGrp = Boolean(d.data.isGroupBooking || d.data.reservation?.isGroupBooking);
             setIsGroupBooking(isGrp);
+            const activeResId = d.data.reservation?.id || d.data.reservationId || null;
+            setCurrentReservationId(activeResId);
+
+            // Prevent an old booking's saved order tracker from showing up for a new booking
+            const savedOrderId = localStorage.getItem('room_portal_active_order_id');
+            const savedOrderResId = localStorage.getItem('room_portal_active_order_reservation_id');
+            if (savedOrderId && activeResId && savedOrderResId !== activeResId) {
+              clearSavedActiveOrder();
+            }
+
             if (d.data.reservation?.property?.upiId) {
               setPropertyUpiId(d.data.reservation.property.upiId);
             }
@@ -249,12 +304,26 @@ export default function RoomServicePage() {
     try {
       if (showToast) setRefreshingStatus(true);
       const res = await fetch(`/api/pos-orders/${orderId}`, { cache: 'no-store' });
+      if (res.status === 404) {
+        clearSavedActiveOrder();
+        return;
+      }
       if (res.ok) {
         const d = await res.json();
         if (d.success && d.data) {
+          const st = String(d.data.status || '').toUpperCase();
+          const savedResId = localStorage.getItem('room_portal_active_order_reservation_id');
+          // If this is a legacy saved order without a reservation tag and it's already finished, clear it
+          if (!savedResId && (st === 'COMPLETED' || st === 'SETTLED' || st === 'CANCELLED')) {
+            clearSavedActiveOrder();
+            return;
+          }
           setActiveOrder(d.data);
+          upsertSessionOrder(d.data);
           setLastRefreshedAt(new Date());
           if (showToast) toast.success(`Status updated: ${d.data.status}`);
+        } else {
+          clearSavedActiveOrder();
         }
       }
     } catch {
@@ -365,12 +434,16 @@ export default function RoomServicePage() {
 
         if (orderId) {
           localStorage.setItem('room_portal_active_order_id', orderId);
+          if (currentReservationId) {
+            localStorage.setItem('room_portal_active_order_reservation_id', currentReservationId);
+          }
           setActiveOrderId(orderId);
         }
         try {
           localStorage.setItem('hotel_room_service_order_placed', JSON.stringify({ orderId, orderNo, at: Date.now() }));
         } catch {}
         setActiveOrder(createdOrder);
+        upsertSessionOrder(createdOrder);
         setSubmitted(true);
         setCart([]);
         setShowCart(false);
@@ -435,6 +508,46 @@ export default function RoomServicePage() {
         <DashboardSubpage title="Room Service Tracker" emoji="🍽️" accentColor="rgba(251,146,60,0.4)">
           <div style={{ maxWidth: '820px', margin: '0 auto', padding: '10px 0 60px' }}>
 
+            {/* Multi-Order Switcher (shows all orders placed in this stay) */}
+            {sessionOrders.length > 1 && (
+              <div style={{ marginBottom: '16px' }}>
+                <p style={{ margin: '0 0 8px 4px', color: '#94a3b8', fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                  Your Orders ({sessionOrders.length})
+                </p>
+                <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
+                  {sessionOrders.map((ord) => {
+                    const isSelected = ord.id === activeOrder.id;
+                    const st = (ord.status || 'CONFIRMED').toUpperCase();
+                    const stMeta = STATUS_CONFIG[st] || STATUS_CONFIG.CONFIRMED;
+                    const ordTotal = ord.grandTotal || ord.totalAmount || 0;
+                    return (
+                      <button
+                        key={ord.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveOrderId(ord.id);
+                          setActiveOrder(ord);
+                          try { localStorage.setItem('room_portal_active_order_id', ord.id); } catch {}
+                        }}
+                        style={{
+                          padding: '10px 14px', borderRadius: '14px', cursor: 'pointer',
+                          whiteSpace: 'nowrap', flexShrink: 0, textAlign: 'left',
+                          background: isSelected ? 'rgba(249,115,22,0.18)' : 'rgba(15,23,42,0.75)',
+                          border: isSelected ? '1.5px solid rgba(249,115,22,0.65)' : '1px solid rgba(255,255,255,0.08)',
+                          color: isSelected ? '#fff' : '#cbd5e1',
+                        }}
+                      >
+                        <div style={{ fontSize: '12px', fontWeight: 800 }}>#{ord.orderNo} · ₹{Number(ordTotal).toFixed(0)}</div>
+                        <div style={{ fontSize: '10px', fontWeight: 700, color: isSelected ? '#fb923c' : '#94a3b8', marginTop: '2px' }}>
+                          {stMeta.label}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Top Live Status Bar */}
             <div style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -492,10 +605,9 @@ export default function RoomServicePage() {
               </p>
 
               {/* 4-Stage Stepper */}
-              <div style={{
-                display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px',
-                position: 'relative', maxWidth: '600px', margin: '0 auto', padding: '0 10px'
-              }}>
+              <div
+                className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-2 relative max-w-[600px] mx-auto px-2 sm:px-2.5"
+              >
                 {steps.map((st) => {
                   const isDone = statusInfo.step > st.step;
                   const isCurrent = statusInfo.step === st.step;
@@ -759,32 +871,55 @@ export default function RoomServicePage() {
       <Toaster richColors position="top-center" />
       <DashboardSubpage title="Room Service" emoji="🍽️" accentColor="rgba(251,146,60,0.4)">
 
-        {/* Floating Active Order Tracker Banner if an active order exists */}
-        {activeOrderId && activeOrder && (
-          <div
-            onClick={() => setSubmitted(true)}
-            style={{
-              marginBottom: '24px', padding: '14px 20px', borderRadius: '16px',
-              background: 'linear-gradient(135deg, rgba(99,102,241,0.2) 0%, rgba(249,115,22,0.15) 100%)',
-              border: '1.5px solid rgba(249,115,22,0.4)',
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              cursor: 'pointer', boxShadow: '0 8px 24px rgba(249,115,22,0.15)'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <span style={{ fontSize: '24px' }}>🛎️</span>
-              <div>
-                <p style={{ margin: 0, color: '#fff', fontSize: '14px', fontWeight: 800 }}>
-                  Active Order #{activeOrder.orderNo} is in progress!
-                </p>
-                <p style={{ margin: 0, color: '#fb923c', fontSize: '12px', fontWeight: 700 }}>
-                  Status: {statusInfo.label} · Click to view live tracker &amp; details
-                </p>
+        {/* Your Orders Panel (keeps ALL previous orders visible while ordering more items) */}
+        {(sessionOrders.length > 0 || (activeOrderId && activeOrder)) && (
+          <div style={{ marginBottom: '24px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {sessionOrders.length > 1 && (
+              <div style={{ color: '#94a3b8', fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', paddingLeft: '4px' }}>
+                Your Stay Orders ({sessionOrders.length}) — Tap any order to track
               </div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#fff', fontWeight: 800, fontSize: '13px' }}>
-              Track Order <ChevronRight size={16} />
-            </div>
+            )}
+            {(sessionOrders.length > 0 ? sessionOrders : (activeOrder ? [activeOrder] : [])).map((ord) => {
+              const st = (ord.status || 'CONFIRMED').toUpperCase();
+              const ordStatusInfo = STATUS_CONFIG[st] || STATUS_CONFIG.CONFIRMED;
+              const ordTotal = ord.grandTotal || ord.totalAmount || 0;
+              const itemSummary = Array.isArray(ord.items) && ord.items.length > 0
+                ? ord.items.map((it: any) => `${it.itemName || it.name || 'Item'} ×${it.qty || it.quantity || 1}`).join(', ')
+                : '';
+              return (
+                <div
+                  key={ord.id}
+                  onClick={() => {
+                    setActiveOrderId(ord.id);
+                    setActiveOrder(ord);
+                    try { localStorage.setItem('room_portal_active_order_id', ord.id); } catch {}
+                    setSubmitted(true);
+                  }}
+                  style={{
+                    padding: '14px 18px', borderRadius: '16px',
+                    background: 'linear-gradient(135deg, rgba(99,102,241,0.18) 0%, rgba(249,115,22,0.13) 100%)',
+                    border: '1.5px solid rgba(249,115,22,0.38)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
+                    cursor: 'pointer', boxShadow: '0 6px 20px rgba(249,115,22,0.12)'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                    <span style={{ fontSize: '22px', flexShrink: 0 }}>🛎️</span>
+                    <div style={{ minWidth: 0 }}>
+                      <p style={{ margin: 0, color: '#fff', fontSize: '13.5px', fontWeight: 800 }}>
+                        Order #{ord.orderNo} · ₹{Number(ordTotal).toFixed(0)}
+                      </p>
+                      <p style={{ margin: '2px 0 0', color: '#fb923c', fontSize: '11.5px', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {ordStatusInfo.label}{itemSummary ? ` · ${itemSummary}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#fff', fontWeight: 800, fontSize: '12px', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                    Track Order <ChevronRight size={16} />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -804,12 +939,9 @@ export default function RoomServicePage() {
             {cartCount > 0 && !showCart && (
               <button
                 onClick={() => setShowCart(true)}
+                className="fixed bottom-16 right-3.5 sm:bottom-16 sm:right-8 z-[100] rounded-2xl sm:rounded-[20px] px-4 py-3 sm:px-6 sm:py-4 text-white font-extrabold text-xs sm:text-[15px] cursor-pointer flex items-center gap-2 sm:gap-2.5 border-0"
                 style={{
-                  position: 'fixed', bottom: '32px', right: '32px', zIndex: 100,
                   background: 'linear-gradient(135deg, #f97316, #ea580c)',
-                  border: 'none', borderRadius: '20px', padding: '16px 24px',
-                  color: 'white', fontWeight: 800, fontSize: '15px', cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', gap: '10px',
                   boxShadow: '0 8px 32px rgba(249,115,22,0.4)',
                 }}
               >
@@ -1086,7 +1218,7 @@ export default function RoomServicePage() {
                       </p>
 
                       {/* Direct UPI App Launchers: GPay, PhonePe, Paytm, Navi, Any UPI */}
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px', marginBottom: '10px' }}>
+                      <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 mb-2.5">
                         {[
                           { label: 'GPay', method: 'GPay' as const, href: `tez://upi/pay?${upiParams}`, bg: 'rgba(37, 99, 235, 0.22)', border: 'rgba(59, 130, 246, 0.5)', color: '#60a5fa' },
                           { label: 'PhonePe', method: 'PhonePe' as const, href: `phonepe://pay?${upiParams}`, bg: 'rgba(126, 34, 206, 0.25)', border: 'rgba(168, 85, 247, 0.5)', color: '#c084fc' },

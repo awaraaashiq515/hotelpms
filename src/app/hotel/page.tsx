@@ -1713,17 +1713,17 @@ export default function HotelDashboard() {
             </span>
           </div>
 
-          {/* COL 3 — Right: search + all quick action buttons (wraps cleanly on mobile) */}
-          <div className="w-full xl:w-auto flex flex-wrap items-center justify-start xl:justify-end gap-2">
+          {/* COL 3 — Right: search + all quick action buttons (scrollable pill strip on mobile, unchanged on desktop) */}
+          <div className="w-full xl:w-auto flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-start xl:justify-end gap-2">
             {/* Search */}
-            <div className="relative w-full sm:w-44">
+            <div className="relative w-full sm:w-44 shrink-0">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500 pointer-events-none" />
               <input
                 type="text"
                 placeholder="Search modules..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-8 w-full pl-8 pr-6 text-xs font-medium text-white placeholder-slate-500 rounded-xl outline-none transition-all duration-200"
+                className="h-9 sm:h-8 w-full pl-8 pr-6 text-xs font-medium text-white placeholder-slate-500 rounded-xl outline-none transition-all duration-200"
                 style={{
                   background: 'rgba(255,255,255,0.06)',
                   border: searchQuery ? '1px solid rgba(99,102,241,0.6)' : '1px solid rgba(255,255,255,0.09)',
@@ -1738,6 +1738,8 @@ export default function HotelDashboard() {
                 </button>
               )}
             </div>
+
+            <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto sm:overflow-visible no-scrollbar pb-0.5 sm:pb-0">
 
             {/* If Hotel Admin / Owner is viewing Front Desk PMS, provide 1-click button to Hotel Admin Dashboard */}
             {(session?.role === 'HOTEL_ADMIN' || session?.role === 'SUPER_ADMIN') && (
@@ -1794,6 +1796,16 @@ export default function HotelDashboard() {
               <span>Guest Requests</span>
             </Link>
 
+            {/* Room Order (Full Room Order Page) */}
+            <Link
+              href="/hotel/pos/room-orders"
+              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
+              title="Open Room Order Page (In-Room Dining & Orders)"
+            >
+              <BedDouble size={13} className="text-emerald-400 shrink-0" />
+              <span>Room Order</span>
+            </Link>
+
             {/* Restaurant Order (Take Away / Dine In) */}
             <button
               type="button"
@@ -1805,6 +1817,7 @@ export default function HotelDashboard() {
               <span>Restaurant Order</span>
               <ChevronDown size={12} className="text-amber-400/80 shrink-0" />
             </button>
+            </div>
           </div>
         </div>
 
@@ -1876,10 +1889,10 @@ export default function HotelDashboard() {
                   <Handshake size={18} className="animate-pulse" />
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5 truncate">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1">
+                    <span className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5 min-w-0">
                       <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
-                      {pendingAgentBookings.length} New Agent {pendingAgentBookings.length === 1 ? 'Booking' : 'Bookings'}
+                      <span className="truncate">{pendingAgentBookings.length} New Agent {pendingAgentBookings.length === 1 ? 'Booking' : 'Bookings'}</span>
                     </span>
                     <span className="text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full font-bold shrink-0">
                       Action Required
@@ -1927,10 +1940,10 @@ export default function HotelDashboard() {
                   🛎️
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5 truncate">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1">
+                    <span className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5 min-w-0">
                       <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0" />
-                      {pendingRoomOrders.length} New Room {pendingRoomOrders.length === 1 ? 'Order' : 'Orders'}
+                      <span className="truncate">{pendingRoomOrders.length} New Room {pendingRoomOrders.length === 1 ? 'Order' : 'Orders'}</span>
                     </span>
                     <span className="text-[9px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-bold shrink-0">
                       Room {pendingRoomOrders[0]?.roomNumber || 'Service'}
@@ -2059,11 +2072,11 @@ export default function HotelDashboard() {
         <div className="space-y-2.5">
 
           {/* Step 1 — Category Boxes in a grid (always visible) */}
-          <div className="flex items-center justify-between px-1 mb-1.5">
+          <div className="flex items-center justify-between px-1 mb-3.5 sm:mb-1.5">
             <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-400">
               Department Modules &amp; Operations
             </span>
-            <span className="text-[9.5px] font-semibold text-slate-500">
+            <span className="hidden sm:inline text-[9.5px] font-semibold text-slate-500">
               Click any department to explore
             </span>
           </div>
@@ -2074,7 +2087,7 @@ export default function HotelDashboard() {
                 <button
                   key={dept.name}
                   onClick={() => toggle(dept.name)}
-                  className="group relative flex flex-col items-center justify-center gap-1.5 p-2.5 px-2 rounded-2xl transition-all duration-200 text-center cursor-pointer active:scale-95 min-h-[76px]"
+                  className="group relative flex flex-col items-center justify-center gap-1.5 p-2.5 px-2 rounded-2xl transition-all duration-200 text-center cursor-pointer active:scale-95 min-h-[82px] sm:min-h-[76px]"
                   style={{
                     background: isActive
                       ? `linear-gradient(135deg, ${dept.gradFrom} 0%, ${dept.gradTo} 100%)`

@@ -208,44 +208,96 @@ export async function POST(request: NextRequest) {
       // rate that was withdrawn in July 2022. Nothing here is derived or assumed any more:
       // taxable value, CGST, SGST and IGST all come from the stored invoice lines.
       case 'r3': {
-        title = 'GST Tax Summary & Filing Audit';
+        title = 'GST Tax Summary & GSTR-1 Filing Audit';
         category = 'Financial';
         headers = [
-          'Invoice No', 'Date', 'Recipient', 'Recipient GSTIN', 'Taxable Value (INR)',
-          'Rate', 'CGST (INR)', 'SGST (INR)', 'IGST (INR)', 'Total GST (INR)', 'Invoice Total (INR)',
+          'Invoice No', 'Date', 'Type', 'Category', 'HSN/SAC',
+          'Recipient', 'Recipient GSTIN', 'Place of Supply', 'RCM',
+          'Taxable (INR)', 'Rate', 'CGST (INR)', 'SGST (INR)',
+          'IGST (INR)', 'Cess (INR)', 'Total GST (INR)', 'Invoice Total (INR)',
         ];
 
-        const gstInvoices = await prisma.invoice.findMany({
-          where: {
-            ...where,
-            deletedAt: null,
-            invoiceStatus: { notIn: ['CANCELLED', 'VOID'] },
-            invoiceDate: { gte: periodStart, lte: periodEnd },
-          },
-          include: {
-            guest: { select: { firstName: true, lastName: true, companyName: true, gstNumber: true } },
-            items: { select: { taxable: true, taxAmount: true, cgst: true, sgst: true, igst: true, sacCode: true, hsnCode: true } },
-            folio: { select: { reservation: { select: { gstNumber: true, companyName: true } } } },
-          },
-          orderBy: { invoiceNo: 'asc' },
-        }).catch((): GstInvoiceInput[] => []);
+        const [gstInvoices, standalonePosOrders] = await Promise.all([
+          prisma.invoice.findMany({
+            where: {
+              ...where,
+              deletedAt: null,
+              invoiceStatus: { notIn: ['CANCELLED', 'VOID'] },
+              invoiceDate: { gte: periodStart, lte: periodEnd },
+            },
+            include: {
+              guest: { select: { firstName: true, lastName: true, companyName: true, gstNumber: true } },
+              items: { select: { taxable: true, taxAmount: true, cgst: true, sgst: true, igst: true, sacCode: true, hsnCode: true } },
+              folio: { select: { reservation: { select: { gstNumber: true, companyName: true } } } },
+            },
+            orderBy: { invoiceNo: 'asc' },
+          }).catch((): GstInvoiceInput[] => []),
+          prisma.posOrder.findMany({
+            where: {
+              ...where,
+              deletedAt: null,
+              folioId: null,
+              status: { in: ['COMPLETED', 'SETTLED', 'PAID', 'CLOSED', 'DELIVERED', 'SERVED'] },
+              createdAt: { gte: periodStart, lte: periodEnd },
+            },
+            include: {
+              guest: { select: { firstName: true, lastName: true, companyName: true, gstNumber: true } },
+              outlet: { select: { name: true, type: true } },
+            },
+            orderBy: { createdAt: 'asc' },
+          }).catch(() => []),
+        ]);
 
-        const gst = summarizeGstInvoices(gstInvoices);
+        const posGstInputs: GstInvoiceInput[] = standalonePosOrders.map((o: any) => {
+          const taxableAmt = money(Math.max(0, (Number(o.subtotal) || 0) - (Number(o.discountAmount) || 0) - (Number(o.membershipDiscount) || 0)));
+          const taxAmt = money(Number(o.taxAmount) || 0);
+          const grandAmt = money(Number(o.grandTotal) || (taxableAmt + taxAmt));
+          return {
+            invoiceNo: o.orderNo || `POS-${String(o.id).slice(0, 6)}`,
+            invoiceDate: o.createdAt,
+            source: 'RESTAURANT_POS',
+            defaultSacCode: '996331',
+            categoryLabel: o.outlet?.name ? `Restaurant (${o.outlet.name})` : 'Restaurant / F&B',
+            subtotal: taxableAmt,
+            taxAmount: taxAmt,
+            totalAmount: grandAmt,
+            guest: o.guest || null,
+            items: [],
+          };
+        });
+
+        const allGstDocs: GstInvoiceInput[] = [
+          ...gstInvoices.map((inv: any) => ({ ...inv, source: 'HOTEL_INVOICE' as const })),
+          ...posGstInputs,
+        ].sort((a, b) => new Date(a.invoiceDate).getTime() - new Date(b.invoiceDate).getTime());
+
+        const gst = summarizeGstInvoices(allGstDocs, {
+          placeOfSupply: property?.state || 'Same State (Intra-State)',
+        });
         rows = gst.rows.map((r) => [
-          r.invoiceNo, r.date, r.recipient, r.recipientGstin,
-          r.taxable, r.rateLabel, r.cgst, r.sgst, r.igst, r.tax, r.total,
+          r.invoiceNo, r.date, r.supplyType, r.category, r.hsnSac,
+          r.recipient, r.recipientGstin, r.placeOfSupply, r.reverseCharge,
+          r.taxable, r.rateLabel, r.cgst, r.sgst, r.igst, r.cess, r.tax, r.total,
         ]);
 
         summaryCards = [
-          { label: 'Taxable Turnover', value: inr(gst.taxableTotal), subtext: `${gst.rows.length} invoice${gst.rows.length === 1 ? '' : 's'} in period` },
+          { label: 'Taxable Turnover', value: inr(gst.taxableTotal), subtext: `${gst.rows.length} bill${gst.rows.length === 1 ? '' : 's'} (Hotel + Restaurant)` },
           { label: 'CGST', value: inr(gst.cgstTotal) },
           { label: 'SGST', value: inr(gst.sgstTotal) },
           { label: 'Total Output GST', value: inr(gst.outputGst), subtext: gst.igstTotal > 0 ? `includes IGST ${inr(gst.igstTotal)}` : 'intra-state supply' },
           { label: 'Invoice Total', value: inr(gst.invoiceTotal) },
+          { label: 'Restaurant / F&B GST', value: inr(gst.restaurantTax), subtext: `${gst.restaurantCount} bill(s) on ${inr(gst.restaurantTaxable)} taxable` },
+          { label: 'B2B (With GSTIN)', value: inr(gst.b2bTax), subtext: `${gst.b2bCount} invoice(s) on ${inr(gst.b2bTaxable)}` },
+          { label: 'B2C (URP Consumer)', value: inr(gst.b2cTax), subtext: `${gst.b2cCount} bill(s) on ${inr(gst.b2cTaxable)}` },
         ];
         // Rate-wise totals: GSTR-1 is filed rate by rate, not on a blended figure.
         for (const b of gst.byRate) {
           summaryCards.push({ label: `Rate ${b.rate}%`, value: inr(b.tax), subtext: `on ${inr(b.taxable)} taxable` });
+        }
+        // HSN / SAC-wise totals: required for GSTR-1 Table 12 (HSN Summary).
+        for (const s of gst.bySac) {
+          const desc = s.sac.startsWith('99631') ? 'Accommodation' : s.sac.startsWith('99633') ? 'Restaurant / F&B' : 'Service / Goods';
+          summaryCards.push({ label: `HSN/SAC ${s.sac}`, value: inr(s.tax), subtext: `${desc} · ${inr(s.taxable)} taxable` });
         }
 
         // A tax invoice is only valid with the supplier's own GSTIN on it (Rule 46). If the
@@ -608,7 +660,6 @@ export async function POST(request: NextRequest) {
     });
 
     const metaHeader = [
-      `"================================================================================"`,
       `"HOTEL PROPERTY","${hotelName.replace(/"/g, '""')}"`,
       `"PROPERTY ADDRESS","${hotelAddress.replace(/"/g, '""')}"`,
       `"REPORT TITLE","${title.replace(/"/g, '""')}"`,
@@ -616,7 +667,6 @@ export async function POST(request: NextRequest) {
       `"DATE RANGE / PERIOD","${dateRangeFormatted.replace(/"/g, '""')}"`,
       `"PREPARED BY","${generatedBy.replace(/"/g, '""')}"`,
       `"GENERATED AT","${dateNowStr}"`,
-      `"================================================================================"`,
       `""`,
     ];
 

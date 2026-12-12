@@ -64,6 +64,24 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // Immediately invalidate session if the guest has checked out, been cancelled, or booking removed
+    if (reservationId) {
+      const currentResv = await prisma.reservation.findFirst({
+        where: { id: reservationId, deletedAt: null },
+        select: { status: true },
+      });
+      if (!currentResv || currentResv.status === 'CHECKED_OUT' || currentResv.status === 'CANCELLED') {
+        await prisma.roomPortalSession.updateMany({
+          where: { reservationId, isActive: true },
+          data: { isActive: false, logoutAt: new Date() },
+        });
+        return NextResponse.json(
+          { success: false, message: 'Guest has checked out. Session reset.' },
+          { status: 401 }
+        );
+      }
+    }
+
     // Check session timeout (inactivity)
     const config = await prisma.roomPortalConfig.findFirst({ where: { propertyId } });
     const timeoutMin = config?.sessionTimeoutMin ?? 30;

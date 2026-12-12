@@ -11,8 +11,10 @@ const REQUEST_TYPES = [
   { id: 'AMENITIES', emoji: '🧴', label: 'Toiletries', desc: 'Shampoo, soap, toothbrush...' },
   { id: 'BEDDING', emoji: '🛏️', label: 'Fresh Bedding', desc: 'Change bed sheets & pillows' },
   { id: 'LAUNDRY', emoji: '👕', label: 'Laundry', desc: 'Collect laundry for cleaning' },
-  { id: 'DND', emoji: '🚫', label: 'Do Not Disturb', desc: 'Set DND for your room' },
+  { id: 'TEA_COFFEE', emoji: '☕', label: 'Tea & Coffee', desc: 'Kettle, tea bags, coffee & sugar' },
+  { id: 'HEATER', emoji: '🔥', label: 'Room Heater', desc: 'Heater, blower & extra blanket' },
   { id: 'WATER', emoji: '💧', label: 'Drinking Water', desc: 'Extra water bottles' },
+  { id: 'DND', emoji: '🚫', label: 'Do Not Disturb', desc: 'Set DND for your room' },
   { id: 'OTHER', emoji: '📋', label: 'Other Request', desc: 'Custom request' },
 ];
 
@@ -262,7 +264,7 @@ export default function HousekeepingPage() {
             >
               Select Request Type
             </p>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '28px' }}>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3 mb-7">
               {REQUEST_TYPES.map((type) => (
                 <button
                   key={type.id}
@@ -296,17 +298,16 @@ export default function HousekeepingPage() {
               ))}
             </div>
 
-            {/* ══ HOUSEKEEPING INVENTORY & ROOM EXTRAS (BLOWER, HEATER, TOWELS, CUSTOM) ══ */}
-            {selected !== 'DND' && (
-              <div
-                style={{
-                  background: 'rgba(15, 23, 42, 0.85)',
-                  border: '1px solid rgba(34, 211, 238, 0.25)',
-                  borderRadius: '20px',
-                  padding: '18px',
-                  marginBottom: '24px',
-                }}
-              >
+            {/* ══ HOUSEKEEPING INVENTORY & ROOM EXTRAS (ALWAYS VISIBLE BELOW) ══ */}
+            <div
+              style={{
+                background: 'rgba(15, 23, 42, 0.85)',
+                border: '1px solid rgba(34, 211, 238, 0.25)',
+                borderRadius: '20px',
+                padding: '18px',
+                marginBottom: '24px',
+              }}
+            >
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
                   <div>
                     <h3 style={{ color: 'white', fontSize: '15px', fontWeight: 900, margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -354,15 +355,7 @@ export default function HousekeepingPage() {
                 </div>
 
                 {/* Items Grid */}
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-                  gap: '10px',
-                  maxHeight: '260px',
-                  overflowY: 'auto',
-                  paddingRight: '4px',
-                  marginBottom: '14px',
-                }}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[280px] overflow-y-auto pr-1 mb-3.5">
                   {hkItems
                     .filter((it) => !hkSearch.trim() || it.name.toLowerCase().includes(hkSearch.trim().toLowerCase()))
                     .map((item) => {
@@ -510,7 +503,6 @@ export default function HousekeepingPage() {
                   )}
                 </div>
               </div>
-            )}
 
             {/* ══ INTERACTIVE LAUNDRY RATE MENU (WHEN LAUNDRY IS SELECTED) ══ */}
             {selected === 'LAUNDRY' && (
@@ -567,7 +559,7 @@ export default function HousekeepingPage() {
                 </div>
 
                 {/* Items List */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '10px', maxHeight: '360px', overflowY: 'auto' }}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[360px] overflow-y-auto">
                   {laundryMenu
                     .filter((m) => selectedCategory === 'ALL' || m.category === selectedCategory)
                     .map((item) => {
@@ -752,22 +744,22 @@ export default function HousekeepingPage() {
 
             <button
               onClick={handleSubmit}
-              disabled={loading || !selected}
+              disabled={loading || (!selected && totalHkSelectedCount === 0)}
               style={{
                 width: '100%',
                 padding: '18px',
                 borderRadius: '16px',
                 border: 'none',
-                background: !selected ? 'rgba(99,102,241,0.3)' : 'linear-gradient(135deg, #22d3ee, #3b82f6)',
+                background: !selected && totalHkSelectedCount === 0 ? 'rgba(99,102,241,0.3)' : 'linear-gradient(135deg, #22d3ee, #3b82f6)',
                 color: 'white',
                 fontSize: '16px',
                 fontWeight: 800,
-                cursor: !selected ? 'not-allowed' : 'pointer',
+                cursor: !selected && totalHkSelectedCount === 0 ? 'not-allowed' : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '10px',
-                boxShadow: selected ? '0 8px 32px rgba(34,211,238,0.3)' : 'none',
+                boxShadow: selected || totalHkSelectedCount > 0 ? '0 8px 32px rgba(34,211,238,0.3)' : 'none',
               }}
             >
               {loading ? (
@@ -779,6 +771,8 @@ export default function HousekeepingPage() {
                   <Send size={20} />{' '}
                   {selected === 'LAUNDRY' && totalLaundryCost > 0
                     ? `Order Laundry Pickup (₹${totalLaundryCost})`
+                    : totalHkSelectedCount > 0 && !selected
+                    ? `Request Selected Items (${totalHkSelectedCount})`
                     : 'Submit Request'}
                 </>
               )}

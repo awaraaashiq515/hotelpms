@@ -1354,7 +1354,16 @@ export async function PATCH(request: NextRequest) {
         where: { reservationId: id, status: 'ACTIVE' },
         data: { status: 'COMPLETED' }
       }).catch(() => null);
+      // Invalidate any active Room Portal sessions for this checked-out booking
+      await prisma.roomPortalSession.updateMany({
+        where: { reservationId: id, isActive: true },
+        data: { isActive: false, logoutAt: new Date() },
+      }).catch(() => null);
     } else if (status === 'CANCELLED') {
+      await prisma.roomPortalSession.updateMany({
+        where: { reservationId: id, isActive: true },
+        data: { isActive: false, logoutAt: new Date() },
+      }).catch(() => null);
       const allAssignedRoomIds = Array.from(new Set([
         ...(updated.rooms || []).map((r: any) => r.roomId).filter(Boolean),
         ...(updated.assignedRoomId ? [updated.assignedRoomId] : []),

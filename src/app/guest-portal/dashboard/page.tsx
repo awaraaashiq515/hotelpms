@@ -106,7 +106,14 @@ export default function GuestPortalDashboard() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { fetchGuestData(); }, [router]);
+  useEffect(() => {
+    const roomToken = localStorage.getItem('room_portal_token');
+    if (roomToken) {
+      router.replace('/room-portal/dashboard');
+      return;
+    }
+    fetchGuestData();
+  }, [router]);
 
   const handleLogout = () => { localStorage.removeItem('guest_token'); router.replace('/guest-portal'); };
 

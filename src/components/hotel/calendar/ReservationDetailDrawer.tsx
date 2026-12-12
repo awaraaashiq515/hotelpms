@@ -1537,7 +1537,7 @@ export function ReservationDetailDrawer({
             className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer border border-slate-700"
           >
             <Printer className="w-4 h-4 text-sky-400" />
-            Print Registration Card (GRC)
+            View &amp; Print Registration Card (GRC)
           </button>
 
           {bookingNo !== 'N/A' && (

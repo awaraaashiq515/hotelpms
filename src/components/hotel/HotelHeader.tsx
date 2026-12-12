@@ -101,9 +101,9 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
   const isCalendar = pathname === '/hotel/calendar';
 
   return (
-    <header className="min-h-14 lg:h-16 border-b border-slate-800 bg-[#0f172a]/60 backdrop-blur-md px-3 md:px-4 py-2 lg:py-0 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 shrink-0 relative z-30">
+    <header className="border-b border-slate-800 bg-[#0f172a]/90 lg:bg-[#0f172a]/60 backdrop-blur-md px-3 md:px-4 py-2 lg:py-0 lg:h-16 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-2 gap-y-2 lg:gap-2 shrink-0 relative z-30">
       {/* Left: Sidebar Toggle + Property */}
-      <div className="flex items-center gap-2 md:gap-3 shrink-0">
+      <div className="order-1 lg:order-none flex-1 lg:flex-none min-w-0 flex items-center gap-2 md:gap-3 lg:shrink-0">
         {/* Sidebar Toggle Button */}
         <button
           onClick={toggle}
@@ -143,7 +143,7 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
         <Building2 className="text-indigo-400 shrink-0 hidden sm:block" size={18} />
         <div className="flex flex-col text-left">
           <span className="text-[10px] font-semibold text-slate-400 leading-none hidden sm:block">Current Property</span>
-          <span className="text-xs sm:text-sm font-black text-slate-100 leading-none mt-0.5 truncate max-w-[120px] sm:max-w-[200px] md:max-w-[240px]">
+          <span className="text-xs sm:text-sm font-black text-slate-100 leading-none mt-0.5 truncate max-w-[170px] sm:max-w-[200px] md:max-w-[240px]">
             {selectedProperty?.name || 'Loading…'}
           </span>
         </div>
@@ -155,7 +155,9 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
       </div>
 
       {/* Right Action Tray */}
-      <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 md:gap-2.5 lg:shrink-0">
+      <div className="contents lg:flex lg:flex-nowrap lg:items-center lg:gap-2.5 lg:shrink-0">
+        {/* Quick Navigation Pills (single scrollable row on mobile, inline on desktop) */}
+        <div className="order-3 lg:order-none w-full lg:w-auto flex items-center gap-1.5 md:gap-2.5 overflow-x-auto lg:overflow-visible no-scrollbar pt-1.5 pb-0.5 lg:pt-0 lg:pb-0 border-t border-slate-800/60 lg:border-t-0">
         {/* Owner Hub shortcut button for Hotel Admins & Owners */}
         {(session?.role === 'HOTEL_ADMIN' || session?.role === 'SUPER_ADMIN' || session?.role === 'RESTAURANTS_ADMIN') && (
           <button
@@ -168,7 +170,7 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
               }
             }}
             title="Switch property or open Hotel Owner Hub"
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 hover:text-amber-300 text-[11px] sm:text-xs font-bold transition-all shadow-sm"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 hover:text-amber-300 text-[11px] sm:text-xs font-bold transition-all shadow-sm whitespace-nowrap shrink-0"
           >
             <Hotel size={13} className="text-amber-400 shrink-0" />
             <span>Hotel Admin</span>
@@ -179,7 +181,7 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
         <button
           onClick={() => router.push('/hotel/purchasing')}
           title="Open Purchase Orders, Vendor Inward & Stock"
-          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-400 hover:text-cyan-300 text-[11px] sm:text-xs font-bold transition-all shadow-sm cursor-pointer"
+          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-400 hover:text-cyan-300 text-[11px] sm:text-xs font-bold transition-all shadow-sm cursor-pointer whitespace-nowrap shrink-0"
         >
           <ShoppingCart size={13} className="text-cyan-400 shrink-0" />
           <span>Purchasing 📦</span>
@@ -189,7 +191,7 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
         <button
           onClick={() => router.push('/hotel/daily-menus')}
           title="Open Today's Meal Menus & Customer Meal Plans (CP, MAP, AP, EP)"
-          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/30 text-orange-400 hover:text-orange-300 text-[11px] sm:text-xs font-bold transition-all shadow-sm cursor-pointer"
+          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/30 text-orange-400 hover:text-orange-300 text-[11px] sm:text-xs font-bold transition-all shadow-sm cursor-pointer whitespace-nowrap shrink-0"
         >
           <ChefHat size={13} className="text-orange-400 shrink-0" />
           <span>Daily Menus 🍽️</span>
@@ -200,7 +202,7 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
           <button
             onClick={() => router.push('/hotel/backup')}
             title="Open Data Backup & Restore"
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 hover:text-emerald-300 text-[11px] sm:text-xs font-bold transition-all shadow-sm cursor-pointer"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 hover:text-emerald-300 text-[11px] sm:text-xs font-bold transition-all shadow-sm cursor-pointer whitespace-nowrap shrink-0"
           >
             <ShieldCheck size={13} className="text-emerald-400 shrink-0" />
             <span>Backup</span>
@@ -209,7 +211,7 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
 
         {/* Calendar indicator pill */}
         {isCalendar && (
-          <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-[10px] font-black uppercase tracking-widest text-indigo-300">
+          <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-[10px] font-black uppercase tracking-widest text-indigo-300 whitespace-nowrap shrink-0">
             <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
             Full View
           </div>
@@ -222,11 +224,15 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
             router.push(pCode ? `/master-order-display/${pCode.toLowerCase()}` : '/master-order-display');
           }}
           title="Open Live Master Order Display (Rooms • Restaurant • Bar)"
-          className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 text-[10px] font-black uppercase tracking-widest text-indigo-300 hover:text-white transition-all shadow-sm cursor-pointer select-none active:scale-95"
+          className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 text-[10px] font-black uppercase tracking-widest text-indigo-300 hover:text-white transition-all shadow-sm cursor-pointer select-none active:scale-95 whitespace-nowrap shrink-0"
         >
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
           <span>Live Desk</span>
         </button>
+        </div>
+
+        {/* Utility Icons (top-right on mobile row 1, inline on desktop) */}
+        <div className="order-2 lg:order-none flex items-center gap-1 md:gap-2.5 shrink-0">
 
         {/* Discount Approval Realtime Floating Alert - ONLY for Hotel Admin and Managers */}
         {['HOTEL_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'HOTEL_MANAGER'].includes(session?.role) && (
@@ -335,6 +341,7 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
               </button>
             </div>
           )}
+        </div>
         </div>
       </div>
     </header>

@@ -36,24 +36,34 @@ export interface GstInvoiceItemInput {
 export interface GstInvoiceInput {
   invoiceNo: string;
   invoiceDate: Date | string;
+  source?: 'HOTEL_INVOICE' | 'RESTAURANT_POS';
   subtotal?: number | null;
   taxAmount?: number | null;
   totalAmount?: number | null;
   guest?: { firstName?: string | null; lastName?: string | null; companyName?: string | null; gstNumber?: string | null } | null;
   folio?: { reservation?: { gstNumber?: string | null; companyName?: string | null } | null } | null;
   items?: GstInvoiceItemInput[] | null;
+  defaultSacCode?: string | null;
+  categoryLabel?: string | null;
+  placeOfSupply?: string | null;
 }
 
 export interface GstInvoiceRow {
   invoiceNo: string;
   date: string;
+  supplyType: 'B2B' | 'B2CS' | 'B2CL';
+  category: string;
+  hsnSac: string;
   recipient: string;
   recipientGstin: string;
+  placeOfSupply: string;
+  reverseCharge: 'N';
   taxable: number;
   rateLabel: string;
   cgst: number;
   sgst: number;
   igst: number;
+  cess: number;
   tax: number;
   total: number;
 }
@@ -67,27 +77,76 @@ export interface GstSummary {
   cgstTotal: number;
   sgstTotal: number;
   igstTotal: number;
+  cessTotal: number;
   outputGst: number;
   invoiceTotal: number;
+  b2bTaxable: number;
+  b2bTax: number;
+  b2bCount: number;
+  b2cTaxable: number;
+  b2cTax: number;
+  b2cCount: number;
+  restaurantTaxable: number;
+  restaurantTax: number;
+  restaurantCount: number;
   byRate: GstRateBucket[];
   bySac: GstSacBucket[];
+}
+
+export interface GstSummaryOptions {
+  placeOfSupply?: string | null;
 }
 
 const lineTaxOf = (i: GstInvoiceItemInput): number =>
   money((Number(i.cgst) || 0) + (Number(i.sgst) || 0) + (Number(i.igst) || 0));
 
-/** Rate to one decimal, e.g. 5, 12, 18, 2.5. */
-const rateOf = (tax: number, taxable: number): number => Math.round((tax / taxable) * 1000) / 10;
+const STANDARD_GST_SLABS = [0, 5, 12, 18, 28];
 
-export function summarizeGstInvoices(invoices: GstInvoiceInput[]): GstSummary {
+/** Indian GST state code lookup (first 2 digits of GSTIN). */
+const GST_STATE_CODES: Record<string, string> = {
+  '01': 'Jammu & Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh',
+  '05': 'Uttarakhand', '06': 'Haryana', '07': 'Delhi', '08': 'Rajasthan',
+  '09': 'Uttar Pradesh', '10': 'Bihar', '11': 'Sikkim', '12': 'Arunachal Pradesh',
+  '13': 'Nagaland', '14': 'Manipur', '15': 'Mizoram', '16': 'Tripura',
+  '17': 'Meghalaya', '18': 'Assam', '19': 'West Bengal', '20': 'Jharkhand',
+  '21': 'Odisha', '22': 'Chhattisgarh', '23': 'Madhya Pradesh', '24': 'Gujarat',
+  '26': 'Dadra & Nagar Haveli and Daman & Diu', '27': 'Maharashtra', '29': 'Karnataka',
+  '30': 'Goa', '31': 'Lakshadweep', '32': 'Kerala', '33': 'Tamil Nadu',
+  '34': 'Puducherry', '35': 'Andaman & Nicobar Islands', '36': 'Telangana',
+  '37': 'Andhra Pradesh', '38': 'Ladakh',
+};
+
+/**
+ * Effective GST rate snapped to standard Indian GST slabs when within rounding
+ * tolerance (±0.9%) so small rupee rounding never produces bogus labels like "5.2% + 5.7%".
+ */
+const rateOf = (tax: number, taxable: number): number => {
+  if (taxable <= 0 || tax <= 0) return 0;
+  const raw = (tax / taxable) * 100;
+  for (const slab of STANDARD_GST_SLABS) {
+    if (slab > 0 && Math.abs(raw - slab) <= 0.9) return slab;
+  }
+  return Math.round(raw * 10) / 10;
+};
+
+export function summarizeGstInvoices(
+  invoices: GstInvoiceInput[],
+  options: GstSummaryOptions = {}
+): GstSummary {
   const rows: GstInvoiceRow[] = [];
   const byRate = new Map<number, { taxable: number; tax: number }>();
   const bySac = new Map<string, { taxable: number; tax: number }>();
   let taxableTotal = 0, cgstTotal = 0, sgstTotal = 0, igstTotal = 0, invoiceTotal = 0;
+  let b2bTaxable = 0, b2bTax = 0, b2bCount = 0;
+  let b2cTaxable = 0, b2cTax = 0, b2cCount = 0;
+  let restaurantTaxable = 0, restaurantTax = 0, restaurantCount = 0;
+  const defaultPos = String(options.placeOfSupply || '').trim() || 'Same State (Intra-State)';
 
   for (const inv of invoices) {
     const items = inv.items || [];
     const hasItems = items.length > 0;
+    const isRestaurantSource = inv.source === 'RESTAURANT_POS';
+    const fallbackSac = String(inv.defaultSacCode || (isRestaurantSource ? '996331' : '996311')).trim();
 
     const taxable = hasItems
       ? money(items.reduce((s, i) => s + (Number(i.taxable) || 0), 0))
@@ -98,8 +157,8 @@ export function summarizeGstInvoices(invoices: GstInvoiceInput[]): GstSummary {
     const igst = money(items.reduce((s, i) => s + (Number(i.igst) || 0), 0));
     const storedTax = money(Number(inv.taxAmount) || 0);
 
-    // Legacy invoice: a total tax with no split stored on the lines. Split once, half up,
-    // and derive the second half by subtraction so cgst + sgst === tax, always.
+    // Legacy invoice or POS order: a total tax with no split stored on the lines. Split once,
+    // half up, and derive the second half by subtraction so cgst + sgst === tax, always.
     if (cgst === 0 && sgst === 0 && igst === 0 && storedTax > 0) {
       cgst = money(storedTax / 2);
       sgst = money(storedTax - cgst);
@@ -107,7 +166,11 @@ export function summarizeGstInvoices(invoices: GstInvoiceInput[]): GstSummary {
     const tax = money(cgst + sgst + igst);
 
     const rates = new Set<number>();
+    const sacCodes = new Set<string>();
     let bucketedTaxable = 0, bucketedTax = 0;
+    let hasRoomSac = false;
+    let hasFoodSac = isRestaurantSource;
+
     for (const i of items) {
       const t = money(Number(i.taxable) || 0);
       const lt = lineTaxOf(i);
@@ -119,15 +182,27 @@ export function summarizeGstInvoices(invoices: GstInvoiceInput[]): GstSummary {
         bucketedTaxable = money(bucketedTaxable + t);
         bucketedTax = money(bucketedTax + lt);
       }
-      const sac = String(i.sacCode || i.hsnCode || '').trim();
+      const sac = String(i.sacCode || i.hsnCode || fallbackSac).trim();
       if (sac) {
+        sacCodes.add(sac);
+        if (sac.startsWith('99631')) hasRoomSac = true;
+        if (sac.startsWith('99633') || sac.startsWith('99632')) hasFoodSac = true;
         const b = bySac.get(sac) || { taxable: 0, tax: 0 };
         b.taxable = money(b.taxable + t); b.tax = money(b.tax + lt); bySac.set(sac, b);
       }
     }
 
+    if (sacCodes.size === 0 && fallbackSac) {
+      sacCodes.add(fallbackSac);
+      if (fallbackSac.startsWith('99631')) hasRoomSac = true;
+      if (fallbackSac.startsWith('99633') || fallbackSac.startsWith('99632')) hasFoodSac = true;
+      if (taxable > 0) {
+        const b = bySac.get(fallbackSac) || { taxable: 0, tax: 0 };
+        b.taxable = money(b.taxable + taxable); b.tax = money(b.tax + tax); bySac.set(fallbackSac, b);
+      }
+    }
+
     if (bucketedTax === 0 && taxable > 0 && tax > 0) {
-      // No per-line split (legacy, or split derived above): bucket the whole invoice.
       const r = rateOf(tax, taxable);
       rates.add(r);
       const b = byRate.get(r) || { taxable: 0, tax: 0 };
@@ -135,7 +210,6 @@ export function summarizeGstInvoices(invoices: GstInvoiceInput[]): GstSummary {
     } else {
       const remainder = money(taxable - bucketedTaxable);
       if (remainder !== 0) {
-        // Exempt / zero-rated remainder. Recorded so the buckets still foot to turnover.
         const b = byRate.get(0) || { taxable: 0, tax: 0 };
         b.taxable = money(b.taxable + remainder); byRate.set(0, b);
       }
@@ -144,11 +218,30 @@ export function summarizeGstInvoices(invoices: GstInvoiceInput[]): GstSummary {
     const recipientGstin = String(
       inv.folio?.reservation?.gstNumber || inv.guest?.gstNumber || ''
     ).trim().toUpperCase();
+    const isB2B = recipientGstin.length > 0 && recipientGstin !== 'URP';
+    const total = money(Number(inv.totalAmount) || 0);
+    const supplyType: 'B2B' | 'B2CS' | 'B2CL' = isB2B
+      ? 'B2B'
+      : igst > 0 && total > 250000
+        ? 'B2CL'
+        : 'B2CS';
+
+    const stateCode = recipientGstin.slice(0, 2);
+    const hasValidGstinFormat = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(recipientGstin);
+    const placeOfSupply = String(inv.placeOfSupply || '').trim()
+      || (hasValidGstinFormat && GST_STATE_CODES[stateCode] ? `${stateCode}-${GST_STATE_CODES[stateCode]}` : defaultPos);
+
+    const category = inv.categoryLabel
+      || (hasRoomSac && hasFoodSac
+        ? 'Mixed (Room + F&B)'
+        : hasFoodSac
+          ? 'Restaurant / F&B'
+          : 'Room Accommodation');
+
     const recipient = [inv.guest?.firstName, inv.guest?.lastName].filter(Boolean).join(' ').trim()
       || inv.folio?.reservation?.companyName
       || inv.guest?.companyName
       || 'Walk-in guest';
-    const total = money(Number(inv.totalAmount) || 0);
 
     taxableTotal = money(taxableTotal + taxable);
     cgstTotal = money(cgstTotal + cgst);
@@ -156,22 +249,46 @@ export function summarizeGstInvoices(invoices: GstInvoiceInput[]): GstSummary {
     igstTotal = money(igstTotal + igst);
     invoiceTotal = money(invoiceTotal + total);
 
+    if (isB2B) {
+      b2bTaxable = money(b2bTaxable + taxable);
+      b2bTax = money(b2bTax + tax);
+      b2bCount++;
+    } else {
+      b2cTaxable = money(b2cTaxable + taxable);
+      b2cTax = money(b2cTax + tax);
+      b2cCount++;
+    }
+
+    if (hasFoodSac) {
+      restaurantTaxable = money(restaurantTaxable + taxable);
+      restaurantTax = money(restaurantTax + tax);
+      restaurantCount++;
+    }
+
     rows.push({
       invoiceNo: inv.invoiceNo,
       date: new Date(inv.invoiceDate).toISOString().split('T')[0],
+      supplyType,
+      category,
+      hsnSac: [...sacCodes].sort().join(', ') || '—',
       recipient,
-      recipientGstin: recipientGstin || 'URP (Consumer)',
+      recipientGstin: isB2B ? recipientGstin : 'URP (Consumer)',
+      placeOfSupply,
+      reverseCharge: 'N',
       taxable,
       rateLabel: rates.size === 0 ? '—' : [...rates].sort((a, b) => a - b).map((r) => `${r}%`).join(' + '),
-      cgst, sgst, igst, tax, total,
+      cgst, sgst, igst, cess: 0, tax, total,
     });
   }
 
   return {
     rows,
-    taxableTotal, cgstTotal, sgstTotal, igstTotal,
+    taxableTotal, cgstTotal, sgstTotal, igstTotal, cessTotal: 0,
     outputGst: money(cgstTotal + sgstTotal + igstTotal),
     invoiceTotal,
+    b2bTaxable, b2bTax, b2bCount,
+    b2cTaxable, b2cTax, b2cCount,
+    restaurantTaxable, restaurantTax, restaurantCount,
     byRate: [...byRate.entries()].sort((a, b) => a[0] - b[0]).map(([rate, b]) => ({ rate, taxable: b.taxable, tax: b.tax })),
     bySac: [...bySac.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([sac, b]) => ({ sac, taxable: b.taxable, tax: b.tax })),
   };

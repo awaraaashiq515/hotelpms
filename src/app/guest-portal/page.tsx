@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Hotel, Phone, Lock, Eye, EyeOff, LogIn, Loader2, Sparkles, User, DoorClosed, ArrowRight } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
@@ -15,6 +15,22 @@ function GuestPortalLoginContent() {
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  // If already logged into Room Portal, open /room-portal/dashboard directly
+  useEffect(() => {
+    const existingRoomToken = localStorage.getItem('room_portal_token');
+    if (!existingRoomToken) return;
+    fetch('/api/room-portal/me', {
+      headers: { Authorization: `Bearer ${existingRoomToken}` },
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success) {
+          router.replace('/room-portal/dashboard');
+        }
+      })
+      .catch(() => {});
+  }, [router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,7 +51,12 @@ function GuestPortalLoginContent() {
       if (data.success) {
         toast.success(`Welcome back, ${data.guest.firstName}!`);
         localStorage.setItem('guest_token', data.token);
-        router.push('/guest-portal/dashboard');
+        if (data.roomPortalToken) {
+          localStorage.setItem('room_portal_token', data.roomPortalToken);
+          router.push('/room-portal/dashboard');
+        } else {
+          router.push('/guest-portal/dashboard');
+        }
       } else {
         toast.error(data.message || 'Login failed. Check your credentials.');
       }

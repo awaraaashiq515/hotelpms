@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { X, Download, Printer, Search, FileText, CheckCircle2, ChevronLeft, ChevronRight, FileDown } from 'lucide-react';
 import type { GeneratedReportData } from '@/types/hotel/report.types';
-import { exportHotelPDF } from '@/lib/export-utils';
+import { exportHotelPDF, exportHotelExcel } from '@/lib/export-utils';
 import { toast } from 'sonner';
 
 /**
@@ -62,6 +62,23 @@ export function ReportPreviewModal({
       }
     );
     toast.success('PDF Report downloaded successfully!');
+  };
+
+  const handleDownloadExcel = () => {
+    exportHotelExcel(
+      reportData.headers,
+      reportData.rows,
+      `${reportData.title.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${new Date().toISOString().split('T')[0]}`,
+      reportData.title,
+      {
+        hotelName: reportData.hotelName || 'Grand Luxury Hotel & Resort',
+        hotelAddress: reportData.hotelAddress || 'Executive Hotel PMS & Revenue System',
+        generatedBy: reportData.generatedBy || 'Admin / General Manager',
+        dateRangeFormatted: reportData.dateRangeFormatted,
+        summaryCards: reportData.summaryCards?.map((s) => ({ label: s.label, value: s.value })),
+      }
+    );
+    toast.success('Multi-sheet Excel (.xlsx) downloaded!');
   };
 
   const handleDownloadCSV = () => {
@@ -146,6 +163,15 @@ export function ReportPreviewModal({
                 title="Download JSON format"
               >
                 <span className="text-[10px] font-mono font-bold">JSON</span>
+              </button>
+
+              <button
+                onClick={handleDownloadExcel}
+                className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-lg shadow-emerald-600/30 transition-all active:scale-95"
+                title="Download Multi-Sheet CA / GSTR-1 Excel (.xlsx)"
+              >
+                <FileText size={13} />
+                <span>Export Excel</span>
               </button>
 
               <button

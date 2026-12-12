@@ -854,7 +854,7 @@ export default function TableManagementPage() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-h-0 bg-black/40 backdrop-blur-2xl rounded-3xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.5)] overflow-hidden transition-colors relative z-10">
         {/* Floor Tabs */}
-        <div className="flex items-center gap-2 px-4 py-2.5 border-b border-white/10 overflow-x-auto no-scrollbar transition-colors">
+        <div className="shrink-0 flex items-center gap-2 px-4 py-3 border-b border-white/10 overflow-x-auto no-scrollbar transition-colors">
           <Button
             variant="secondary"
             size="sm"
@@ -874,7 +874,7 @@ export default function TableManagementPage() {
             }).map(floor => (
               <div
                 key={floor.id}
-                className="group relative flex items-center transition-all"
+                className="group relative flex items-center shrink-0 transition-all"
               >
                 <div
                   role="button"
@@ -921,7 +921,7 @@ export default function TableManagementPage() {
               <button
                 key="parking-tab-link"
                 onClick={() => router.push(`/hotel/pos/parking`)}
-                className="px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-[0.15em] transition-all border whitespace-nowrap flex items-center gap-2 bg-white/5 text-white/40 border-white/5 hover:border-amber-500/50 hover:text-amber-400"
+                className="shrink-0 px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-[0.15em] transition-all border whitespace-nowrap flex items-center gap-2 bg-white/5 text-white/40 border-white/5 hover:border-amber-500/50 hover:text-amber-400"
               >
                 <CarFront size={12} />
                 Parking Area
@@ -929,7 +929,7 @@ export default function TableManagementPage() {
               <button
                 key="room-orders-tab-link"
                 onClick={() => router.push(`/hotel/pos/room-service`)}
-                className="px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-[0.15em] transition-all border whitespace-nowrap flex items-center gap-2 bg-white/5 text-white/40 border-white/5 hover:border-indigo-500/50 hover:text-indigo-400"
+                className="shrink-0 px-4 py-2 rounded-xl text-[9px] font-black uppercase tracking-[0.15em] transition-all border whitespace-nowrap flex items-center gap-2 bg-white/5 text-white/40 border-white/5 hover:border-indigo-500/50 hover:text-indigo-400"
               >
                 <BedDouble size={12} />
                 Room Orders
@@ -940,7 +940,7 @@ export default function TableManagementPage() {
 
         {/* Selected Table Action Toolbar */}
         {selectedTable && (
-          <div className="px-6 py-4 bg-indigo-600 text-white flex items-center justify-between shadow-2xl animate-in slide-in-from-top duration-300 z-50">
+          <div className="shrink-0 px-6 py-4 bg-indigo-600 text-white flex items-center justify-between shadow-2xl animate-in slide-in-from-top duration-300 z-50">
             <div className="flex items-center gap-6">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center font-black">
@@ -1196,7 +1196,7 @@ export default function TableManagementPage() {
         ) : (
           <>
             {/* Legend */}
-            <div className="px-6 py-2.5 bg-[#0a0c10] flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/5">
+            <div className="shrink-0 px-6 py-2.5 bg-[#0a0c10] flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/5">
               <div className="flex flex-wrap gap-2.5 items-center">
                 {[
                   { label: 'Vacant', color: 'bg-emerald-400' },
@@ -1325,7 +1325,7 @@ export default function TableManagementPage() {
             </div>
 
             {/* Grid / Layout View */}
-            <div className="flex-1 p-0 relative">
+            <div className="flex-1 min-h-0 overflow-hidden p-0 relative">
               {loading ? (
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6 p-6">
                   {[1, 2, 3, 4, 5, 6, 7, 8].map(i => <Skeleton key={i} className="h-44 w-full rounded-2xl" />)}

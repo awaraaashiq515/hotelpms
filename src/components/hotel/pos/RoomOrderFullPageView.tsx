@@ -171,31 +171,31 @@ export function RoomOrderFullPageView() {
   };
 
   return (
-    <div className="min-h-screen bg-[#070b14] text-slate-100 flex flex-col p-4 md:p-6 lg:p-8 space-y-6">
+    <div className="min-h-screen bg-[#070b14] text-slate-100 flex flex-col p-2.5 sm:p-4 md:p-6 lg:p-8 space-y-4 sm:space-y-6">
       
       {/* ── TOP NAVIGATION & HEADER ── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-white/10">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-white/10">
+        <div className="flex items-start sm:items-center gap-2.5 sm:gap-4">
           <Link
             href="/hotel"
-            className="w-10 h-10 rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 hover:bg-slate-850 flex items-center justify-center text-slate-300 hover:text-white transition-all shadow-sm shrink-0 active:scale-95"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 hover:bg-slate-850 flex items-center justify-center text-slate-300 hover:text-white transition-all shadow-sm shrink-0 active:scale-95"
             title="Back to Hotel Operations"
           >
-            <ArrowLeft size={18} />
+            <ArrowLeft size={16} className="sm:w-[18px] sm:h-[18px]" />
           </Link>
-          <div>
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
-                <BedDouble size={18} />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 sm:gap-2.5">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 shrink-0">
+                <BedDouble size={16} className="sm:w-[18px] sm:h-[18px]" />
               </div>
-              <h1 className="text-xl md:text-2xl font-black tracking-tight text-white">
+              <h1 className="text-base sm:text-xl md:text-2xl font-black tracking-tight text-white truncate">
                 Room Service POS Ordering
               </h1>
-              <span className="hidden sm:inline px-2.5 py-0.5 rounded-full bg-gradient-to-r from-indigo-500/20 to-blue-500/20 border border-indigo-500/30 text-[10px] font-black uppercase tracking-widest text-indigo-300">
+              <span className="hidden sm:inline px-2.5 py-0.5 rounded-full bg-gradient-to-r from-indigo-500/20 to-blue-500/20 border border-indigo-500/30 text-[10px] font-black uppercase tracking-widest text-indigo-300 shrink-0">
                 In-Room Dining
               </span>
             </div>
-            <p className="text-xs text-slate-400 font-medium mt-1">
+            <p className="text-[11px] sm:text-xs text-slate-400 font-medium mt-1">
               Select any guest room to open the POS terminal, generate kitchen KOTs, and charge to room folio
             </p>
           </div>
@@ -205,85 +205,85 @@ export function RoomOrderFullPageView() {
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
           <Link
             href="/hotel/pos/tables"
-            className="h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all shrink-0 shadow-sm"
+            className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-[10px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap shrink-0 shadow-sm"
           >
-            <LayoutGrid size={14} className="text-amber-400" />
+            <LayoutGrid size={13} className="text-amber-400 shrink-0 sm:w-[14px] sm:h-[14px]" />
             <span>Table Layout (Dine In)</span>
           </Link>
 
           <Link
             href="/hotel/pos/billing"
-            className="h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all shrink-0 shadow-sm"
+            className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-[10px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap shrink-0 shadow-sm"
           >
-            <Plus size={14} className="text-emerald-400" />
+            <Plus size={13} className="text-emerald-400 shrink-0 sm:w-[14px] sm:h-[14px]" />
             <span>Express Counter</span>
           </Link>
 
           <button
             onClick={() => loadRoomsData(true)}
             disabled={refreshing || loading}
-            className="h-9 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-bold transition-all flex items-center gap-2 shrink-0 disabled:opacity-50"
+            className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-[10px] sm:text-xs font-bold transition-all flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 disabled:opacity-50"
             title="Refresh room list"
           >
-            <RefreshCw size={14} className={refreshing ? 'animate-spin text-indigo-400' : ''} />
+            <RefreshCw size={13} className={`${refreshing ? 'animate-spin text-indigo-400' : ''} shrink-0 sm:w-[14px] sm:h-[14px]`} />
             <span className="hidden sm:inline">Refresh</span>
           </button>
         </div>
       </div>
 
       {/* ── KPI METRICS CARDS ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 md:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 md:gap-4">
         {/* Total Rooms */}
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-[#0c1424] to-[#080d19] border border-slate-800 shadow-xl flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Total Rooms</p>
-            <p className="text-2xl md:text-3xl font-black text-white mt-1">{totalRooms}</p>
-            <span className="text-[10px] font-medium text-slate-500">Across {floors.length} Floor{floors.length > 1 ? 's' : ''}</span>
+        <div className="p-3 sm:p-4 rounded-2xl bg-gradient-to-br from-[#0c1424] to-[#080d19] border border-slate-800 shadow-xl flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 leading-tight">Total Rooms</p>
+            <p className="text-xl sm:text-2xl md:text-3xl font-black text-white mt-0.5 sm:mt-1">{totalRooms}</p>
+            <span className="text-[9.5px] sm:text-[10px] font-medium text-slate-500 block leading-tight">Across {floors.length} Floor{floors.length > 1 ? 's' : ''}</span>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
+          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 shrink-0 [&>svg]:w-4 [&>svg]:h-4 sm:[&>svg]:w-[22px] sm:[&>svg]:h-[22px]">
             <Building size={22} />
           </div>
         </div>
 
         {/* In-House Occupied */}
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-[#091a1a] to-[#071313] border border-emerald-500/30 shadow-xl flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-wider text-emerald-400">In-House Guests</p>
-            <p className="text-2xl md:text-3xl font-black text-emerald-400 mt-1">{occupiedCount}</p>
-            <span className="text-[10px] font-semibold text-emerald-500/80">Folio Billing Ready</span>
+        <div className="p-3 sm:p-4 rounded-2xl bg-gradient-to-br from-[#091a1a] to-[#071313] border border-emerald-500/30 shadow-xl flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-emerald-400 leading-tight">In-House Guests</p>
+            <p className="text-xl sm:text-2xl md:text-3xl font-black text-emerald-400 mt-0.5 sm:mt-1">{occupiedCount}</p>
+            <span className="text-[9.5px] sm:text-[10px] font-semibold text-emerald-500/80 block leading-tight">Folio Billing Ready</span>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0 [&>svg]:w-4 [&>svg]:h-4 sm:[&>svg]:w-[22px] sm:[&>svg]:h-[22px]">
             <Users size={22} />
           </div>
         </div>
 
         {/* Available Rooms */}
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-[#0c1424] to-[#080d19] border border-slate-800 shadow-xl flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Available / Vacant</p>
-            <p className="text-2xl md:text-3xl font-black text-slate-200 mt-1">{availableCount}</p>
-            <span className="text-[10px] font-medium text-slate-500">Cash / UPI / Card KOT</span>
+        <div className="p-3 sm:p-4 rounded-2xl bg-gradient-to-br from-[#0c1424] to-[#080d19] border border-slate-800 shadow-xl flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 leading-tight">Available / Vacant</p>
+            <p className="text-xl sm:text-2xl md:text-3xl font-black text-slate-200 mt-0.5 sm:mt-1">{availableCount}</p>
+            <span className="text-[9.5px] sm:text-[10px] font-medium text-slate-500 block leading-tight">Cash / UPI / Card KOT</span>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-slate-800/50 border border-slate-700/50 flex items-center justify-center text-slate-400">
+          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-slate-800/50 border border-slate-700/50 flex items-center justify-center text-slate-400 shrink-0 [&>svg]:w-4 [&>svg]:h-4 sm:[&>svg]:w-[22px] sm:[&>svg]:h-[22px]">
             <DoorOpen size={22} />
           </div>
         </div>
 
         {/* Occupancy Rate */}
-        <div className="p-4 rounded-2xl bg-gradient-to-br from-[#120d24] to-[#0a0718] border border-violet-500/30 shadow-xl flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-wider text-violet-400">Occupancy Rate</p>
-            <p className="text-2xl md:text-3xl font-black text-violet-300 mt-1">{occupancyPercentage}%</p>
-            <span className="text-[10px] font-medium text-violet-400/80">Current In-House Load</span>
+        <div className="p-3 sm:p-4 rounded-2xl bg-gradient-to-br from-[#120d24] to-[#0a0718] border border-violet-500/30 shadow-xl flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-violet-400 leading-tight">Occupancy Rate</p>
+            <p className="text-xl sm:text-2xl md:text-3xl font-black text-violet-300 mt-0.5 sm:mt-1">{occupancyPercentage}%</p>
+            <span className="text-[9.5px] sm:text-[10px] font-medium text-violet-400/80 block leading-tight">Current In-House Load</span>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-violet-500/10 border border-violet-500/30 flex items-center justify-center text-violet-400">
+          <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-violet-500/10 border border-violet-500/30 flex items-center justify-center text-violet-400 shrink-0 [&>svg]:w-4 [&>svg]:h-4 sm:[&>svg]:w-[22px] sm:[&>svg]:h-[22px]">
             <Sparkles size={22} />
           </div>
         </div>
       </div>
 
       {/* ── FILTER & SEARCH CONTROLS ── */}
-      <div className="p-4 rounded-2xl bg-[#090e1a]/95 border border-slate-800 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="p-3 sm:p-4 rounded-2xl bg-[#090e1a]/95 border border-slate-800 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
         {/* Search input */}
         <div className="relative flex-1 max-w-md">
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
@@ -307,10 +307,10 @@ export function RoomOrderFullPageView() {
         {/* Filters Group */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Status Pills */}
-          <div className="flex items-center gap-1.5 p-1 bg-slate-900 rounded-xl border border-slate-800">
+          <div className="flex w-full sm:w-auto items-center gap-1 p-1 bg-slate-900 rounded-xl border border-slate-800 overflow-x-auto no-scrollbar">
             <button
               onClick={() => setStatusFilter('ALL')}
-              className={`h-8 px-3 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all ${
+              className={`h-8 px-2.5 sm:px-3 rounded-lg text-[10.5px] sm:text-[11px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 transition-all ${
                 statusFilter === 'ALL'
                   ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
                   : 'text-slate-400 hover:text-white'
@@ -320,18 +320,18 @@ export function RoomOrderFullPageView() {
             </button>
             <button
               onClick={() => setStatusFilter('OCCUPIED')}
-              className={`h-8 px-3 rounded-lg text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all ${
+              className={`h-8 px-2.5 sm:px-3 rounded-lg text-[10.5px] sm:text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
                 statusFilter === 'OCCUPIED'
                   ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/30'
                   : 'text-emerald-400 hover:bg-emerald-950/30'
               }`}
             >
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
               In-House ({occupiedCount})
             </button>
             <button
               onClick={() => setStatusFilter('AVAILABLE')}
-              className={`h-8 px-3 rounded-lg text-[11px] font-black uppercase tracking-wider transition-all ${
+              className={`h-8 px-2.5 sm:px-3 rounded-lg text-[10.5px] sm:text-[11px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 transition-all ${
                 statusFilter === 'AVAILABLE'
                   ? 'bg-slate-700 text-white shadow-md'
                   : 'text-slate-400 hover:text-white'
@@ -422,7 +422,7 @@ export function RoomOrderFullPageView() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3.5 md:gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 sm:gap-3.5 md:gap-4">
             {filteredRooms.map((room) => {
               const isOccupied = room.status === 'OCCUPIED' || Boolean(room.activeGuest);
               const guest = room.activeGuest;
@@ -431,7 +431,7 @@ export function RoomOrderFullPageView() {
                 <div
                   key={room.id}
                   onClick={() => handleSelectRoom(room)}
-                  className={`group relative cursor-pointer p-4 rounded-3xl border transition-all duration-300 flex flex-col justify-between overflow-hidden active:scale-[0.98] ${
+                  className={`group relative cursor-pointer p-3 sm:p-4 rounded-2xl sm:rounded-3xl border transition-all duration-300 flex flex-col justify-between overflow-hidden active:scale-[0.98] ${
                     isOccupied
                       ? 'bg-gradient-to-b from-[#111d2e] via-[#0d1624] to-[#080e18] border-emerald-500/35 hover:border-emerald-400 hover:shadow-2xl hover:shadow-emerald-950/60'
                       : 'bg-slate-900/70 border-slate-800 hover:border-indigo-500/40 hover:bg-slate-850 hover:shadow-2xl hover:shadow-indigo-950/40'
@@ -440,22 +440,22 @@ export function RoomOrderFullPageView() {
                   {/* Top Bar: Room # & Status Badge */}
                   <div>
                     <div className="flex items-start justify-between gap-1 w-full">
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-2xl md:text-3xl font-black text-white group-hover:text-indigo-300 transition-colors">
+                      <div className="flex items-baseline gap-1 min-w-0">
+                        <span className="text-xl sm:text-2xl md:text-3xl font-black text-white group-hover:text-indigo-300 transition-colors">
                           {room.roomNumber}
                         </span>
-                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                        <span className="text-[9.5px] sm:text-[10px] font-bold text-slate-500 uppercase tracking-wider shrink-0">
                           F{room.floor}
                         </span>
                       </div>
 
                       {isOccupied ? (
-                        <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[9px] font-black text-emerald-400 uppercase tracking-wider flex items-center gap-1.5 shrink-0">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                        <span className="px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[8px] sm:text-[9px] font-black text-emerald-400 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap shrink-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                           In-House
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700/50 text-[9px] font-bold text-slate-400 uppercase tracking-wider shrink-0">
+                        <span className="px-1.5 sm:px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700/50 text-[8px] sm:text-[9px] font-bold text-slate-400 uppercase tracking-wider whitespace-nowrap shrink-0">
                           Vacant
                         </span>
                       )}
@@ -502,12 +502,12 @@ export function RoomOrderFullPageView() {
                   </div>
 
                   {/* Bottom: Action CTA Button */}
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 group-hover:text-white transition-colors">
+                  <div className="flex items-center justify-between gap-1.5 pt-1">
+                    <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 group-hover:text-white transition-colors truncate">
                       {isOccupied ? 'Take Room Order' : 'Order to Room'}
                     </span>
-                    <div className="w-8 h-8 rounded-xl bg-white/5 group-hover:bg-indigo-600 text-slate-400 group-hover:text-white flex items-center justify-center transition-all shadow-md group-hover:shadow-indigo-600/40">
-                      <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
+                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-white/5 group-hover:bg-indigo-600 text-slate-400 group-hover:text-white flex items-center justify-center transition-all shadow-md group-hover:shadow-indigo-600/40 shrink-0">
+                      <ArrowRight size={13} className="group-hover:translate-x-0.5 transition-transform sm:w-[14px] sm:h-[14px]" />
                     </div>
                   </div>
                 </div>
@@ -518,17 +518,21 @@ export function RoomOrderFullPageView() {
       </div>
 
       {/* ── FOOTER GUIDELINES ── */}
-      <div className="p-4 rounded-2xl bg-[#090e1a]/80 border border-white/5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-            <span className="font-semibold text-slate-300">Occupied Room:</span>
-            <span>Food order automatically tags to guest and posts to active room folio.</span>
+      <div className="p-3.5 sm:p-4 rounded-2xl bg-[#090e1a]/80 border border-white/5 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 text-xs text-slate-400">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-6">
+          <div className="flex items-start sm:items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0 mt-1 sm:mt-0" />
+            <span>
+              <span className="font-semibold text-slate-300">Occupied Room:</span>{' '}
+              Food order automatically tags to guest and posts to active room folio.
+            </span>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-slate-500" />
-            <span className="font-semibold text-slate-300">Vacant Room:</span>
-            <span>Allows fast kitchen KOT with direct Cash / Card / UPI settlement.</span>
+          <div className="flex items-start sm:items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0 mt-1 sm:mt-0" />
+            <span>
+              <span className="font-semibold text-slate-300">Vacant Room:</span>{' '}
+              Allows fast kitchen KOT with direct Cash / Card / UPI settlement.
+            </span>
           </div>
         </div>
 
