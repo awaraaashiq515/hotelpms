@@ -40,6 +40,19 @@ running on port 3000 if it finds one.
 `.env*` is gitignored, so these are not committed. CI sets them in
 `.github/workflows/test.yml`.
 
+## A note on migrations
+
+`prisma/migrations/migration_lock.toml` declares `provider = "sqlite"` while
+`prisma/schema.prisma` declares `postgresql`. Prisma therefore refuses
+`migrate deploy` against Postgres with error **P3019**, so the migration
+history cannot build a Postgres database at all.
+
+CI and `npm run db:test:reset` work around it with `prisma db push`, which
+builds the schema directly from `schema.prisma`. That is the right tool for a
+disposable test database, but it means the repo has **no usable migration path
+for its production database** — worth fixing separately, because it also means
+there is no reviewable record of schema changes.
+
 ## How authentication works
 
 The login route requires a captcha whose answer lives only inside a

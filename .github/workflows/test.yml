@@ -43,9 +43,21 @@ jobs:
         continue-on-error: true
 
       - name: Unit, integration and regression tests
-        run: npm run test:regression
+        # Two reporters on purpose: json feeds scripts/regression-report.mjs,
+        # default puts the actual failures in the log. With json alone a
+        # failing run says only "exit code 1".
+        run: |
+          mkdir -p tests/reports
+          npx vitest run tests/unit tests/integration tests/regression \
+            --reporter=default \
+            --reporter=json --outputFile=tests/reports/vitest-results.json
         env:
           TEST_DB: '1'
+
+      - name: Regression report
+        if: always()
+        run: node scripts/regression-report.mjs
+        continue-on-error: true
 
       - name: Upload regression report
         if: always()
@@ -92,8 +104,14 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
 
-      - name: Apply migrations
-        run: npx prisma migrate deploy
+      - name: Create the schema
+        # Not `migrate deploy`: prisma/migrations/migration_lock.toml declares
+        # provider = "sqlite" while the schema is postgresql, so Prisma refuses
+        # with P3019. The migration history cannot build a Postgres database
+        # today — see the note in tests/e2e/README.md. `db push` builds the
+        # schema straight from schema.prisma, which is what a throwaway test
+        # database wants anyway.
+        run: npx prisma db push --skip-generate
 
       - name: Seed base and test fixtures
         run: |

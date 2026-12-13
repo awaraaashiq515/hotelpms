@@ -37,7 +37,7 @@
     "start:test": "next start",
     "db:seed": "npx tsx prisma/seed.ts",
     "db:seed:e2e": "npx tsx prisma/seed-e2e.ts",
-    "db:test:reset": "npx prisma migrate reset --force --skip-generate --skip-seed && npm run db:seed && npm run db:seed:e2e",
+    "db:test:reset": "npx prisma db push --force-reset --skip-generate && npm run db:seed && npm run db:seed:e2e",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:report": "playwright show-report tests/reports/playwright"
