@@ -77,7 +77,7 @@ for (const screen of SCREENS) {
     page.on('response', (r) => {
       // Only this app's own requests; a third-party pixel failing is not a bug
       // in the PMS.
-      if (baseURL && r.url().startsWith(baseURL) && r.status() >= 500) {
+      if (baseURL && r.url().startsWith(baseURL) && r.status() >= 400) {
         failedRequests.push(`${r.status()} ${r.url()}`);
       }
     });
