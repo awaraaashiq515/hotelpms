@@ -45,7 +45,10 @@ function CheckInContent() {
     // Load physical rooms and guests (for walk-in)
     Promise.all([
       fetch('/api/hotel/rooms').then((res) => res.json()),
-      fetch('/api/guests').then((res) => res.json()).catch(() => ({ success: true, data: [] })), // fallback if route doesn't exist
+      // /api/guests does not exist and never did — it 404s on every check-in,
+      // so the guest list was always empty and a returning guest never matched.
+      // The real route is /api/hotel/guests, which also masks Aadhaar numbers.
+      fetch('/api/hotel/guests').then((res) => res.json()).catch(() => ({ success: true, data: [] })),
     ])
       .then(([roomsRes, guestsRes]) => {
         if (roomsRes.success) setRooms(roomsRes.data);
