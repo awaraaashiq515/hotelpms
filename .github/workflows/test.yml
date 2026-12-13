@@ -21,6 +21,28 @@ jobs:
   unit:
     name: Unit, integration and regression
     runs-on: ubuntu-latest
+    # tests/integration genuinely talks to a database — backup, availability,
+    # invoice numbering and revenue all read through Prisma. Without one, 11 of
+    # them fail on "Environment variable not found: DATABASE_URL".
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pmstest
+          POSTGRES_PASSWORD: pmstest
+          POSTGRES_DB: ordermint_pms_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pmstest -d ordermint_pms_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgresql://pmstest:pmstest@127.0.0.1:5432/ordermint_pms_test
+      JWT_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
+
     steps:
       - uses: actions/checkout@v4
 
@@ -41,6 +63,14 @@ jobs:
       - name: Lint
         run: npx eslint .
         continue-on-error: true
+
+      - name: Create the schema
+        run: npx prisma db push --skip-generate
+
+      - name: Seed base and test fixtures
+        run: |
+          npm run db:seed
+          npm run db:seed:e2e
 
       - name: Unit, integration and regression tests
         # Two reporters on purpose: json feeds scripts/regression-report.mjs,
@@ -91,7 +121,9 @@ jobs:
       DATABASE_URL: postgresql://pmstest:pmstest@127.0.0.1:5432/ordermint_pms_test
       JWT_SECRET: e2e-only-secret-not-used-anywhere-else-0123456789
       E2E_BASE_URL: http://127.0.0.1:3000
-      NODE_ENV: production
+      # Deliberately not NODE_ENV=production: that makes `npm ci` skip
+      # devDependencies, and `npm run build` needs cross-env from there.
+      # `next start` serves the production build regardless.
 
     steps:
       - uses: actions/checkout@v4
