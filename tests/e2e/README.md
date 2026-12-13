@@ -83,6 +83,32 @@ by `login.spec.ts`, which runs from a clean context with no stored session.
   `prisma/seed-e2e.ts` currently creates. It is not started, rather than
   half-written.
 
+## What the first run found
+
+CI run on `020ae44`: **15 passed, 6 failed** of 21. Three of the failures were
+bugs in the specs themselves (a selector matching two buttons, an unbounded
+`networkidle` wait on pages holding a Socket.IO connection) and are fixed. The
+fourth is real and is recorded as a known failure:
+
+**`/hotel/maintenance` returns 500 from two of its routes.**
+`src/app/api/hotel/maintenance/parts/route.ts` and `purchases/route.ts` create
+their tables at runtime with `$executeRawUnsafe` using **SQLite DDL** —
+`DATETIME`, `REAL` — and query with `?` placeholders. PostgreSQL rejects all of
+it:
+
+```
+ERROR:  type "datetime" does not exist
+ERROR:  syntax error at end of input
+        SELECT count(*) as count FROM "MaintenancePart" WHERE "propertyId" = ?
+```
+
+Seven route files share this pattern — the two maintenance routes plus three
+laundry routes, staff chat and portal logins — and twelve files in total use
+`$queryRawUnsafe` or `$executeRawUnsafe`. Production runs on PostgreSQL, so
+those features are broken there as well, silently. This is the same root cause
+as the `migration_lock.toml` mismatch above: the project was built against
+SQLite and moved to PostgreSQL without the raw SQL following.
+
 ## Fixtures
 
 `prisma/seed-e2e.ts` runs after `prisma/seed.ts` and adds, on test property

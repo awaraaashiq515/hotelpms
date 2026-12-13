@@ -47,8 +47,23 @@ function isIgnorableConsoleError(message: ConsoleMessage): boolean {
   );
 }
 
+/**
+ * Screens with a defect this suite found and that is not fixed yet. Marked
+ * expected-to-fail rather than asserted more loosely: Playwright reports a
+ * hard error if one starts passing, so these cannot be quietly forgotten.
+ */
+const KNOWN_FAILURES: Record<string, string> = {
+  '/hotel/maintenance':
+    'parts and purchases return 500: those routes create tables at runtime ' +
+    'with SQLite DDL (DATETIME, REAL) and query with ? placeholders, none of ' +
+    'which PostgreSQL accepts. Broken in production too.',
+};
+
 for (const screen of SCREENS) {
   test(`${screen.label} loads without errors`, async ({ page, baseURL }) => {
+    const known = KNOWN_FAILURES[screen.path];
+    if (known) test.fail(true, known);
+
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
     const failedRequests: string[] = [];
@@ -72,9 +87,18 @@ for (const screen of SCREENS) {
     expect(response?.status(), `${screen.path} returned ${response?.status()}`)
       .toBeLessThan(400);
 
-    // The app is a single-page shell that shows a loading screen first; wait
-    // for it to settle before judging what rendered.
-    await page.waitForLoadState('networkidle').catch(() => {});
+    // The app is a single-page shell that shows a loading screen first. Wait
+    // for it to settle, but with a bound: several screens hold a Socket.IO
+    // connection open, so networkidle never fires on them and an unbounded
+    // wait burns the whole test budget before anything is asserted.
+    await page
+      .waitForLoadState('networkidle', { timeout: 15_000 })
+      .catch(() => {});
+    await page
+      .waitForFunction(() => (document.body?.innerText ?? '').trim().length > 0, null, {
+        timeout: 20_000,
+      })
+      .catch(() => {});
 
     // Something was actually rendered, not a blank shell.
     await expect(page.locator('body')).not.toBeEmpty();

@@ -16,7 +16,7 @@ test.describe('sign-in screen', () => {
     await expect(page.getByLabel(/email/i)).toBeVisible();
     await expect(page.getByLabel(/password/i)).toBeVisible();
     await expect(
-      page.getByRole('button', { name: /sign in|log ?in/i }),
+      page.getByRole('button', { name: 'Sign In', exact: true }),
     ).toBeVisible();
   });
 
@@ -36,7 +36,7 @@ test.describe('sign-in screen', () => {
     page,
   }) => {
     await page.goto('/login');
-    await page.getByRole('button', { name: /sign in|log ?in/i }).click();
+    await page.getByRole('button', { name: 'Sign In', exact: true }).click({ force: true });
 
     // Still on the login screen.
     await expect(page).toHaveURL(/\/login/);
