@@ -1,9 +1,12 @@
+import * as Sentry from '@sentry/nextjs'
+
 export async function register() {
   // Hotel time zone default for date formatting in API routes, PDFs and messages.
   await import('./lib/ist-time')
 
   // Only run on server side in production
   if (process.env.NEXT_RUNTIME === 'nodejs') {
+    await import('../sentry.server.config')
     // ── Nightly night audit (N7) ── runs at NIGHT_AUDIT_HOUR_IST (default 2 = 2 AM India time).
     // Set NIGHT_AUDIT_SCHEDULE=off to disable (e.g. on a second server instance).
     if (process.env.NIGHT_AUDIT_SCHEDULE !== 'off' && process.env.NODE_ENV === 'production') {
@@ -15,10 +18,15 @@ export async function register() {
         if (nowIst.getUTCHours() !== auditHour || lastAuditDay === day) return
         lastAuditDay = day
         try {
-          const { runScheduledNightAudits } = await import('./lib/hotel/night-audit-runner')
-          await runScheduledNightAudits()
+          // Sentry check-in: a night audit that silently never runs is the
+          // failure mode that shows up days later as books that do not balance.
+          await Sentry.withMonitor('night-audit', async () => {
+            const { runScheduledNightAudits } = await import('./lib/hotel/night-audit-runner')
+            await runScheduledNightAudits()
+          })
         } catch (e) {
           console.error('[night-audit] nightly run failed', e)
+          Sentry.captureException(e, { tags: { job: 'night-audit' } })
         }
       }
       setInterval(() => { auditTick().catch(() => {}) }, 10 * 60 * 1000).unref?.()
@@ -36,10 +44,15 @@ export async function register() {
         if (nowIst.getUTCHours() !== hour || lastRunDay === day) return
         lastRunDay = day
         try {
-          const { runScheduledBackups } = await import('./lib/property-backup')
-          await runScheduledBackups()
+          // Sentry check-in: a backup nobody notices stopped running is only
+          // discovered on the day a restore is needed.
+          await Sentry.withMonitor('property-backup', async () => {
+            const { runScheduledBackups } = await import('./lib/property-backup')
+            await runScheduledBackups()
+          })
         } catch (e) {
           console.error('[backup] nightly run failed', e)
+          Sentry.captureException(e, { tags: { job: 'property-backup' } })
         }
       }
       setInterval(() => { tick().catch(() => {}) }, 10 * 60 * 1000).unref?.()
@@ -279,4 +292,11 @@ export async function register() {
       }
     }
   }
+
+  if (process.env.NEXT_RUNTIME === 'edge') {
+    await import('../sentry.edge.config')
+  }
 }
+
+// Captures errors thrown in Server Components, route handlers and middleware.
+export const onRequestError = Sentry.captureRequestError
