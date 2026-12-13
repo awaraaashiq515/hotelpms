@@ -1,0 +1,120 @@
+name: Tests
+
+# Until now nothing ran tests on a pull request — build.yml only packages the
+# Electron app, and only after a push to main. This runs the suite before a
+# change can be merged.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  unit:
+    name: Unit, integration and regression
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npx prisma generate
+
+      - name: Type check
+        # The repo carries pre-existing type errors, so this reports without
+        # blocking. Remove continue-on-error once the backlog is clear.
+        run: npx tsc --noEmit
+        continue-on-error: true
+
+      - name: Lint
+        run: npx eslint .
+        continue-on-error: true
+
+      - name: Unit, integration and regression tests
+        run: npm run test:regression
+        env:
+          TEST_DB: '1'
+
+      - name: Upload regression report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-report
+          path: tests/reports/
+          retention-days: 14
+
+  e2e:
+    name: End-to-end
+    runs-on: ubuntu-latest
+    # A disposable database, so the suite can write freely. It must never be
+    # pointed at a live property.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pmstest
+          POSTGRES_PASSWORD: pmstest
+          POSTGRES_DB: ordermint_pms_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pmstest -d ordermint_pms_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgresql://pmstest:pmstest@127.0.0.1:5432/ordermint_pms_test
+      JWT_SECRET: e2e-only-secret-not-used-anywhere-else-0123456789
+      E2E_BASE_URL: http://127.0.0.1:3000
+      NODE_ENV: production
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npx prisma generate
+
+      - name: Apply migrations
+        run: npx prisma migrate deploy
+
+      - name: Seed base and test fixtures
+        run: |
+          npm run db:seed
+          npm run db:seed:e2e
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_DISABLE_LINT: 'true'
+
+      - name: Run end-to-end tests
+        run: npm run test:e2e
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: tests/reports/playwright/
+          retention-days: 14

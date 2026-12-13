@@ -1,0 +1,39 @@
+# Disposable PostgreSQL for the test suite.
+#
+#   docker compose -f docker-compose.test.yml up -d
+#   npm run test:e2e
+#   docker compose -f docker-compose.test.yml down -v
+#
+# Port 5433 so it never collides with a PostgreSQL already running on 5432.
+# The data directory is a tmpfs: the database is fast and vanishes with the
+# container, which is what you want for a suite that reseeds every run.
+#
+# This file exists so nobody ever has to point a test at the live property.
+
+services:
+  postgres-test:
+    image: postgres:16-alpine
+    container_name: ordermint-pms-test-db
+    restart: "no"
+    environment:
+      POSTGRES_USER: pmstest
+      POSTGRES_PASSWORD: pmstest
+      POSTGRES_DB: ordermint_pms_test
+      # The database is thrown away after every run, so durability buys nothing
+      # and costs a lot of time.
+      PGDATA: /var/lib/postgresql/data
+    command: >
+      postgres
+      -c fsync=off
+      -c synchronous_commit=off
+      -c full_page_writes=off
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pmstest -d ordermint_pms_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 3s

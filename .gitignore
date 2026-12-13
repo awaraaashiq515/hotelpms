@@ -72,3 +72,14 @@ android/staff-keystore.properties
 android/local.properties
 
 /backups
+
+# TestChimp project credentials (contains an API key)
+.testchimp/
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+tests/e2e/.auth/
+tests/reports/playwright/
