@@ -98,7 +98,11 @@ export async function GET(req: NextRequest) {
   const needsBackupAlert = !lastBackupAt || Date.now() - new Date(lastBackupAt).getTime() > 26 * 60 * 60 * 1000;
   // A run was logged as COMPLETED but its file is not on this server's disk:
   // BACKUP_DIR is not persistent (wiped on redeploy) or the job wrote elsewhere.
-  const filesMissing = Boolean(lastOk) && backups.length === 0;
+  const lastServerOk = await prisma.backupRun.findFirst({
+    where: { propertyId: property.id, status: 'COMPLETED', storageUrl: 'server' },
+    orderBy: { startedAt: 'desc' },
+  }) as any;
+  const filesMissing = Boolean(lastServerOk) && backups.length === 0;
   const runs = await prisma.backupRun.findMany({ where: { propertyId: property.id }, orderBy: { startedAt: 'desc' }, take: 10 }) as any[];
   // An admin sees every restore request for the property; a receptionist sees only their own.
   const restoreRequests = await listRestoreRequests(property.id, canManage ? undefined : session.id);

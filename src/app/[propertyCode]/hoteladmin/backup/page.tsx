@@ -120,11 +120,26 @@ export default function BackupPage() {
       const res  = await fetch('/api/backup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ propertyCode })
+        // Save on the server AND hand the JSON back so a copy downloads to this
+        // computer. (Sending no storageLocation used to default to 'laptop', so
+        // nothing was saved on the server and nothing was downloaded either.)
+        body: JSON.stringify({ propertyCode, storageLocation: 'server', includeJson: true })
       });
       const data = await res.json();
       if (data.success) {
-        showToast('Backup created successfully for ' + (property?.name || propertyCode) + '!' + ' (saved on server)', 'success');
+        if (data.jsonContent) {
+          const fileName = data.fileName || `${propertyCode || 'hotel'}-${data.backupName || 'backup'}.json`;
+          const blob = new Blob([data.jsonContent], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fileName.split('/').pop() || 'hotel-backup.json';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+        }
+        showToast('Backup created for ' + (property?.name || propertyCode) + ': saved on the server and downloaded to this computer.', 'success');
         await fetchData();
       } else {
         showToast('Backup failed: ' + data.error, 'error');
