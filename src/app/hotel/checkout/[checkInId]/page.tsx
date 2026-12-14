@@ -1814,7 +1814,7 @@ function CheckoutDetailContent() {
                     {billing?.supplierGstinConfigured === false && (billing?.tax || 0) > 0 && (
                       <div className="mt-2 p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-[11px] text-red-300 font-bold">
                         Hotel GSTIN is missing, so checkout cannot issue the tax invoice.{' '}
-                        <a href="/hotel/settings" className="underline text-red-200">Add it in Hotel Settings</a>{' '}
+                        <a href="/hotel/setup" className="underline text-red-200">Add it in Quick Setup Wizard</a>{' '}
                         before collecting payment.
                       </div>
                     )}
@@ -2481,7 +2481,7 @@ function CheckoutDetailContent() {
               )}
               {gstinBlocksCheckout && (
                 <p className="text-center text-[10px] text-red-400 mt-2 font-bold">
-                  ⚠ Add the hotel GSTIN in Hotel Settings to issue the tax invoice and check out
+                  ⚠ Add the hotel GSTIN in Quick Setup Wizard to issue the tax invoice and check out
                 </p>
               )}
             </div>

@@ -307,7 +307,7 @@ export async function POST(request: NextRequest) {
           summaryCards.unshift({
             label: 'Not GST registered',
             value: 'Cannot file',
-            subtext: 'Add the property GSTIN in Hotel Settings — until then these supplies are a Bill of Supply, not a tax invoice',
+            subtext: 'Add the property GSTIN in Quick Setup Wizard — until then these supplies are a Bill of Supply, not a tax invoice',
           });
         }
         break;
