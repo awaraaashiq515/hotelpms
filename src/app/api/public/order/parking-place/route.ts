@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { secureJson } from '@/lib/secure-json';
 import { getNextKotNumber } from '@/lib/kot-generator';
 
 export async function POST(request: NextRequest) {
@@ -8,7 +9,7 @@ export async function POST(request: NextRequest) {
     const { slotId, items, customerName, customerPhone, vehicleNumber, guestCount, serviceMode } = body;
 
     if (!slotId || !items || !Array.isArray(items) || items.length === 0) {
-      return NextResponse.json({ success: false, message: 'Invalid order data' }, { status: 400 });
+      return secureJson({ success: false, message: 'Invalid order data' }, { status: 400 });
     }
 
     // Find the parking slot and its property
@@ -18,7 +19,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (!slot) {
-      return NextResponse.json({ success: false, message: 'Parking slot not found' }, { status: 404 });
+      return secureJson({ success: false, message: 'Parking slot not found' }, { status: 404 });
     }
 
     const propertyId = slot.propertyId;
@@ -29,7 +30,7 @@ export async function POST(request: NextRequest) {
     outletId = defaultOutlet?.id || null;
 
     if (!outletId) {
-      return NextResponse.json(
+      return secureJson(
         { success: false, message: 'Outlet not configured for this restaurant' },
         { status: 400 }
       );
@@ -186,9 +187,9 @@ export async function POST(request: NextRequest) {
       return { order: updatedOrder, kot: kotTicket };
     });
 
-    return NextResponse.json({ success: true, message: 'Parking order placed successfully', data: result });
+    return secureJson({ success: true, message: 'Parking order placed successfully', data: result });
   } catch (error) {
     console.error('Parking Order Placement Error:', error);
-    return NextResponse.json({ success: false, message: 'Internal server error' }, { status: 500 });
+    return secureJson({ success: false, message: 'Internal server error' }, { status: 500 });
   }
 }

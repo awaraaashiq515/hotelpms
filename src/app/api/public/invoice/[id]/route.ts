@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { secureJson } from '@/lib/secure-json';
 import { getSession } from '@/lib/session';
 import { canAccessProperty } from '@/lib/property-access';
 import { isPublicBillLinkHidden } from '@/lib/bill-visibility';
@@ -22,7 +23,7 @@ export async function GET(
     const rawId = decodeURIComponent(resolvedParams.id || '').trim();
 
     if (!rawId) {
-      return NextResponse.json({ success: false, message: 'Invoice ID is required' }, { status: 400 });
+      return secureJson({ success: false, message: 'Invoice ID is required' }, { status: 400 });
     }
 
     // 1. Search in Invoice model
@@ -56,7 +57,7 @@ export async function GET(
 
     if (invoice && (invoice.id === rawId || (await numberLookupAllowed(invoice.propertyId)))) {
       if (await isPublicBillLinkHidden(invoice.propertyId)) {
-        return NextResponse.json(
+        return secureJson(
           { success: false, message: 'Bill viewing is disabled for this property.' },
           { status: 403 }
         );
@@ -114,7 +115,7 @@ export async function GET(
       const totalPaid = invoice.paymentStatus === 'PAID' || invoice.invoiceStatus === 'SETTLED' ? grandTotal : 0;
       const dueBalance = Math.max(0, grandTotal - totalPaid);
 
-      return NextResponse.json({
+      return secureJson({
         success: true,
         data: {
           type: 'HOTEL_INVOICE',
@@ -186,7 +187,7 @@ export async function GET(
 
     if (posOrder && (posOrder.id === rawId || (await numberLookupAllowed(posOrder.propertyId)))) {
       if (await isPublicBillLinkHidden(posOrder.propertyId)) {
-        return NextResponse.json(
+        return secureJson(
           { success: false, message: 'Bill viewing is disabled for this property.' },
           { status: 403 }
         );
@@ -208,7 +209,7 @@ export async function GET(
       const grandTotal = posOrder.grandTotal;
       const isSettled = ['SETTLED', 'COMPLETED', 'DELIVERED', 'PAID'].includes(posOrder.status);
 
-      return NextResponse.json({
+      return secureJson({
         success: true,
         data: {
           type: 'POS_ORDER',
@@ -271,7 +272,7 @@ export async function GET(
 
     if (folio && (folio.id === rawId || (await numberLookupAllowed((folio as any).reservation?.propertyId)))) {
       if (await isPublicBillLinkHidden((folio as any).reservation?.propertyId)) {
-        return NextResponse.json(
+        return secureJson(
           { success: false, message: 'Bill viewing is disabled for this property.' },
           { status: 403 }
         );
@@ -303,7 +304,7 @@ export async function GET(
 
       const folioDate = folioAny.transactions?.[0]?.txnDate || res?.arrivalDate || new Date();
 
-      return NextResponse.json({
+      return secureJson({
         success: true,
         data: {
           type: 'FOLIO_BILL',
@@ -346,9 +347,9 @@ export async function GET(
       });
     }
 
-    return NextResponse.json({ success: false, message: 'Bill or invoice record not found.' }, { status: 404 });
+    return secureJson({ success: false, message: 'Bill or invoice record not found.' }, { status: 404 });
   } catch (error: any) {
     console.error('[Public Invoice API Error]:', error);
-    return NextResponse.json({ success: false, message: error.message || 'Internal error' }, { status: 500 });
+    return secureJson({ success: false, message: error.message || 'Internal error' }, { status: 500 });
   }
 }

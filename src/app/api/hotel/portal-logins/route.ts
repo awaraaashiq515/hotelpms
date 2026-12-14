@@ -1,13 +1,15 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { pgQuery, pgExecute } from '@/lib/pg-raw';
+import { guardSession } from '@/lib/api-guard';
 import { apiResponse, apiError } from '@/lib/api-utils';
-import { getSession } from '@/lib/session';
+import { randomInt } from 'crypto';
 
 let portalTableReady = false;
 async function ensurePortalTable() {
   if (portalTableReady) return;
   try {
-    await prisma.$executeRawUnsafe(`
+    await pgExecute(`
       CREATE TABLE IF NOT EXISTS "HotelPortalCredential" (
         "id" TEXT PRIMARY KEY,
         "propertyId" TEXT NOT NULL,
@@ -21,7 +23,7 @@ async function ensurePortalTable() {
         "isActive" INTEGER NOT NULL DEFAULT 1,
         "autoLoginEnabled" INTEGER NOT NULL DEFAULT 1,
         "notes" TEXT,
-        "updatedAt" DATETIME DEFAULT CURRENT_TIMESTAMP
+        "updatedAt" TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP
       )
     `);
     portalTableReady = true;
@@ -29,6 +31,17 @@ async function ensurePortalTable() {
     console.error('[ensurePortalTable error]', err);
   }
 }
+
+// Admin-facing roles allowed to see and change portal credentials.
+const CREDENTIAL_ROLES = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'HOTEL_ADMIN', 'RESTAURANTS_ADMIN', 'HOTEL_MANAGER'];
+
+// Each hotel gets its own random passcode and PIN; the template values below
+// (which used to be the same for every hotel) are never stored.
+const randomPasscode = () => {
+  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 10 }, () => chars[randomInt(chars.length)]).join('');
+};
+const randomPin = () => String(randomInt(10000)).padStart(4, '0');
 
 const DEFAULT_PORTALS = [
   {
@@ -118,10 +131,12 @@ export async function GET(req: NextRequest) {
     await ensurePortalTable();
 
     const { searchParams } = new URL(req.url);
-    const propertyId = searchParams.get('propertyId') || 'prop_default';
+    const g = await guardSession({ propertyId: searchParams.get('propertyId'), propertyCode: searchParams.get('propertyCode'), roles: CREDENTIAL_ROLES });
+    if (g.denied) return g.denied;
+    const propertyId = g.propertyId as string;
 
     // Seed defaults if empty
-    const countRes = await prisma.$queryRawUnsafe<any[]>(
+    const countRes = await pgQuery<any[]>(
       `SELECT count(*) as count FROM "HotelPortalCredential" WHERE "propertyId" = ?`,
       propertyId
     );
@@ -130,16 +145,16 @@ export async function GET(req: NextRequest) {
     if (count === 0) {
       for (const p of DEFAULT_PORTALS) {
         const id = 'portal_' + Math.random().toString(36).substring(2, 9);
-        await prisma.$executeRawUnsafe(
+        await pgExecute(
           `INSERT INTO "HotelPortalCredential" 
            ("id", "propertyId", "portalKey", "portalName", "role", "urlPath", "username", "passcode", "pinCode", "isActive", "autoLoginEnabled", "notes")
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`,
-          id, propertyId, p.portalKey, p.portalName, p.role, p.urlPath, p.username, p.passcode, p.pinCode, p.notes
+          id, propertyId, p.portalKey, p.portalName, p.role, p.urlPath, p.username, randomPasscode(), randomPin(), p.notes
         );
       }
     }
 
-    const portals = await prisma.$queryRawUnsafe<any[]>(
+    const portals = await pgQuery<any[]>(
       `SELECT * FROM "HotelPortalCredential" WHERE "propertyId" = ? ORDER BY "id" ASC`,
       propertyId
     );
@@ -154,34 +169,37 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     await ensurePortalTable();
-    const session = await getSession();
     const body = await req.json();
+    const g = await guardSession({ propertyId: body.propertyId, propertyCode: body.propertyCode, roles: CREDENTIAL_ROLES });
+    if (g.denied) return g.denied;
+    const propertyId = g.propertyId as string;
 
-    const { id, portalKey, username, passcode, pinCode, isActive, notes, propertyId = 'prop_default' } = body;
+    const { id, portalKey, username, passcode, pinCode, isActive, notes } = body;
 
     if (id) {
-      await prisma.$executeRawUnsafe(
+      await pgExecute(
         `UPDATE "HotelPortalCredential"
-         SET "username" = COALESCE(?, "username"),
-             "passcode" = COALESCE(?, "passcode"),
-             "pinCode"  = COALESCE(?, "pinCode"),
-             "isActive" = COALESCE(?, "isActive"),
-             "notes"    = COALESCE(?, "notes"),
+         SET "username" = COALESCE(?::text, "username"),
+             "passcode" = COALESCE(?::text, "passcode"),
+             "pinCode"  = COALESCE(?::text, "pinCode"),
+             "isActive" = COALESCE(?::integer, "isActive"),
+             "notes"    = COALESCE(?::text, "notes"),
              "updatedAt" = CURRENT_TIMESTAMP
-         WHERE "id" = ?`,
+         WHERE "id" = ? AND "propertyId" = ?`,
         username || null,
         passcode || null,
         pinCode || null,
         typeof isActive === 'number' ? isActive : null,
         notes || null,
-        id
+        id,
+        propertyId
       );
     } else if (portalKey) {
-      await prisma.$executeRawUnsafe(
+      await pgExecute(
         `UPDATE "HotelPortalCredential"
-         SET "username" = COALESCE(?, "username"),
-             "passcode" = COALESCE(?, "passcode"),
-             "pinCode"  = COALESCE(?, "pinCode"),
+         SET "username" = COALESCE(?::text, "username"),
+             "passcode" = COALESCE(?::text, "passcode"),
+             "pinCode"  = COALESCE(?::text, "pinCode"),
              "updatedAt" = CURRENT_TIMESTAMP
          WHERE "portalKey" = ? AND "propertyId" = ?`,
         username || null,

@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { secureJson } from '@/lib/secure-json';
 import crypto from 'crypto';
 import { getSession } from '@/lib/session';
 import { comparePassword } from '@/lib/auth';
@@ -16,7 +17,7 @@ export async function GET(req: NextRequest) {
   try {
     const session = await getSession();
     if (!session || !session.id) {
-      return NextResponse.json({ success: false, authenticated: false, message: 'Not authenticated' }, { status: 401 });
+      return secureJson({ success: false, authenticated: false, message: 'Not authenticated' }, { status: 401 });
     }
 
     const user = await prisma.user.findUnique({
@@ -73,7 +74,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    return NextResponse.json({
+    return secureJson({
       success: true,
       authenticated: true,
       vendor: {
@@ -88,7 +89,7 @@ export async function GET(req: NextRequest) {
     });
   } catch (error: any) {
     console.error('Bike vendor session check error:', error);
-    return NextResponse.json({ success: false, message: error.message || 'Server error' }, { status: 500 });
+    return secureJson({ success: false, message: error.message || 'Server error' }, { status: 500 });
   }
 }
 
@@ -104,14 +105,14 @@ export async function POST(req: NextRequest) {
     const identifier = (email || phone || username || '').trim();
 
     if (!identifier || !password) {
-      return NextResponse.json({ success: false, message: 'Email/Phone and password are required' }, { status: 400 });
+      return secureJson({ success: false, message: 'Email/Phone and password are required' }, { status: 400 });
     }
 
     const passwordHash = hashPassword(password);
 
     if (action === 'register') {
       if (!name) {
-        return NextResponse.json({ success: false, message: 'Vendor name is required' }, { status: 400 });
+        return secureJson({ success: false, message: 'Vendor name is required' }, { status: 400 });
       }
 
       const existing = await prisma.bikeRentalVendor.findFirst({
@@ -124,7 +125,7 @@ export async function POST(req: NextRequest) {
       });
 
       if (existing) {
-        return NextResponse.json({ success: false, message: 'Vendor with this phone or email already registered' }, { status: 409 });
+        return secureJson({ success: false, message: 'Vendor with this phone or email already registered' }, { status: 409 });
       }
 
       const vendor = await prisma.bikeRentalVendor.create({
@@ -140,7 +141,7 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      return NextResponse.json({
+      return secureJson({
         success: true,
         message: 'Registration successful! Welcome to Bike Rental Portal.',
         vendor: { id: vendor.id, name: vendor.name, phone: vendor.phone, email: vendor.email, shopName: vendor.shopName, city: vendor.city },
@@ -232,14 +233,14 @@ export async function POST(req: NextRequest) {
     }
 
     if (!vendor || !isValidPassword) {
-      return NextResponse.json({ success: false, message: 'Invalid email/phone or password' }, { status: 401 });
+      return secureJson({ success: false, message: 'Invalid email/phone or password' }, { status: 401 });
     }
 
     if (!vendor.isActive) {
-      return NextResponse.json({ success: false, message: 'Your vendor account is inactive. Please contact admin.' }, { status: 403 });
+      return secureJson({ success: false, message: 'Your vendor account is inactive. Please contact admin.' }, { status: 403 });
     }
 
-    return NextResponse.json({
+    return secureJson({
       success: true,
       message: 'Login successful',
       vendor: {
@@ -254,6 +255,6 @@ export async function POST(req: NextRequest) {
     });
   } catch (error: any) {
     console.error('Bike vendor auth error:', error);
-    return NextResponse.json({ success: false, message: error.message || 'Server error' }, { status: 500 });
+    return secureJson({ success: false, message: error.message || 'Server error' }, { status: 500 });
   }
 }

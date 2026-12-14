@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
       const supplierGstin = extractSupplierGstin(checkIn.room?.property as any);
       if (!supplierGstin && inv.tax > 0) {
         throw new CheckoutError(
-          'Hotel GSTIN is not configured in Hotel Settings. Please add a valid 15-digit GSTIN in Settings before issuing a Tax Invoice.',
+          'Hotel GSTIN is not configured. Please add a valid 15-digit GSTIN in Quick Setup Wizard → GST & Tax Details before issuing a Tax Invoice.',
           400
         );
       }

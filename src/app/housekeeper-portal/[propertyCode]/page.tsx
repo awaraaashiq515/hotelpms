@@ -1460,9 +1460,9 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
   const fetchHkLaundryExtras = useCallback(async () => {
     try {
       const [mRes, iRes, wRes] = await Promise.all([
-        fetch('/api/hotel/laundry/menu'),
-        fetch('/api/hotel/laundry/inventory'),
-        fetch('/api/hotel/laundry/wash-logs')
+        fetch(`/api/hotel/laundry/menu?propertyCode=${encodeURIComponent(propertyCode)}`, { headers: wtToken ? { Authorization: `Bearer ${wtToken}` } : {} }),
+        fetch('/api/hotel/laundry/inventory', { headers: wtToken ? { Authorization: `Bearer ${wtToken}` } : {} }),
+        fetch('/api/hotel/laundry/wash-logs', { headers: wtToken ? { Authorization: `Bearer ${wtToken}` } : {} })
       ]);
       const mData = await mRes.json();
       const iData = await iRes.json();
@@ -1479,7 +1479,7 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
         setHkWashLogs(wData.data.logs || []);
       }
     } catch { /* silent */ }
-  }, [hkSelectedDetergentId]);
+  }, [hkSelectedDetergentId, propertyCode, wtToken]);
 
   const submitHkDetergentUsage = async () => {
     if (!hkSelectedDetergentId || !hkDetergentQtyUsed) {

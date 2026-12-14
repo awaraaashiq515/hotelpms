@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { secureJson } from '@/lib/secure-json';
 import { jwtVerify } from 'jose';
 import { getJwtKey } from '@/lib/jwt-secret';
 import { getBillHiddenPropertyIds } from '@/lib/bill-visibility';
@@ -11,7 +12,7 @@ export async function GET(request: NextRequest) {
     const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
     
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return NextResponse.json({ success: false, message: 'No token provided.' }, { status: 401 });
+      return secureJson({ success: false, message: 'No token provided.' }, { status: 401 });
     }
 
     const token = authHeader.substring(7);
@@ -22,11 +23,11 @@ export async function GET(request: NextRequest) {
       payload = result.payload;
     } catch (jwtErr: any) {
       console.error('[Guest Portal JWT Error]:', jwtErr.message);
-      return NextResponse.json({ success: false, message: 'Invalid or expired session.' }, { status: 401 });
+      return secureJson({ success: false, message: 'Invalid or expired session.' }, { status: 401 });
     }
 
     if (!payload || payload.type !== 'GUEST_PORTAL' || !payload.guestId) {
-      return NextResponse.json({ success: false, message: 'Invalid session type.' }, { status: 401 });
+      return secureJson({ success: false, message: 'Invalid session type.' }, { status: 401 });
     }
 
     const guest = await prisma.guest.findUnique({
@@ -75,7 +76,7 @@ export async function GET(request: NextRequest) {
     });
 
     if (!guest) {
-      return NextResponse.json({ success: false, message: 'Guest not found.' }, { status: 404 });
+      return secureJson({ success: false, message: 'Guest not found.' }, { status: 404 });
     }
 
     const hiddenPropertyIds = await getBillHiddenPropertyIds(
@@ -101,7 +102,7 @@ export async function GET(request: NextRequest) {
       sanitizedReservations.length > 0 &&
       sanitizedReservations.every((r) => r.hideBillsEverywhere);
 
-    return NextResponse.json({
+    return secureJson({
       success: true,
       data: {
         id: guest.id,
@@ -127,6 +128,6 @@ export async function GET(request: NextRequest) {
     });
   } catch (error: any) {
     console.error('[Guest Portal Me Error]:', error);
-    return NextResponse.json({ success: false, message: error.message || 'Failed to load data.' }, { status: 500 });
+    return secureJson({ success: false, message: error.message || 'Failed to load data.' }, { status: 500 });
   }
 }

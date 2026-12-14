@@ -4,7 +4,8 @@ import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from
 import { getSession } from '@/lib/session';
 import { canAccessProperty } from '@/lib/property-access';
 import { previewFolio, refreshStoredTotals } from '@/lib/hotel/folio-service';
-import { validateGstin } from '@/lib/hotel/gst-validation';
+import { validateGstin, extractSupplierGstin } from '@/lib/hotel/gst-validation';
+import { withoutPropertySecrets } from '@/lib/property-secrets';
 
 async function folioPropertyId(folioId: string): Promise<string | null> {
   const f = await prisma.folio.findFirst({ where: { deletedAt: null, id: folioId }, select: { reservation: { select: { propertyId: true } } } });
@@ -234,11 +235,30 @@ export async function GET(request: NextRequest) {
       // One calculation for screen and checkout (src/lib/hotel/folio-ledger.ts):
       // unposted restaurant orders + automatic GST, exactly as checkout will post them.
       const preview = await previewFolio(prisma, folio);
+      // Checkout refuses to issue a tax invoice without the hotel's GSTIN; tell the desk before money is taken.
+      const gstProperty = propertyId
+        ? await prisma.property.findUnique({
+            where: { id: propertyId },
+            select: { taxDetails: true, organization: { select: { gstNumber: true } } },
+          }).catch(() => null)
+        : null;
+      const supplierGstinConfigured = Boolean(extractSupplierGstin(gstProperty as any));
+      // The stored GST invoice for this folio (closed folios), so reprints show its real number
+      const storedInvoice = await prisma.invoice.findFirst({
+        where: { folioId: folio.id },
+        orderBy: { invoiceDate: 'desc' },
+        select: { invoiceNo: true },
+      }).catch(() => null);
       const combinedPosOrders = [...folio.posOrders, ...additionalPosOrders];
       if (folio.status === 'OPEN') await refreshStoredTotals(prisma, folio.id).catch(() => null);
 
       const enrichedFolio = {
         ...folio,
+        // The hotel record goes to the browser: drop Gmail/WhatsApp/Twilio keys and PINs
+        reservation: folio.reservation
+          ? { ...folio.reservation, property: withoutPropertySecrets((folio.reservation as any).property) }
+          : folio.reservation,
+        invoiceNo: storedInvoice?.invoiceNo || null,
         isAgentBooking: Boolean(agentBooking),
         agentBooking: agentBooking
           ? {
@@ -260,6 +280,7 @@ export async function GET(request: NextRequest) {
           roomRatePerNight: preview.ctx.roomRatePerNight,
           specifiedPremises: preview.ctx.specifiedPremises,
           complimentary: preview.ctx.complimentary,
+          supplierGstinConfigured,
         },
       };
 

@@ -8,7 +8,7 @@ import { cookies } from 'next/headers'
 
 const signupSchema = z.object({
   fullName: z.string().min(2, 'Full name must be at least 2 characters'),
-  email: z.string().email('Invalid email address'),
+  email: z.string().trim().email('Invalid owner email address (check the Account step)'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
   businessName: z.string().min(2, 'Business name must be at least 2 characters').optional().nullable(),
   captchaText: z.string().min(1, 'Security code is required'),
@@ -32,16 +32,16 @@ const signupSchema = z.object({
   restaurantBranchAddress: z.string().optional().nullable(),
   // Hotel Receptionist (for HOTEL / BOTH / BOTH_SEPARATE)
   hotelRecepFullName: z.string().optional().nullable(),
-  hotelRecepEmail: z.string().optional().nullable(),
+  hotelRecepEmail: z.string().trim().email('Invalid hotel receptionist email address').optional().nullable().or(z.literal('')),
   hotelRecepPassword: z.string().optional().nullable(),
   hotelRecepPhone: z.string().optional().nullable(),
   // Restaurant POS user (for RESTAURANT / BOTH)
   posFullName: z.string().optional().nullable(),
-  posEmail: z.string().optional().nullable(),
+  posEmail: z.string().trim().email('Invalid restaurant pos user email address').optional().nullable().or(z.literal('')),
   posPassword: z.string().optional().nullable(),
   // BOTH_SEPARATE: separate Restaurant Admin (RESTAURANTS_ADMIN role)
   restaurantAdminName: z.string().optional().nullable(),
-  restaurantAdminEmail: z.string().optional().nullable(),
+  restaurantAdminEmail: z.string().trim().email('Invalid restaurant admin email address').optional().nullable().or(z.literal('')),
   restaurantAdminPassword: z.string().optional().nullable(),
   // Extra Rider & Supplier fields
   phone: z.string().optional().nullable(),
@@ -606,8 +606,9 @@ export async function POST(request: NextRequest) {
               folioId: folio1.id,
               txnDate: yesterday,
               txnType: 'DEBIT',
-              sourceModule: 'HMS',
-              description: 'Room Rent Charges - 1 Night',
+              sourceModule: 'ROOM_RENT',
+              sourceRefId: `stay:${res1.id}`,
+              description: 'Room Rent (101) — planned stay',
               debitAmount: 3500.0,
               creditAmount: 0,
               netAmount: 3500.0,

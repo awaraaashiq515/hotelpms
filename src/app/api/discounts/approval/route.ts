@@ -2,6 +2,8 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { guardSession } from '@/lib/api-guard';
+import { checkPinLockout, recordPinFailure, clearPinFailures } from '@/lib/pin-attempts';
 
 /**
  * GET /api/discounts/approval
@@ -11,6 +13,9 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const session = await getSession();
+    if (!session) {
+      return apiError(new Error('Unauthorized'), 401);
+    }
     const id = searchParams.get('id');
     const propertyCode = searchParams.get('propertyCode');
     const propertyIdParam = searchParams.get('propertyId');
@@ -25,6 +30,8 @@ export async function GET(request: NextRequest) {
       if (!approval) {
         return apiError(new Error('Discount approval request not found'), 404);
       }
+      const g = await guardSession({ propertyId: approval.propertyId });
+      if (g.denied) return g.denied;
       return apiResponse(approval, 'Approval status fetched');
     }
 
@@ -107,7 +114,6 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
-    const session = await getSession();
     const body = await request.json();
 
     const {
@@ -128,21 +134,13 @@ export async function POST(request: NextRequest) {
       managerPin,
     } = body;
 
-    // Resolve property
-    let property: any = null;
-    if (propertyCode) {
-      property = await prisma.property.findFirst({
-        where: { code: propertyCode.toUpperCase() },
-      });
-    } else if (propIdInput) {
-      property = await prisma.property.findUnique({
-        where: { id: propIdInput },
-      });
-    } else if (session?.propertyId) {
-      property = await prisma.property.findUnique({
-        where: { id: session.propertyId },
-      });
-    }
+    // Signed-in staff only, and only for a property they belong to.
+    const g = await guardSession({ propertyId: propIdInput || null, propertyCode: propertyCode || null });
+    if (g.denied) return g.denied;
+    const session = g.session;
+    const property: any = g.propertyId
+      ? await prisma.property.findUnique({ where: { id: g.propertyId } })
+      : null;
 
     if (!property) {
       return apiError(new Error('Property not found'), 404);
@@ -155,10 +153,14 @@ export async function POST(request: NextRequest) {
     // Check if manager PIN provided for instant counter approval
     let isInstantPinApproved = false;
     if (managerPin) {
-      const configuredPin = property.managerDiscountPin || '1234';
-      if (String(managerPin).trim() === String(configuredPin).trim()) {
+      const locked = checkPinLockout(propertyId);
+      if (locked) return apiError(new Error(locked), 429);
+      const configuredPin = property.managerDiscountPin;
+      if (configuredPin && String(managerPin).trim() === String(configuredPin).trim()) {
         isInstantPinApproved = true;
+        clearPinFailures(propertyId);
       } else {
+        recordPinFailure(propertyId);
         return apiError(new Error('Invalid Manager PIN entered'), 401);
       }
     }
@@ -204,7 +206,6 @@ export async function POST(request: NextRequest) {
  */
 export async function PATCH(request: NextRequest) {
   try {
-    const session = await getSession();
     const body = await request.json();
     const { id, action, rejectionReason, managerPin } = body;
 
@@ -225,12 +226,21 @@ export async function PATCH(request: NextRequest) {
       return apiError(new Error('Discount approval request not found'), 404);
     }
 
+    // Signed-in staff of this request's property only.
+    const g = await guardSession({ propertyId: existing.propertyId });
+    if (g.denied) return g.denied;
+    const session = g.session;
+
     let isPinUsed = false;
     if (managerPin) {
-      const configuredPin = existing.property?.managerDiscountPin || '1234';
-      if (String(managerPin).trim() === String(configuredPin).trim()) {
+      const locked = checkPinLockout(existing.propertyId);
+      if (locked) return apiError(new Error(locked), 429);
+      const configuredPin = existing.property?.managerDiscountPin;
+      if (configuredPin && String(managerPin).trim() === String(configuredPin).trim()) {
         isPinUsed = true;
+        clearPinFailures(existing.propertyId);
       } else {
+        recordPinFailure(existing.propertyId);
         return apiError(new Error('Invalid Manager PIN'), 401);
       }
     }

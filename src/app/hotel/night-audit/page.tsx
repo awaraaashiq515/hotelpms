@@ -156,7 +156,7 @@ export default function NightAuditPage() {
       });
       const result = await res.json();
       if (result.success) {
-        toast.success('Night Audit Automated Process Completed!');
+        toast.success('Night audit run finished. Check the steps below.');
         if (result.data?.logs) {
           setAuditLogs(result.data.logs);
         }
@@ -247,7 +247,9 @@ export default function NightAuditPage() {
   const stepsList = data?.steps || [];
   const completedStepsCount = stepsList.filter(s => s.done).length;
   const auditProgressPct = stepsList.length > 0 ? Math.round((completedStepsCount / stepsList.length) * 100) : 0;
-  const isFullyComplete = completedStepsCount === stepsList.length || auditCompleted;
+  // Only claim the day is closed when every step is really verified (a run can leave steps pending).
+  const isFullyComplete = stepsList.length > 0 && completedStepsCount === stepsList.length;
+  const pendingAfterRun = auditCompleted && !isFullyComplete;
 
   if (loading) {
     return (
@@ -484,6 +486,13 @@ export default function NightAuditPage() {
               })}
             </div>
           </div>
+
+          {pendingAfterRun && (
+            <div className="rounded-2xl border border-amber-500/30 bg-amber-950/20 p-4 text-xs font-bold text-amber-300">
+              Audit ran, but {stepsList.length - completedStepsCount} step(s) are still pending:{' '}
+              {stepsList.filter((s) => !s.done).map((s) => s.label).join(', ')}. Open each step to review.
+            </div>
+          )}
 
           {/* Completion Banner */}
           {isFullyComplete && (

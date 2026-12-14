@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
+import { scrubPropertySecrets } from '@/lib/property-secrets'
 import { getSession } from '@/lib/session'
 
 const tabletUpdateSchema = z.object({
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     if (!tablet) return apiError(new Error('Tablet not found'), 404)
 
-    return apiResponse(tablet, 'Tablet fetched successfully')
+    return apiResponse(scrubPropertySecrets(tablet), 'Tablet fetched successfully')
   } catch (error) {
     return apiError(error)
   }

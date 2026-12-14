@@ -52,9 +52,13 @@ function mapHubEntry(entry: HubDataEntry): StaffMember {
   let status: StaffMember['status'] = 'ABSENT';
   let clockInTime: string | undefined;
 
-  if (entry.activeSession) {
+  if (entry.activeSession && isSameDay(new Date(entry.activeSession.clockIn), today)) {
     status = 'PRESENT';
     clockInTime = formatClockTime(entry.activeSession.clockIn);
+  } else if (entry.activeSession) {
+    // Clocked in on an earlier day and never clocked out: not on duty today.
+    const d = new Date(entry.activeSession.clockIn);
+    clockInTime = `${d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} ${formatClockTime(entry.activeSession.clockIn)} · missed clock-out`;
   } else if (todaysRecord) {
     status = 'CLOCKED_OUT';
     clockInTime = todaysRecord.clockOut

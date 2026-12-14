@@ -59,6 +59,8 @@ function CheckoutDetailContent() {
   const [submitting, setSubmitting] = useState(false);
   const [showReceipt, setShowReceipt] = useState(false);
   const [checkedOut, setCheckedOut] = useState(false);
+  // Number of the GST invoice stored at checkout (the printed bill must carry the same number)
+  const [issuedInvoiceNo, setIssuedInvoiceNo] = useState<string | null>(null);
   const [autoPrintModal, setAutoPrintModal] = useState(false);
 
   // Payment form state
@@ -474,7 +476,7 @@ function CheckoutDetailContent() {
   };
 
   // Automatically print hotel bill to connected thermal/Bluetooth printer
-  const printHotelBill = useCallback(async (folioToPrint: FolioDetail) => {
+  const printHotelBill = useCallback(async (folioToPrint: FolioDetail, storedInvoiceNo?: string | null) => {
     toast.loading('🖨️ Printing bill on connected printer...', { id: 'checkout-bill-print' });
     try {
       const roomNum =
@@ -545,7 +547,7 @@ function CheckoutDetailContent() {
       const guestGstin = folioToPrint.reservation?.gstNumber || folioToPrint.guest?.gstNumber || '';
 
       const hotelBillPayload = {
-        invoiceNo: `INV-${folioToPrint.folioNo.replace(/\D/g, '') || Date.now()}`,
+        invoiceNo: storedInvoiceNo || (folioToPrint as any).invoiceNo || `INV-${folioToPrint.folioNo.replace(/\D/g, '') || Date.now()}`,
         folioNo: folioToPrint.folioNo,
         guestName: `${folioToPrint.guest.firstName} ${folioToPrint.guest.lastName || ''}`.trim(),
         guestGstin: guestGstin || undefined,
@@ -656,6 +658,8 @@ function CheckoutDetailContent() {
       if (data.success) {
         toast.success('Guest checked out successfully! Room released.');
         setCheckedOut(true);
+        const storedInvoiceNo: string | null = data.data?.invoice?.invoiceNo || null;
+        setIssuedInvoiceNo(storedInvoiceNo);
 
         // Update folio state with final settlement details
         const updatedTotalPayments = (folio.totalPayments || 0) + finalAmount;
@@ -687,7 +691,7 @@ function CheckoutDetailContent() {
         setShowReceipt(true);
 
         // 🖨️ Auto-print immediately on Collect & Checkout!
-        printHotelBill(updatedFolio);
+        printHotelBill(updatedFolio, storedInvoiceNo);
       } else {
         toast.error(data.message || 'Checkout failed');
       }
@@ -709,6 +713,7 @@ function CheckoutDetailContent() {
       ? nightsBetween(folio.reservation.arrivalDate, folio.reservation.departureDate)
       : 0;
   const dueBalance = folio ? Math.max(0, folio.closingBalance) : 0;
+  const gstinBlocksCheckout = (folio as any)?.billing?.supplierGstinConfigured === false && ((folio as any)?.billing?.tax || 0) > 0;
   const isSettled = dueBalance <= 0;
   const activeCheckIn = folio?.reservation?.checkIns?.[0];
 
@@ -1029,6 +1034,7 @@ function CheckoutDetailContent() {
         <ReceiptModal
           folio={folio}
           nights={nights}
+          invoiceNo={issuedInvoiceNo || (folio as any)?.invoiceNo || undefined}
           autoPrint={autoPrintModal}
           onClose={() => {
             setShowReceipt(false);
@@ -1810,6 +1816,13 @@ function CheckoutDetailContent() {
                     <p className="text-[9px] text-slate-600 pt-1">
                       Room: up to ₹7,500/night 5%, above ₹7,500 18%. F&amp;B: 5% (18% at specified premises).
                     </p>
+                    {billing?.supplierGstinConfigured === false && (billing?.tax || 0) > 0 && (
+                      <div className="mt-2 p-2.5 rounded-lg bg-red-500/10 border border-red-500/30 text-[11px] text-red-300 font-bold">
+                        Hotel GSTIN is missing, so checkout cannot issue the tax invoice.{' '}
+                        <a href="/hotel/setup" className="underline text-red-200">Add it in Quick Setup Wizard</a>{' '}
+                        before collecting payment.
+                      </div>
+                    )}
                   </div>
                 );
               })()}
@@ -2445,7 +2458,7 @@ function CheckoutDetailContent() {
               {/* Checkout Button */}
               <button
                 onClick={() => handleCheckout()}
-                disabled={submitting || !activeCheckIn}
+                disabled={submitting || !activeCheckIn || gstinBlocksCheckout}
                 className={`w-full flex items-center justify-center gap-2 py-3.5 rounded-xl text-sm font-black text-white transition-all shadow-lg disabled:opacity-50 disabled:cursor-not-allowed ${
                   dueBalance > 0
                     ? 'bg-gradient-to-r from-red-600 to-orange-600 hover:from-red-500 hover:to-orange-500 shadow-red-900/30'
@@ -2469,6 +2482,11 @@ function CheckoutDetailContent() {
               {!activeCheckIn && (
                 <p className="text-center text-[10px] text-red-400 mt-2 font-bold">
                   ⚠ No active check-in record found
+                </p>
+              )}
+              {gstinBlocksCheckout && (
+                <p className="text-center text-[10px] text-red-400 mt-2 font-bold">
+                  ⚠ Add the hotel GSTIN in Quick Setup Wizard to issue the tax invoice and check out
                 </p>
               )}
             </div>
