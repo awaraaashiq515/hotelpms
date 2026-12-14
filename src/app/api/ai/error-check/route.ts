@@ -2,10 +2,13 @@ import { NextRequest } from 'next/server';
 import { runErrorCheck, checkClaudeHealth, getAnthropicApiKey } from '@/lib/claude';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { prisma } from '@/lib/prisma';
+import { guardSession } from '@/lib/api-guard'
 
 // POST /api/ai/error-check
 // Body: { checkType: 'billing' | 'rooms' | 'inventory' | 'staff' | 'health' }
 export async function POST(req: NextRequest) {
+  const g = await guardSession();
+  if (g.denied) return g.denied;
   try {
     const { checkType } = await req.json();
 
@@ -41,6 +44,8 @@ export async function POST(req: NextRequest) {
 // GET /api/ai/error-check?type=billing
 // Quick shorthand via query param
 export async function GET(req: NextRequest) {
+  const g = await guardSession();
+  if (g.denied) return g.denied;
   const { searchParams } = new URL(req.url);
   const checkType = searchParams.get('type') || 'health';
 

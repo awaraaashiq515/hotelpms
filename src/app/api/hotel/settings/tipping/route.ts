@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { guardSession } from '@/lib/api-guard'
 
 // GET /api/hotel/settings/tipping?propertyId=xxx
 export async function GET(req: NextRequest) {
@@ -34,6 +35,9 @@ export async function PATCH(req: NextRequest) {
   if (!propertyId) {
     return NextResponse.json({ success: false, message: 'propertyId required' }, { status: 400 });
   }
+
+  const g = await guardSession({ propertyId });
+  if (g.denied) return g.denied;
 
   const updated = await prisma.property.update({
     where: { id: propertyId },

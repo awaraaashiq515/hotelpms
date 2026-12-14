@@ -176,7 +176,8 @@ export async function archiveRecords(
     }
   }
 
-  const result = await prisma.$transaction(async (tx: Tx) => {
+  const result = await prisma.$transaction(async (txClient) => {
+    const tx = txClient as unknown as Tx;
     const main = await tx[delegateKey(type)].updateMany({
       where: { ...scope, id: { in: ids }, deletedAt: null },
       data,
@@ -232,7 +233,8 @@ export async function restoreRecords(
   const clear = { deletedAt: null, deletedBy: null, deleteReason: null };
   const scope = scopeWhere(type, propertyId);
 
-  const result = await prisma.$transaction(async (tx: Tx) => {
+  const result = await prisma.$transaction(async (txClient) => {
+    const tx = txClient as unknown as Tx;
     let stamps: (Date | null)[] = [];
     if (type === 'booking') {
       const rows: { deletedAt: Date | null }[] = await tx.reservation.findMany({

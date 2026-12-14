@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Cookie, ArrowLeft, CheckCircle2 } from 'lucide-react';
 
 export const metadata = {
-  title: 'Cookie Policy | OrderMint PMS',
+  title: 'Cookie Policy',
   description: 'OrderMint PMS Cookie & Local Storage Policy.',
 };
 
@@ -52,11 +52,23 @@ export default function CookiePolicyPage() {
           <ul className="space-y-2 text-sm text-slate-300">
             <li className="flex items-start gap-2">
               <CheckCircle2 size={16} className="text-amber-400 shrink-0 mt-0.5" />
-              <span><strong>Session Authentication (<code className="bg-black/50 px-1.5 py-0.5 rounded text-amber-300">auth_token</code>):</strong> Maintains authenticated login state for Reception, GM, and Kitchen staff.</span>
+              <span><strong>Session Authentication (<code className="bg-black/50 px-1.5 py-0.5 rounded text-amber-300">session</code>):</strong> Keeps hotel staff (Reception, GM, Kitchen) signed in. Secure, http-only, expires after 8 hours.</span>
             </li>
             <li className="flex items-start gap-2">
               <CheckCircle2 size={16} className="text-amber-400 shrink-0 mt-0.5" />
               <span><strong>Active Property Context:</strong> Stores selected branch ID for multi-property hospitality operators.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 size={16} className="text-amber-400 shrink-0 mt-0.5" />
+              <span><strong>Login Check (<code className="bg-black/50 px-1.5 py-0.5 rounded text-amber-300">captcha</code>):</strong> Short-lived token that verifies the sign-in captcha.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 size={16} className="text-amber-400 shrink-0 mt-0.5" />
+              <span><strong>Travel Agent Session (<code className="bg-black/50 px-1.5 py-0.5 rounded text-amber-300">agent_session</code>):</strong> Keeps travel partners signed in to the Agent Portal. Secure, http-only.</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 size={16} className="text-amber-400 shrink-0 mt-0.5" />
+              <span><strong>Guest &amp; Room Portals (<code className="bg-black/50 px-1.5 py-0.5 rounded text-amber-300">guest_portal_session</code>, <code className="bg-black/50 px-1.5 py-0.5 rounded text-amber-300">room_portal_session</code>):</strong> Keep in-house guests signed in to their stay portal.</span>
             </li>
           </ul>
         </section>

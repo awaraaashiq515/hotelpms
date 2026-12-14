@@ -167,7 +167,9 @@ export async function getCanonicalHotelStatus(propertyId: string): Promise<Canon
 
     const isOverstay = !!(activeRes && new Date(activeRes.departureDate) < todayStart);
     const overstayDays = isOverstay
-      ? Math.max(1, Math.floor((todayStart.getTime() - new Date(activeRes.departureDate).getTime()) / 86400000))
+      // Nights stayed past the booked departure date. ceil, not floor: departure is stored at a
+      // time of day (e.g. 05:30), so floor under-counted by one (12 Dec → 14 Dec showed "1d").
+      ? Math.max(1, Math.ceil((todayStart.getTime() - new Date(activeRes.departureDate).getTime()) / 86400000))
       : 0;
 
     if (activeRes) {

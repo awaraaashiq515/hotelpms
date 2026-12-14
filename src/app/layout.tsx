@@ -48,11 +48,15 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 
   const title = settings?.hotelName || "OrderMint PMS";
-  const tagline = settings?.tagline || "Advanced POS & Management System";
+  const tagline = settings?.tagline || "Cloud Hotel PMS & Management System";
   
   return {
-    title: `${title} - ${tagline}`,
-    description: settings?.heroSubtitle || "Next-generation cloud-based POS and restaurant management solution.",
+    // Pages set their own name; it is shown as "Page | OrderMint PMS"
+    title: {
+      default: `${title} - ${tagline}`,
+      template: `%s | ${title}`,
+    },
+    description: settings?.heroSubtitle || "Cloud hotel PMS with front desk, 2-way OTA channel manager, housekeeping, POS, GST billing and night audit.",
     manifest: "/manifest.json",
     icons: {
       icon: settings?.logoUrl || "/favicon.ico",

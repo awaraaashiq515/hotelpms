@@ -3,8 +3,6 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CheckCircle2, ArrowRight, Star, HelpCircle, Shield, Zap, Sparkles } from 'lucide-react';
-import { WebsiteHeader } from '@/components/website/Header';
-import { PremiumFooter } from '@/components/website/PremiumFooter';
 
 const BG      = '#060a12';
 const CARD    = '#0a1020';
@@ -34,26 +32,64 @@ const FEATURE_MAP: Record<string, string> = {
   WALKIETALKIE: 'Digital Staff Walkie-Talkie',
   WASTE: 'Food Waste & Cost Control',
   WEBSITE: 'Custom Direct Booking Website',
+  HOTEL_ROOMS: 'Live Room Status Board',
+  CHANNEL_MANAGER: '2-Way OTA Channel Manager',
+  REVENUE_AI: 'Revenue AI & Rate Simulator',
+  HOTEL_REPORTS: 'Hotel Analytics & BI',
+  HOUSEKEEPING: 'Housekeeping Management',
+  MAINTENANCE: 'Maintenance & Engineering',
+  NIGHT_AUDIT: 'Automated Night Audit',
+  HOTEL_CRM: 'Guest CRM & Loyalty',
+  SPA_WELLNESS: 'Spa & Wellness Center',
+  SWIMMING_POOL: 'Swimming Pool Management',
+  BANQUET_EVENTS: 'Banquet & Events',
+  ROOM_SERVICE: 'In-Room Dining & Room Service',
+  LIVE_MUSIC: 'Live Music & Entertainment',
+  HOTEL_LAUNDRY: 'Laundry Services',
+  LOST_FOUND: 'Lost & Found',
+  AI_CONCIERGE: 'AI Concierge & IoT',
+  TRAVEL_AGENTS: 'Travel Agent & B2B Portal',
+  OFFERS: 'Offers & Rewards',
+  TIPS: 'Counter Tips & Gratuity',
+};
+
+/** Readable name for a package feature key — never show raw codes like HOTEL_ROOMS */
+function featureLabel(key: string): string {
+  if (FEATURE_MAP[key]) return FEATURE_MAP[key];
+  return String(key || '')
+    .toLowerCase()
+    .split('_')
+    .filter(Boolean)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+// Tailwind only ships class names it can see in the source, so map counts explicitly
+const GRID_COLS: Record<number, string> = {
+  1: 'md:grid-cols-1 max-w-md mx-auto',
+  2: 'md:grid-cols-2',
+  3: 'md:grid-cols-3',
+  4: 'md:grid-cols-2 xl:grid-cols-4',
 };
 
 const DEFAULT_PLANS = [
   {
     id: 'starter',
-    name: 'Starter', priceINR: 0, discountPercent: 0, color: '#34d399',
+    name: 'Starter Plan', priceINR: 1999, discountPercent: 10, color: '#34d399',
     allowedPropertyCount: 1, allowedPosCount: 2,
-    description: 'Perfect for small boutique hotels, homestays and single properties.',
+    description: 'Ideal for boutique hotels, cafes, and small independent stays.',
     features: [{ feature: 'HMS' }, { feature: 'POS' }, { feature: 'GST' }, { feature: 'INVENTORY' }, { feature: 'REPORTS' }],
   },
   {
     id: 'pro',
-    name: 'Professional', priceINR: 29999, discountPercent: 10, color: CYAN,
-    allowedPropertyCount: 2, allowedPosCount: 5,
+    name: 'Professional Plan', priceINR: 4999, discountPercent: 15, color: CYAN,
+    allowedPropertyCount: 3, allowedPosCount: 6,
     description: 'Full-featured suite for growing hotels, resorts and restaurants.',
     features: [{ feature: 'HMS' }, { feature: 'POS' }, { feature: 'GST' }, { feature: 'ACCOUNTING' }, { feature: 'WHATSAPP' }, { feature: 'CRM' }, { feature: 'STAFF' }],
   },
   {
     id: 'enterprise',
-    name: 'Enterprise', priceINR: 59999, discountPercent: 20, color: '#a78bfa',
+    name: 'Enterprise Plan', priceINR: 9999, discountPercent: 20, color: '#a78bfa',
     allowedPropertyCount: 10, allowedPosCount: 20,
     description: 'For large hotel chains, resorts and multi-property hospitality groups.',
     features: [{ feature: 'HMS' }, { feature: 'POS' }, { feature: 'GST' }, { feature: 'B2B' }, { feature: 'WALKIETALKIE' }, { feature: 'TABLETS' }, { feature: 'DRIVERS' }],
@@ -62,7 +98,7 @@ const DEFAULT_PLANS = [
 
 const FAQS = [
   { q: 'Can I change or upgrade my plan later?', a: 'Yes, you can upgrade or downgrade your plan at any time from your billing dashboard. Upgrades take effect immediately.' },
-  { q: 'Is there a free trial or free tier?', a: 'Yes! We offer a free Starter tier for single properties and a 14-day free trial on all paid plans. No credit card required.' },
+  { q: 'Is there a free trial or free tier?', a: 'Yes! Every plan starts with a 14-day free trial. No credit card required.' },
   { q: 'Is OrderMint PMS GST compliant?', a: 'Absolutely. OrderMint PMS auto-calculates CGST/SGST/IGST, supports HSN/SAC codes, and generates government-compliant tax invoices.' },
   { q: 'How many staff users can I add?', a: 'All plans include unlimited staff accounts with customizable role-based permissions (Manager, Front Desk, Housekeeping, etc.).' },
   { q: 'What kind of support do you provide?', a: 'We provide email, chat and WhatsApp support across all plans, with dedicated priority account managers for Enterprise customers.' },
@@ -70,6 +106,7 @@ const FAQS = [
 
 export default function PricingPage() {
   const [packages, setPackages] = useState<any[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
 
   useEffect(() => {
@@ -81,14 +118,16 @@ export default function PricingPage() {
           setPackages(std.length > 0 ? std : j.data);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoaded(true));
   }, []);
 
+  // Fallback plans are used only if the live plans cannot be loaded.
+  // Keep them in step with the plans in Admin → Packages.
   const displayPlans = packages.length > 0 ? packages : DEFAULT_PLANS;
 
   return (
     <main style={{ background: BG, color: '#fff', minHeight: '100vh', fontFamily: "'Inter', sans-serif" }}>
-      <WebsiteHeader dark />
 
       {/* ══ HERO ══════════════════════════════════════════════════ */}
       <section className="relative pt-24 pb-10 overflow-hidden text-center">
@@ -112,7 +151,7 @@ export default function PricingPage() {
             </span>
           </h1>
           <p className="text-sm md:text-base max-w-xl mx-auto" style={{ color: 'rgba(255,255,255,0.45)', lineHeight: 1.7 }}>
-            Choose the right plan for your property. Start free and scale as your hospitality business grows.
+            Choose the right plan for your property. Start with a 14-day free trial and scale as your hospitality business grows.
           </p>
         </div>
       </section>
@@ -120,7 +159,14 @@ export default function PricingPage() {
       {/* ══ PRICING CARDS ═════════════════════════════════════════ */}
       <section className="pb-14">
         <div className="container mx-auto px-6 max-w-6xl">
-          <div className={`grid grid-cols-1 md:grid-cols-${Math.min(displayPlans.length, 3)} gap-6 items-stretch`}>
+          {!loaded ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6" aria-busy="true" aria-label="Loading plans">
+              {[0, 1, 2].map(n => (
+                <div key={n} className="rounded-2xl border animate-pulse h-[520px]" style={{ background: CARD, borderColor: 'rgba(255,255,255,0.06)' }} />
+              ))}
+            </div>
+          ) : (
+          <div className={`grid grid-cols-1 ${GRID_COLS[Math.min(displayPlans.length, 4)] || GRID_COLS[3]} gap-6 items-stretch`}>
             {displayPlans.map((pkg, i) => {
               const isPopular = pkg.discountPercent > 0 || i === 1;
               const priceText = pkg.priceINR === 0 ? 'Free' : `₹${Number(pkg.priceINR).toLocaleString('en-IN')}`;
@@ -132,7 +178,7 @@ export default function PricingPage() {
               const featureList = [
                 pkg.allowedPropertyCount ? `${pkg.allowedPropertyCount} ${pkg.allowedPropertyCount > 1 ? 'Properties' : 'Property'}` : null,
                 pkg.allowedPosCount ? `${pkg.allowedPosCount} POS ${pkg.allowedPosCount > 1 ? 'Terminals' : 'Terminal'}` : null,
-                ...(pkg.features?.map((f: any) => FEATURE_MAP[f.feature] || f.feature) || []),
+                ...(pkg.features?.map((f: any) => featureLabel(f.feature)) || []),
               ].filter(Boolean);
 
               return (
@@ -180,7 +226,7 @@ export default function PricingPage() {
                       ))}
                     </div>
 
-                    <Link href={`/signup?packageId=${pkg.id || ''}`}
+                    <Link href={packages.length > 0 && pkg.id ? `/signup?packageId=${pkg.id}` : '/signup'}
                       className="block text-center py-3 rounded-xl font-bold text-xs tracking-wider transition-all"
                       style={isPopular
                         ? { background: `linear-gradient(135deg,${CYAN2},${CYAN})`, color: '#000', boxShadow: '0 0 24px rgba(0,200,255,0.3)' }
@@ -193,6 +239,7 @@ export default function PricingPage() {
               );
             })}
           </div>
+          )}
 
           <p className="text-center text-xs mt-10" style={{ color: 'rgba(255,255,255,0.3)' }}>
             All plans include GST invoice generator, 99.9% uptime SLA, and free onboarding support.
@@ -238,7 +285,6 @@ export default function PricingPage() {
         </div>
       </section>
 
-      <PremiumFooter />
     </main>
   );
 }

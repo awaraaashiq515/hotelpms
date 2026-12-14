@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
+import { requirePlatformAdmin } from '@/lib/website-auth';
 
 export async function GET(req: NextRequest) {
   try {
@@ -18,6 +19,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await requirePlatformAdmin();
+  if (denied) return denied;
   try {
     const body = await req.json();
     const experience = await prisma.websiteExperience.create({
@@ -36,6 +39,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
+  const denied = await requirePlatformAdmin();
+  if (denied) return denied;
   try {
     const body = await req.json();
     if (!body.id) return apiError('ID is required', 400);
@@ -57,6 +62,8 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const denied = await requirePlatformAdmin();
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');

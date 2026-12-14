@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
+import { guardSession } from '@/lib/api-guard'
 
 const organizationSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -13,6 +14,8 @@ const organizationSchema = z.object({
 })
 
 export async function POST(request: NextRequest) {
+  const g = await guardSession({ roles: ['SUPER_ADMIN'] })
+  if (g.denied) return g.denied
   try {
     const body = await request.json()
     const parsedData = organizationSchema.parse(body)

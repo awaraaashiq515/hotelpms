@@ -9,7 +9,7 @@ export default function HotelRestaurantSettingsPage() {
   const [restaurantCode, setRestaurantCode] = useState<string | undefined>(undefined);
 
   useEffect(() => {
-    fetch('/api/properties')
+    fetch('/api/setup/properties') // was /api/properties, which does not exist
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.data)) {

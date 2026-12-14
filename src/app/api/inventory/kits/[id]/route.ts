@@ -1,11 +1,18 @@
 import { NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
+import { guardSession } from '@/lib/api-guard'
 
 // PUT /api/inventory/kits/[id] — update kit details + items
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
+    const signedIn = await guardSession()
+    if (signedIn.denied) return signedIn.denied
+    const existingKit = await prisma.hotelInventoryKit.findUnique({ where: { id }, select: { propertyId: true } })
+    if (!existingKit) return apiError(new Error('Kit not found'), 404)
+    const g = await guardSession({ propertyId: existingKit.propertyId })
+    if (g.denied) return g.denied
     const body = await request.json()
     const { name, description, kitType, priority, items } = body
 
@@ -44,6 +51,12 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
+    const signedIn = await guardSession()
+    if (signedIn.denied) return signedIn.denied
+    const existingKit = await prisma.hotelInventoryKit.findUnique({ where: { id }, select: { propertyId: true } })
+    if (!existingKit) return apiError(new Error('Kit not found'), 404)
+    const g = await guardSession({ propertyId: existingKit.propertyId })
+    if (g.denied) return g.denied
     await prisma.hotelInventoryKit.update({
       where: { id },
       data: { isActive: false },

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { ShieldCheck, Lock, Eye, FileText, ArrowLeft, CheckCircle2 } from 'lucide-react';
 
 export const metadata = {
-  title: 'Privacy Policy | OrderMint PMS',
+  title: 'Privacy Policy',
   description: 'OrderMint PMS Privacy Policy including DPDP Act 2023 compliance, Aadhaar masking, and hotel guest data security.',
 };
 
@@ -117,7 +117,7 @@ export default function PrivacyPolicyPage() {
           <div className="p-4 rounded-2xl bg-slate-900 border border-white/10 text-xs text-slate-300 space-y-1">
             <p><strong>Compliance &amp; Privacy Officer:</strong> privacy@ordermint.in</p>
             <p><strong>Company:</strong> OrderMint PMS (OrderMint Technologies)</p>
-            <p><strong>Registered Address:</strong> Mumbai, Maharashtra, India</p>
+            <p><strong>Registered Address:</strong> Saulikhad · Gutkar · Rani Bain, Mandi (HP), India</p>
           </div>
         </section>
       </div>

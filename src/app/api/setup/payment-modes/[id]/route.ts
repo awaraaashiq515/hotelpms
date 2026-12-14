@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
+import { guardSession } from '@/lib/api-guard'
 
 const updateSchema = z.object({
   name: z.string().min(2).optional(),
@@ -15,6 +16,12 @@ export async function PUT(
 ) {
   try {
     const { id } = await params;
+    const signedIn = await guardSession()
+    if (signedIn.denied) return signedIn.denied
+    const existing = await prisma.paymentMode.findUnique({ where: { id }, select: { propertyId: true } })
+    if (!existing) return apiError(new Error('Payment Mode not found'), 404)
+    const g = await guardSession({ propertyId: existing.propertyId })
+    if (g.denied) return g.denied
     const body = await request.json()
     const parsedData = updateSchema.parse(body)
 
@@ -35,6 +42,12 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
+    const signedIn = await guardSession()
+    if (signedIn.denied) return signedIn.denied
+    const existing = await prisma.paymentMode.findUnique({ where: { id }, select: { propertyId: true } })
+    if (!existing) return apiError(new Error('Payment Mode not found'), 404)
+    const g = await guardSession({ propertyId: existing.propertyId })
+    if (g.denied) return g.denied
 
     await prisma.paymentMode.delete({
       where: { id },

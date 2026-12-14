@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
+import { guardSession } from '@/lib/api-guard'
 
 /**
  * POST /api/inventory/kits/reorder
@@ -20,6 +21,8 @@ export async function POST(request: NextRequest) {
     if (!kitId || !direction || !propertyId) {
       return apiError(new Error('kitId, direction and propertyId are required'), 400)
     }
+    const g = await guardSession({ propertyId: propertyId })
+    if (g.denied) return g.denied
 
     // Fetch all active kits sorted by priority
     const allKits = await prisma.hotelInventoryKit.findMany({

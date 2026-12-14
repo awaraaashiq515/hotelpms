@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
+import { guardSession } from '@/lib/api-guard'
 
 const stockMovementSchema = z.object({
   propertyId: z.string().min(1, 'Property ID is required'),
@@ -19,6 +20,8 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     const parsedData = stockMovementSchema.parse(body)
+    const g = await guardSession({ propertyId: parsedData.propertyId })
+    if (g.denied) return g.denied
 
     let qtyIn = 0
     let qtyOut = 0

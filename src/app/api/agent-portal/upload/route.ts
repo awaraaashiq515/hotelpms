@@ -2,10 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { writeFile } from 'fs/promises';
 import { join } from 'path';
 import fs from 'fs';
+import { getAgentSessionId } from '@/lib/agent-session';
+import { getSession } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  // Only a signed-in travel agent or hotel staff member may use this
+  if (!(await getAgentSessionId()) && !(await getSession())) {
+    return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
+  }
   try {
     const contentType = req.headers.get('content-type') || '';
 

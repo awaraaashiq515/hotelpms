@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
+import { requirePlatformAdmin, isPlatformAdmin, stripWebsiteSecrets } from '@/lib/website-auth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -14,17 +15,18 @@ export async function GET() {
       const newSettings = await prisma.websiteSettings.create({
         data: {
           hotelName: 'OrderMint PMS',
-          address: '123 Tech Park, Silicon Valley, CA 94025, USA',
+          address: 'Mandi, Himachal Pradesh, India',
           email: 'support@ordermintpms.in',
-          storyTitle: 'Our Mission – Redefining POS for the Modern Era',
+          storyTitle: 'Our Mission – Redefining Hotel Management for the Modern Era',
         },
       });
-      const res = apiResponse(newSettings);
+      const res = apiResponse((await isPlatformAdmin()) ? newSettings : stripWebsiteSecrets(newSettings));
       res.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
       return res;
     }
     
-    const res = apiResponse(settings);
+    // SMTP password, AI keys etc. are only for the platform owner — never for visitors
+    const res = apiResponse((await isPlatformAdmin()) ? settings : stripWebsiteSecrets(settings));
     res.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     return res;
   } catch (error) {
@@ -33,6 +35,8 @@ export async function GET() {
 }
 
 export async function PUT(req: NextRequest) {
+  const denied = await requirePlatformAdmin();
+  if (denied) return denied;
   try {
     const body = await req.json();
     let settings = await prisma.websiteSettings.findFirst();

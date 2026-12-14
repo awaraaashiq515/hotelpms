@@ -27,6 +27,10 @@ export interface FolioDetail {
   totalCharges: number;
   totalPayments: number;
   closingBalance: number;
+  isRestaurant?: boolean;
+  orderType?: string | null;
+  tableNo?: string | null;
+  sourceLabel?: string | null;
   guestId: string;
   guest: {
     firstName: string;
@@ -54,6 +58,10 @@ export interface FolioDetail {
     gstNumber?: string | null;
     companyName?: string | null;
     billingAddress?: string | null;
+    isRestaurant?: boolean;
+    orderType?: string | null;
+    tableNo?: string | null;
+    sourceLabel?: string | null;
     roomType?: { name: string } | null;
     rooms?: { room: { roomNumber: string; floor?: string | null } }[] | null;
     checkIns: { id: string; status: string; checkedInAt: string; expectedCheckoutAt: string }[];
@@ -665,8 +673,8 @@ export function computeGstBreakdown(folio: FolioDetail | any, nights: number = 1
 
   // 3. Spa Services (SAC 996332)
   if (folio.spaBookings && folio.spaBookings.length > 0) {
-    const spaTotal = folio.spaBookings.reduce((sum, s) => sum + Number(s.totalAmount || s.amount || 0), 0);
-    const spaTax = folio.spaBookings.reduce((sum, s) => sum + Number(s.taxAmount || 0), 0);
+    const spaTotal = folio.spaBookings.reduce((sum: number, s: any) => sum + Number(s.totalAmount || s.amount || 0), 0);
+    const spaTax = folio.spaBookings.reduce((sum: number, s: any) => sum + Number(s.taxAmount || 0), 0);
     const spaTaxable = spaTax > 0 ? spaTotal - spaTax : spaTotal;
     const spaRate = spaTax > 0 && spaTaxable > 0 ? Math.round((spaTax / spaTaxable) * 100) : 18;
 
@@ -688,7 +696,7 @@ export function computeGstBreakdown(folio: FolioDetail | any, nights: number = 1
 
   // 4. Laundry Services (SAC 996333)
   if (folio.laundryRequests && folio.laundryRequests.length > 0) {
-    const laundryTotal = folio.laundryRequests.reduce((sum, l) => sum + Number(l.amount || 0), 0);
+    const laundryTotal = folio.laundryRequests.reduce((sum: number, l: any) => sum + Number(l.amount || 0), 0);
     rows.push({
       sac: '996333',
       category: 'Guest Laundry Services',

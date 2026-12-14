@@ -77,7 +77,7 @@ export const WebsiteHeader = ({ isSimple = false, dark = true }: { isSimple?: bo
                     className="w-8 h-8 rounded-lg flex items-center justify-center font-black text-black text-sm shadow-md"
                     style={{ background: `linear-gradient(135deg, ${CYAN2}, ${CYAN})` }}
                   >
-                    G
+                    OM
                   </div>
                   <div className="flex flex-col leading-none">
                     <span className="text-base font-extrabold tracking-tight text-white group-hover:text-[#00c8ff] transition-colors">
@@ -135,7 +135,7 @@ export const WebsiteHeader = ({ isSimple = false, dark = true }: { isSimple?: bo
                   className="w-8 h-8 rounded-lg flex items-center justify-center font-black text-black text-sm"
                   style={{ background: `linear-gradient(135deg, ${CYAN2}, ${CYAN})` }}
                 >
-                  G
+                  OM
                 </div>
                 <span className="text-lg font-bold text-white">{hotelName}</span>
               </div>

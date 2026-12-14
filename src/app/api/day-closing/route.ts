@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
 import { createNotification } from '@/lib/notificationService'
+import { guardSession } from '@/lib/api-guard'
 
 const dayClosingSchema = z.object({
   propertyId: z.string().min(1, 'Property ID is required'),
@@ -20,6 +21,8 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     const parsedData = dayClosingSchema.parse(body)
+    const g = await guardSession({ propertyId: parsedData.propertyId })
+    if (g.denied) return g.denied
 
     // Calculate Variance
     // Expected Cash = Opening + Sales (Cash) + Received (From dues/debtors in cash) - Paid (Cash expenses/refunds)

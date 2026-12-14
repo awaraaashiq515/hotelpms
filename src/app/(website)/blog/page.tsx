@@ -9,62 +9,8 @@ const CARD_BG = '#0f172a';
 const ROSE    = '#e8a0a0';
 const INDIGO  = '#6366f1';
 
-const FALLBACK_POSTS = [
-  {
-    id: '1',
-    title: 'Top 10 Things to Do Near Our Hotel',
-    excerpt: 'Discover the best local attractions, restaurants, and hidden gems within walking distance of our property.',
-    category: 'Travel Tips',
-    date: '2024-08-15',
-    imageUrl: null,
-    slug: null,
-  },
-  {
-    id: '2',
-    title: 'A Guide to Our Rooftop Dining Experience',
-    excerpt: 'Our rooftop restaurant offers panoramic city views with a menu crafted by our award-winning executive chef.',
-    category: 'Dining',
-    date: '2024-07-28',
-    imageUrl: null,
-    slug: null,
-  },
-  {
-    id: '3',
-    title: 'Why Guests Keep Coming Back — The OrderMint PMS Difference',
-    excerpt: 'We surveyed 500 returning guests to understand what makes them choose us again and again. The answers may surprise you.',
-    category: 'Hospitality',
-    date: '2024-07-10',
-    imageUrl: null,
-    slug: null,
-  },
-  {
-    id: '4',
-    title: 'Planning the Perfect Destination Wedding at Our Hotel',
-    excerpt: 'From intimate ceremonies to grand banquets — our events team shares insider tips for your dream wedding.',
-    category: 'Events',
-    date: '2024-06-22',
-    imageUrl: null,
-    slug: null,
-  },
-  {
-    id: '5',
-    title: 'Seasonal Spa Treatments You Must Try This Monsoon',
-    excerpt: 'Our wellness team has curated exclusive monsoon therapies to rejuvenate your mind, body and spirit.',
-    category: 'Wellness',
-    date: '2024-06-05',
-    imageUrl: null,
-    slug: null,
-  },
-  {
-    id: '6',
-    title: 'Business Traveller\'s Guide to Staying Productive',
-    excerpt: 'Work-life balance at its finest — our hotel is designed to keep you productive and recharged simultaneously.',
-    category: 'Business Travel',
-    date: '2024-05-18',
-    imageUrl: null,
-    slug: null,
-  },
-];
+// No fake posts: if nothing is published yet, the page says so honestly
+const FALLBACK_POSTS: any[] = [];
 
 const CATEGORY_COLORS: Record<string, string> = {
   'Travel Tips':     'bg-sky-500/15 text-sky-400',
@@ -103,7 +49,7 @@ export default function BlogPage() {
   }, []);
 
   const filtered = posts.filter(p =>
-    p.title.toLowerCase().includes(query.toLowerCase()) ||
+    (p.title || '').toLowerCase().includes(query.toLowerCase()) ||
     (p.category || '').toLowerCase().includes(query.toLowerCase())
   );
 
@@ -129,7 +75,7 @@ export default function BlogPage() {
             Blog
           </h1>
           <p className="text-lg mb-8" style={{ color: 'rgba(255,255,255,0.45)' }}>
-            Travel tips, dining guides, wellness stories and the latest news from our hotel.
+            Guides, product updates and hotel-operations insights from the OrderMint PMS team.
           </p>
           {/* Search */}
           <div className="relative max-w-md mx-auto">
@@ -165,7 +111,9 @@ export default function BlogPage() {
           ) : filtered.length === 0 ? (
             <div className="text-center py-20 text-slate-500">
               <Search className="w-12 h-12 mx-auto mb-4 opacity-30" />
-              <p className="text-lg font-semibold">No posts found for &quot;{query}&quot;</p>
+              <p className="text-lg font-semibold">
+                {query ? <>No posts found for &quot;{query}&quot;</> : 'New articles are on the way — check back soon.'}
+              </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -192,10 +140,10 @@ export default function BlogPage() {
                           {post.category}
                         </span>
                       )}
-                      {post.date && (
+                      {(post.date || post.publishedAt) && (
                         <span className="flex items-center gap-1 text-[10px] text-slate-600">
                           <Calendar className="w-3 h-3" />
-                          {formatDate(post.date)}
+                          {formatDate(post.date || post.publishedAt)}
                         </span>
                       )}
                     </div>

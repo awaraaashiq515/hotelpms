@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
+import { guardSession } from '@/lib/api-guard'
 
 const categorySchema = z.object({
   propertyId: z.string().min(1, 'Property ID is required'),
@@ -12,6 +13,8 @@ const categorySchema = z.object({
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
+    const g = await guardSession({ propertyId: body?.propertyId })
+    if (g.denied) return g.denied
     const parsedData = categorySchema.parse(body)
 
     const category = await prisma.category.create({
@@ -32,6 +35,8 @@ export async function GET(request: NextRequest) {
     if (!propertyId) {
       return apiError(new Error('propertyId is required'), 400)
     }
+    const g = await guardSession({ propertyId: propertyId })
+    if (g.denied) return g.denied
 
     const categories = await prisma.category.findMany({
       where: { propertyId },

@@ -1,11 +1,13 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
+import { requirePlatformAdmin, isPlatformAdmin } from '@/lib/website-auth';
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const isAdmin = searchParams.get('admin') === 'true';
+    // Unpublished drafts are only visible to the platform admin
+    const isAdmin = searchParams.get('admin') === 'true' && (await isPlatformAdmin());
     const slug = searchParams.get('slug');
 
     if (slug) {
@@ -27,6 +29,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = await requirePlatformAdmin();
+  if (denied) return denied;
   try {
     const body = await req.json();
     
@@ -56,6 +60,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
+  const denied = await requirePlatformAdmin();
+  if (denied) return denied;
   try {
     const body = await req.json();
     if (!body.id) return apiError('ID is required', 400);
@@ -84,6 +90,8 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const denied = await requirePlatformAdmin();
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');

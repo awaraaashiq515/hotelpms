@@ -12,28 +12,28 @@ const INFO_CARDS = [
   {
     icon: MapPin,
     title: 'Our Location',
-    lines: ['123 Hotel Avenue, City Centre', 'Mumbai, Maharashtra 400001'],
+    lines: ['OrderMint Solutions', 'Mandi, Himachal Pradesh, India'],
     color: 'text-sky-400',
     bg: 'bg-sky-500/10',
   },
   {
     icon: Phone,
-    title: 'Call Us',
-    lines: ['+91 98765 43210', '+91 22 1234 5678'],
+    title: 'Call / WhatsApp',
+    lines: ['+91 86798 00074', '+91 86794 00014'],
     color: 'text-emerald-400',
     bg: 'bg-emerald-500/10',
   },
   {
     icon: Mail,
     title: 'Email Us',
-    lines: ['reservations@ordermintpms.in', 'support@ordermintpms.in'],
+    lines: ['support@ordermintpms.in', 'support@ordermint.in'],
     color: 'text-rose-400',
     bg: 'bg-rose-500/10',
   },
   {
     icon: Clock,
-    title: 'Front Desk Hours',
-    lines: ['Check-in: 2:00 PM', 'Check-out: 11:00 AM', 'Reception: 24/7'],
+    title: 'Demos & Support',
+    lines: ['Live demos by appointment', 'Onboarding & training included', 'Support by phone, email & WhatsApp'],
     color: 'text-amber-400',
     bg: 'bg-amber-500/10',
   },
@@ -102,7 +102,7 @@ export default function ContactPage() {
             </span>
           </h1>
           <p className="text-lg" style={{ color: 'rgba(255,255,255,0.45)' }}>
-            Whether you&apos;re planning a stay, hosting an event or just have a question — our team is here to help.
+            Want a demo, have a question about plans, or need help with your property? Our team is here to help.
           </p>
         </div>
       </section>
@@ -198,10 +198,11 @@ export default function ContactPage() {
                       className="w-full px-4 py-3 rounded-xl text-sm text-white focus:outline-none focus:border-indigo-500/50 transition-all"
                       style={{ background: '#080d18', border: '1px solid rgba(255,255,255,0.08)' }}>
                       <option value="">Select a subject</option>
-                      <option value="Room Booking">Room Booking</option>
-                      <option value="Event Enquiry">Event Enquiry</option>
-                      <option value="Dining Reservation">Dining Reservation</option>
-                      <option value="Spa Booking">Spa Booking</option>
+                      <option value="Book a Demo">Book a Demo</option>
+                      <option value="Pricing & Plans">Pricing &amp; Plans</option>
+                      <option value="Technical Support">Technical Support</option>
+                      <option value="Onboarding & Data Migration">Onboarding &amp; Data Migration</option>
+                      <option value="Partnership">Partnership</option>
                       <option value="General Inquiry">General Inquiry</option>
                       <option value="Feedback">Feedback</option>
                     </select>

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
+import { guardSession } from '@/lib/api-guard'
 
 // GET /api/inventory/kits?propertyId=...
 export async function GET(request: NextRequest) {
@@ -8,6 +9,8 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const propertyId = searchParams.get('propertyId')
     if (!propertyId) return apiError(new Error('propertyId is required'), 400)
+    const g = await guardSession({ propertyId: propertyId })
+    if (g.denied) return g.denied
 
     const kits = await prisma.hotelInventoryKit.findMany({
       where: { propertyId, isActive: true },
@@ -36,6 +39,8 @@ export async function POST(request: NextRequest) {
     if (!propertyId || !name) {
       return apiError(new Error('propertyId and name are required'), 400)
     }
+    const g = await guardSession({ propertyId: propertyId })
+    if (g.denied) return g.denied
 
     const kit = await prisma.hotelInventoryKit.create({
       data: {
