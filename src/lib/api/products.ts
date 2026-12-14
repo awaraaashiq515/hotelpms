@@ -13,7 +13,7 @@ export interface Product {
   costPrice: number;
   sellingPrice: number;
   taxRate?: number | null;
-  taxType?: 'INCLUSIVE' | 'EXCLUSIVE' | 'EXEMPT';
+  taxType?: 'INCLUSIVE' | 'EXCLUSIVE' | 'EXEMPT' | 'NON_GST';
   trackInventory: boolean;
   isActive: boolean;
   menuType?: 'RESTAURANT' | 'BAR' | 'CAFE';

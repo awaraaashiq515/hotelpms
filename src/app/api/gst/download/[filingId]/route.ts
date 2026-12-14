@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { extractSupplierGstin } from '@/lib/hotel/gst-validation';
 import { prisma } from '@/lib/prisma';
 import { apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -41,7 +42,7 @@ export async function GET(
     }
 
     // Filename: GSTIN_GSTR1_032026.json
-    const gstin = filing.property?.organization?.gstNumber || 'GSTIN';
+    const gstin = (() => { try { return JSON.parse(filing.jsonData).gstin; } catch { return null; } })() || extractSupplierGstin(filing.property as any) || 'GSTIN';
     const filename = `${gstin}_${filing.returnType.replace('-', '')}_${filing.filingMonth}.json`;
 
     return new NextResponse(jsonContent, {

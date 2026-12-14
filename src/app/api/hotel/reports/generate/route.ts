@@ -1,4 +1,6 @@
 import { NextRequest } from 'next/server';
+import { posOrderLines, splitIntraState } from '@/lib/hotel/gstr1-export';
+import { businessDate } from '@/lib/time';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -50,32 +52,31 @@ export async function POST(request: NextRequest) {
     const hotelAddress = [property?.address, property?.city, property?.state].filter(Boolean).join(', ') || 'Hotel PMS Property & Suites';
     const generatedBy = (session as any).fullName || (session.email ? session.email.split('@')[0] : 'Hotel General Manager');
 
+    // G-11: report days are IST calendar days. The server runs in UTC, so local-time
+    // boundaries put sales between 00:00 and 05:30 IST in the previous day / month.
     const now = new Date();
+    const istStart = (d: string) => new Date(`${d}T00:00:00+05:30`);
+    const istEnd = (d: string) => new Date(`${d}T23:59:59.999+05:30`);
+    const shiftDays = (d: string, n: number) => new Date(istStart(d).getTime() + n * 86_400_000 + 330 * 60_000).toISOString().slice(0, 10);
+    const today = businessDate();
     let periodStart: Date;
-    let periodEnd: Date = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+    let periodEnd: Date = istEnd(today);
 
     if (timeRange === 'today') {
-      periodStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+      periodStart = istStart(today);
     } else if (timeRange === '7d') {
-      periodStart = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
-      periodStart.setHours(0, 0, 0, 0);
+      periodStart = istStart(shiftDays(today, -6));
     } else if (timeRange === '30d') {
-      periodStart = new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000);
-      periodStart.setHours(0, 0, 0, 0);
+      periodStart = istStart(shiftDays(today, -29));
     } else if (timeRange === 'month') {
-      periodStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
+      periodStart = istStart(`${today.slice(0, 7)}-01`);
     } else if (timeRange === 'year') {
-      periodStart = new Date(now.getFullYear(), 0, 1, 0, 0, 0);
+      periodStart = istStart(`${today.slice(0, 4)}-01-01`);
     } else if (timeRange === 'custom' && customStart) {
-      periodStart = new Date(customStart);
-      periodStart.setHours(0, 0, 0, 0);
-      if (customEnd) {
-        periodEnd = new Date(customEnd);
-        periodEnd.setHours(23, 59, 59, 999);
-      }
+      periodStart = istStart(String(customStart).slice(0, 10));
+      if (customEnd) periodEnd = istEnd(String(customEnd).slice(0, 10));
     } else {
-      periodStart = new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000);
-      periodStart.setHours(0, 0, 0, 0);
+      periodStart = istStart(shiftDays(today, -29));
     }
 
     const startStr = periodStart.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -222,7 +223,11 @@ export async function POST(request: NextRequest) {
             where: {
               ...where,
               deletedAt: null,
+              // POS bills are listed from their orders below; their own invoice rows carry no
+              // tax split and listing both counted every restaurant bill twice (G-07)
+              posOrderId: null,
               invoiceStatus: { notIn: ['CANCELLED', 'VOID'] },
+              paymentStatus: { not: 'COMPLIMENTARY' },
               invoiceDate: { gte: periodStart, lte: periodEnd },
             },
             include: {
@@ -243,13 +248,17 @@ export async function POST(request: NextRequest) {
             include: {
               guest: { select: { firstName: true, lastName: true, companyName: true, gstNumber: true } },
               outlet: { select: { name: true, type: true } },
+              items: { include: { product: { select: { hsnCode: true, name: true, taxType: true } } } },
             },
             orderBy: { createdAt: 'asc' },
           }).catch(() => []),
         ]);
 
         const posGstInputs: GstInvoiceInput[] = standalonePosOrders.map((o: any) => {
-          const taxableAmt = money(Math.max(0, (Number(o.subtotal) || 0) - (Number(o.discountAmount) || 0) - (Number(o.membershipDiscount) || 0)));
+          // Taxable value per rate from the tax charged (same rule as the GSTR-1 export, G-17/G-22);
+          // untaxed sales (liquor, exempt) are kept out of taxable value
+          const lines = posOrderLines(o).filter((l) => l.rate > 0);
+          const taxableAmt = money(lines.reduce((sum, l) => sum + l.taxable, 0));
           const taxAmt = money(Number(o.taxAmount) || 0);
           const grandAmt = money(Number(o.grandTotal) || (taxableAmt + taxAmt));
           return {
@@ -262,7 +271,7 @@ export async function POST(request: NextRequest) {
             taxAmount: taxAmt,
             totalAmount: grandAmt,
             guest: o.guest || null,
-            items: [],
+            items: lines.map((l) => { const h = splitIntraState(l.tax); return { taxable: l.taxable, taxAmount: l.tax, cgst: h.camt, sgst: h.samt, igst: 0, sacCode: l.sac }; }),
           };
         });
 
@@ -643,10 +652,8 @@ export async function POST(request: NextRequest) {
         title = 'Hotel Master Activity Report';
         category = 'Financial';
         headers = ['Date', 'Category', 'Activity Summary', 'Amount (INR)'];
-        rows = [
-          [now.toISOString().split('T')[0], 'Revenue', 'Room revenue collected', 45000],
-          [now.toISOString().split('T')[0], 'F&B', 'Restaurant POS orders', 12000],
-        ];
+        // G-23: this used to print made-up figures (₹45,000 / ₹12,000) as if they were real
+        return apiError(new Error(`Unknown report type: ${String(reportId || '')}`), 400);
       }
     }
 

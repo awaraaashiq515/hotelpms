@@ -167,6 +167,7 @@ export default function BarPosView({
   const tax = cart.reduce((acc, item) => {
     const rate = (item.taxRate ?? 5) / 100;
     const type = item.taxType || 'EXCLUSIVE';
+    if (type === 'EXEMPT' || type === 'NON_GST') return acc;
     if (type === 'EXCLUSIVE') return acc + item.sellingPrice * item.quantity * rate;
     return acc;
   }, 0);

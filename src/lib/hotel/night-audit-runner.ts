@@ -63,7 +63,9 @@ async function runSteps(propertyId: string, action: string | undefined, stepKey:
       }
 
       // Agreed per-night rate of this booking (not the room's list price, never a made-up 3500)
-      const roomRate = perNightRate(ci.reservation as any) || ci.room?.customRate || ci.room?.roomType?.baseRate || 0;
+      // G-21: in a multi-room booking each room posts its OWN booked rate (was always rooms[0]'s)
+      const ownRate = Number((ci.reservation as any)?.rooms?.find((r: any) => r.roomId === ci.roomId)?.ratePerNight) || 0;
+      const roomRate = ownRate || perNightRate(ci.reservation as any) || ci.room?.customRate || ci.room?.roomType?.baseRate || 0;
       if (!roomRate) {
         logs.push(`Skipped Room ${ci.room?.roomNumber || 'N/A'}: no room rate on the booking`);
         continue;

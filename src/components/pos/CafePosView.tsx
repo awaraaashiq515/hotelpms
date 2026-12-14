@@ -297,7 +297,7 @@ export default function CafePosView({
   const subtotal   = cart.reduce((acc, i) => acc + i.sellingPrice * i.quantity, 0);
   const tax        = cart.reduce((acc, item) => {
     const rate = (item.taxRate ?? 5) / 100;
-    return item.taxType === 'INCLUSIVE' ? acc : acc + item.sellingPrice * item.quantity * rate;
+    return ['INCLUSIVE', 'EXEMPT', 'NON_GST'].includes(item.taxType || 'EXCLUSIVE') ? acc : acc + item.sellingPrice * item.quantity * rate;
   }, 0);
   const grandTotal = subtotal + tax;
 

@@ -19,7 +19,7 @@ const cafeProductSchema = z.object({
   barcode: z.string().max(50).optional(),
   hsnCode: z.string().max(20).optional(),
   taxRate: z.number().min(0, 'Tax rate cannot be negative').max(100, 'Tax rate max 100').nullable().optional(),
-  taxType: z.enum(['INCLUSIVE', 'EXCLUSIVE', 'EXEMPT']).default('EXCLUSIVE'),
+  taxType: z.enum(['INCLUSIVE', 'EXCLUSIVE', 'EXEMPT', 'NON_GST']).default('EXCLUSIVE'),
   image: z.string().optional(),
   trackInventory: z.boolean().default(false),
   isActive: z.boolean().default(true),
@@ -257,6 +257,7 @@ export const CafeProductForm: React.FC<CafeProductFormProps> = ({
                       <option value="EXCLUSIVE">Exclusive</option>
                       <option value="INCLUSIVE">Inclusive</option>
                       <option value="EXEMPT">Exempt</option>
+                      <option value="NON_GST">Non-GST (liquor, State tax)</option>
                     </select>
                   </div>
                </div>

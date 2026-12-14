@@ -1,4 +1,6 @@
 import { NextRequest } from 'next/server';
+import { effectiveItemTax, NO_GST_TAX_TYPES } from '@/lib/hotel/fnb-tax';
+import { specifiedPremisesFor } from '@/lib/hotel/fnb-tax-server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -197,6 +199,7 @@ export async function POST(request: NextRequest) {
       }
       // ───────────────────────────────────────────────────────
 
+      const __specifiedPremises = await specifiedPremisesFor(session.propertyId!, tx);
       const itemsWithTax = items.map((item: any) => {
         const detail = productDetails.find((p: any) => p.id === item.id);
         const unitPrice = item.sellingPrice || item.unitPrice || item.basePrice || 0;
@@ -206,13 +209,13 @@ export async function POST(request: NextRequest) {
         const lineDiscount = totalRaw > 0 ? (lineTotalRaw / totalRaw) * totalDiscount : 0;
         const lineNetAfterDiscount = Math.max(0, lineTotalRaw - lineDiscount);
 
-        const taxRate = detail?.taxRate !== null && detail?.taxRate !== undefined ? detail.taxRate : 5;
-        const taxType = detail?.taxType || 'EXCLUSIVE';
+        // G-04/G-06: restaurant-service rate follows the premises; NON_GST/EXEMPT and 0% stay untaxed
+        const { rate: taxRate, taxType } = effectiveItemTax(detail, __specifiedPremises);
 
         let lineTax = 0;
         let lineGrandTotal = 0;
 
-        if (taxType === 'EXEMPT') {
+        if ((NO_GST_TAX_TYPES.has(taxType) || taxRate === 0)) {
           lineTax = 0;
           lineGrandTotal = lineNetAfterDiscount;
         } else if (taxType === 'INCLUSIVE') {

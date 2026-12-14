@@ -472,7 +472,7 @@ export default function HomeDeliveryPage() {
       let itemSub = 0;
       let itemTax = 0;
 
-      if (taxType === 'EXEMPT') {
+      if (taxType === 'EXEMPT' || taxType === 'NON_GST') {
         itemSub = itemTotal;
         itemTax = 0;
       } else if (taxType === 'INCLUSIVE') {
