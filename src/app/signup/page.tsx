@@ -322,13 +322,16 @@ export default function SignupPage() {
 
 
   // ─── Step Validation ────────────────────────────────────────────────────────
+  // Same rule the server applies (name@domain.tld, no spaces), so a bad email
+  // is caught on the Account step instead of failing at the final submit.
+  const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
   const stepValid = () => {
     if (hotelStep === 1) return !!businessType;
     if (hotelStep === 2) {
-      const baseValid = fullName.trim().length >= 2 && email.includes('@') && password.length >= 6 && phone.trim().length >= 6;
+      const baseValid = fullName.trim().length >= 2 && isEmail(email) && password.length >= 6 && phone.trim().length >= 6;
       if (businessType === 'BOTH_SEPARATE') {
-        const rstValid = rstAdminName.trim().length >= 2 && rstAdminEmail.includes('@') && rstAdminPassword.length >= 6;
-        const recepValid = hotelRecepName.trim().length >= 2 && hotelRecepEmail.includes('@') && hotelRecepPassword.length >= 6;
+        const rstValid = rstAdminName.trim().length >= 2 && isEmail(rstAdminEmail) && rstAdminPassword.length >= 6;
+        const recepValid = hotelRecepName.trim().length >= 2 && isEmail(hotelRecepEmail) && hotelRecepPassword.length >= 6;
         return baseValid && rstValid && recepValid;
       }
       return baseValid;
