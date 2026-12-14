@@ -59,6 +59,8 @@ function CheckoutDetailContent() {
   const [submitting, setSubmitting] = useState(false);
   const [showReceipt, setShowReceipt] = useState(false);
   const [checkedOut, setCheckedOut] = useState(false);
+  // Number of the GST invoice stored at checkout (the printed bill must carry the same number)
+  const [issuedInvoiceNo, setIssuedInvoiceNo] = useState<string | null>(null);
   const [autoPrintModal, setAutoPrintModal] = useState(false);
 
   // Payment form state
@@ -474,7 +476,7 @@ function CheckoutDetailContent() {
   };
 
   // Automatically print hotel bill to connected thermal/Bluetooth printer
-  const printHotelBill = useCallback(async (folioToPrint: FolioDetail) => {
+  const printHotelBill = useCallback(async (folioToPrint: FolioDetail, storedInvoiceNo?: string | null) => {
     toast.loading('🖨️ Printing bill on connected printer...', { id: 'checkout-bill-print' });
     try {
       const roomNum =
@@ -545,7 +547,7 @@ function CheckoutDetailContent() {
       const guestGstin = folioToPrint.reservation?.gstNumber || folioToPrint.guest?.gstNumber || '';
 
       const hotelBillPayload = {
-        invoiceNo: `INV-${folioToPrint.folioNo.replace(/\D/g, '') || Date.now()}`,
+        invoiceNo: storedInvoiceNo || (folioToPrint as any).invoiceNo || `INV-${folioToPrint.folioNo.replace(/\D/g, '') || Date.now()}`,
         folioNo: folioToPrint.folioNo,
         guestName: `${folioToPrint.guest.firstName} ${folioToPrint.guest.lastName || ''}`.trim(),
         guestGstin: guestGstin || undefined,
@@ -656,6 +658,8 @@ function CheckoutDetailContent() {
       if (data.success) {
         toast.success('Guest checked out successfully! Room released.');
         setCheckedOut(true);
+        const storedInvoiceNo: string | null = data.data?.invoice?.invoiceNo || null;
+        setIssuedInvoiceNo(storedInvoiceNo);
 
         // Update folio state with final settlement details
         const updatedTotalPayments = (folio.totalPayments || 0) + finalAmount;
@@ -687,7 +691,7 @@ function CheckoutDetailContent() {
         setShowReceipt(true);
 
         // 🖨️ Auto-print immediately on Collect & Checkout!
-        printHotelBill(updatedFolio);
+        printHotelBill(updatedFolio, storedInvoiceNo);
       } else {
         toast.error(data.message || 'Checkout failed');
       }
@@ -1030,6 +1034,7 @@ function CheckoutDetailContent() {
         <ReceiptModal
           folio={folio}
           nights={nights}
+          invoiceNo={issuedInvoiceNo || (folio as any)?.invoiceNo || undefined}
           autoPrint={autoPrintModal}
           onClose={() => {
             setShowReceipt(false);

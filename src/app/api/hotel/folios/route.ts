@@ -242,11 +242,18 @@ export async function GET(request: NextRequest) {
           }).catch(() => null)
         : null;
       const supplierGstinConfigured = Boolean(extractSupplierGstin(gstProperty as any));
+      // The stored GST invoice for this folio (closed folios), so reprints show its real number
+      const storedInvoice = await prisma.invoice.findFirst({
+        where: { folioId: folio.id },
+        orderBy: { invoiceDate: 'desc' },
+        select: { invoiceNo: true },
+      }).catch(() => null);
       const combinedPosOrders = [...folio.posOrders, ...additionalPosOrders];
       if (folio.status === 'OPEN') await refreshStoredTotals(prisma, folio.id).catch(() => null);
 
       const enrichedFolio = {
         ...folio,
+        invoiceNo: storedInvoice?.invoiceNo || null,
         isAgentBooking: Boolean(agentBooking),
         agentBooking: agentBooking
           ? {
