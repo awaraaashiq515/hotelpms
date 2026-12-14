@@ -113,7 +113,7 @@ function CheckoutDetailContent() {
   const [showGrcModal, setShowGrcModal] = useState(false);
   const [activeSlip, setActiveSlip] = useState<DepartmentalSlipData | null>(null);
   const [deptTab, setDeptTab] = useState<'ALL' | 'POS' | 'LAUNDRY' | 'SPA' | 'OTHER'>('ALL');
-  const [sendWhatsAppBill, setSendWhatsAppBill] = useState(true);
+  const [sendWhatsAppBill, setSendWhatsAppBill] = useState(false);
   const [billsHiddenEverywhere, setBillsHiddenEverywhere] = useState(false);
 
   useEffect(() => {

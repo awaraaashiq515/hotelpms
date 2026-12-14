@@ -676,13 +676,17 @@ export async function POST(request: NextRequest) {
 
     // ── Guest Portal: Auto-set credentials ──────────────────────────────────
     if (property?.guestPortalEnabled && finalGuestId) {
-      const portalPassword = property.guestPortalPasswordMode === 'CUSTOM'
-        ? (property.guestPortalDefaultPassword || 'welcome@123')
-        : (guestMobile || 'welcome@123');
+      // SEC-08: no built-in shared fallback password. An unset custom password falls back to
+      // the guest's mobile (the PHONE mode); with neither, no portal password is set.
+      const customPw = String(property.guestPortalDefaultPassword || '').trim();
+      const customOk = customPw.length >= 8 && customPw.toLowerCase() !== 'welcome@123'; // old schema default
+      const portalPassword = property.guestPortalPasswordMode === 'CUSTOM' && customOk
+        ? customPw
+        : (guestMobile ? String(guestMobile).trim() : '');
 
       // Save portal password to guest record (if not already set)
       const currentGuest = await prisma.guest.findUnique({ where: { id: finalGuestId } });
-      if (currentGuest && !currentGuest.guestPortalPassword) {
+      if (portalPassword && currentGuest && !currentGuest.guestPortalPassword) {
         await prisma.guest.update({
           where: { id: finalGuestId },
           // N16: stored hashed, never as plain text (the message below still uses the local value)

@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { apiResponse, apiError } from '@/lib/api-utils';
+import { apiResponse, apiResponseWithSecrets, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 
 export async function PUT(
@@ -68,7 +68,14 @@ export async function PUT(
     // Guest Portal & Hotel Timings/WiFi settings
     if (guestPortalEnabled !== undefined) updateData.guestPortalEnabled = guestPortalEnabled;
     if (guestPortalPasswordMode !== undefined) updateData.guestPortalPasswordMode = guestPortalPasswordMode;
-    if (guestPortalDefaultPassword !== undefined) updateData.guestPortalDefaultPassword = guestPortalDefaultPassword;
+    if (guestPortalDefaultPassword !== undefined) {
+      const pw = String(guestPortalDefaultPassword || '').trim();
+      const weak = ['welcome@123', 'password', '12345678', 'password@123'];
+      if (pw && (pw.length < 8 || weak.includes(pw.toLowerCase()))) {
+        return apiError(new Error('Guest portal password must be at least 8 characters and not a common password.'), 400);
+      }
+      updateData.guestPortalDefaultPassword = pw || null;
+    }
     if (hotelWifiName !== undefined) updateData.hotelWifiName = hotelWifiName;
     if (hotelWifiPassword !== undefined) updateData.hotelWifiPassword = hotelWifiPassword;
     if (breakfastTimings !== undefined) updateData.breakfastTimings = breakfastTimings;
@@ -177,7 +184,7 @@ export async function PUT(
       (property as any).twilioFromNumber = null;
     }
 
-    return apiResponse(property, 'Branding settings updated successfully');
+    return apiResponseWithSecrets(property, 'Branding settings updated successfully');
   } catch (error: any) {
     console.error('Property update error [ID:', id, ']:', error);
     return apiError(error);
@@ -214,7 +221,7 @@ export async function GET(
       (property as any).twilioFromNumber = null;
     }
 
-    return apiResponse(property);
+    return apiResponseWithSecrets(property);
   } catch (error) {
     return apiError(error);
   }

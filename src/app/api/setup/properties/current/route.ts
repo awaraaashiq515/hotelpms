@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { apiResponse, apiError } from '@/lib/api-utils';
+import { apiResponse, apiResponseWithSecrets, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 
 export async function GET(request: NextRequest) {
@@ -45,8 +45,14 @@ export async function GET(request: NextRequest) {
     if (property.metaAccessToken) property.metaAccessToken = '••••••••';
     if (property.twilioAuthToken) property.twilioAuthToken = '••••••••';
     if (property.whatsAppApiKey) property.whatsAppApiKey = '••••••••';
+    if (property.metaVerifyToken) property.metaVerifyToken = '••••••••';
+    if (property.whatsAppInstanceId) property.whatsAppInstanceId = '••••••••';
+    if (property.youtubeApiKey) property.youtubeApiKey = '••••••••';
+    if (property.bookingEmailParserApiKey) property.bookingEmailParserApiKey = '••••••••';
+    if (property.managerDiscountPin) { property.hasManagerPin = true; property.managerDiscountPin = '••••'; }
 
-    return apiResponse(property);
+    // Every credential above is masked, so the masks can go to the settings forms as they are
+    return apiResponseWithSecrets(property);
   } catch (error) {
     console.error('[API Error]:', error);
     return apiError(error);

@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { splitAdvanceByMode } from '@/lib/hotel/advance-mode';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -227,6 +228,7 @@ export async function POST(request: NextRequest) {
         extraBed: true,
         extraBedCharge: true,
         advanceAmount: true,
+        addOnNotes: true,
         waiveBill: true,
         isOwnerGuest: true,
       },
@@ -264,16 +266,22 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      if (advancePaid > 0) {
+      // One credit line per payment mode, so cash and online advances are reported apart (E2E-17)
+      const advanceParts = splitAdvanceByMode(
+        advancePaid,
+        currentRes?.addOnNotes,
+        walkInData?.advancePaymentMode,
+      );
+      for (const part of advanceParts) {
         await prisma.folioTransaction.create({
           data: {
             folioId: folio.id,
             txnType: 'CREDIT',
             sourceModule: 'HMS',
-            description: 'Advance Deposit Payment',
+            description: part.mode === 'UNSPECIFIED' ? 'Advance Deposit Payment' : `Advance Deposit Payment (${part.mode})`,
             debitAmount: 0,
-            creditAmount: advancePaid,
-            netAmount: -advancePaid,
+            creditAmount: part.amount,
+            netAmount: -part.amount,
           },
         });
       }
