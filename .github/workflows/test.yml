@@ -1,0 +1,170 @@
+name: Tests
+
+# Until now nothing ran tests on a pull request — build.yml only packages the
+# Electron app, and only after a push to main. This runs the suite before a
+# change can be merged.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  unit:
+    name: Unit, integration and regression
+    runs-on: ubuntu-latest
+    # tests/integration genuinely talks to a database — backup, availability,
+    # invoice numbering and revenue all read through Prisma. Without one, 11 of
+    # them fail on "Environment variable not found: DATABASE_URL".
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pmstest
+          POSTGRES_PASSWORD: pmstest
+          POSTGRES_DB: ordermint_pms_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pmstest -d ordermint_pms_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgresql://pmstest:pmstest@127.0.0.1:5432/ordermint_pms_test
+      JWT_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npx prisma generate
+
+      - name: Type check
+        # The repo carries pre-existing type errors, so this reports without
+        # blocking. Remove continue-on-error once the backlog is clear.
+        run: npx tsc --noEmit
+        continue-on-error: true
+
+      - name: Lint
+        run: npx eslint .
+        continue-on-error: true
+
+      - name: Create the schema
+        run: npx prisma db push --skip-generate
+
+      - name: Seed base and test fixtures
+        run: |
+          npm run db:seed
+          npm run db:seed:e2e
+
+      - name: Unit, integration and regression tests
+        # Two reporters on purpose: json feeds scripts/regression-report.mjs,
+        # default puts the actual failures in the log. With json alone a
+        # failing run says only "exit code 1".
+        run: |
+          mkdir -p tests/reports
+          npx vitest run tests/unit tests/integration tests/regression \
+            --reporter=default \
+            --reporter=json --outputFile=tests/reports/vitest-results.json
+        env:
+          TEST_DB: '1'
+
+      - name: Regression report
+        if: always()
+        run: node scripts/regression-report.mjs
+        continue-on-error: true
+
+      - name: Upload regression report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-report
+          path: tests/reports/
+          retention-days: 14
+
+  e2e:
+    name: End-to-end
+    runs-on: ubuntu-latest
+    # A disposable database, so the suite can write freely. It must never be
+    # pointed at a live property.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pmstest
+          POSTGRES_PASSWORD: pmstest
+          POSTGRES_DB: ordermint_pms_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pmstest -d ordermint_pms_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgresql://pmstest:pmstest@127.0.0.1:5432/ordermint_pms_test
+      JWT_SECRET: e2e-only-secret-not-used-anywhere-else-0123456789
+      E2E_BASE_URL: http://127.0.0.1:3000
+      # Deliberately not NODE_ENV=production: that makes `npm ci` skip
+      # devDependencies, and `npm run build` needs cross-env from there.
+      # `next start` serves the production build regardless.
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npx prisma generate
+
+      - name: Create the schema
+        # Not `migrate deploy`: prisma/migrations/migration_lock.toml declares
+        # provider = "sqlite" while the schema is postgresql, so Prisma refuses
+        # with P3019. The migration history cannot build a Postgres database
+        # today — see the note in tests/e2e/README.md. `db push` builds the
+        # schema straight from schema.prisma, which is what a throwaway test
+        # database wants anyway.
+        run: npx prisma db push --skip-generate
+
+      - name: Seed base and test fixtures
+        run: |
+          npm run db:seed
+          npm run db:seed:e2e
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_DISABLE_LINT: 'true'
+
+      - name: Run end-to-end tests
+        run: npm run test:e2e
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: tests/reports/playwright/
+          retention-days: 14
