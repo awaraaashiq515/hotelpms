@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { ArrowLeft, ChevronRight, Home } from 'lucide-react';
 
 const SECTION_LABELS: Record<string, string> = {
+  'guest-requests': 'Guest Requests',
   hotel: 'Hotel Dashboard',
   payroll: 'Payroll',
   settings: 'Settings',
