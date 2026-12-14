@@ -34,3 +34,12 @@ describe('apiError hides database internals', () => {
     expect((await res.json()).message).toBe('Item name and price are required');
   });
 });
+
+import { withoutPropertySecrets } from '@/lib/property-secrets';
+describe('withoutPropertySecrets', () => {
+  it('drops credential columns and keeps the rest', () => {
+    const out: any = withoutPropertySecrets({ name: 'H', taxDetails: 'x', gmailAppPassword: 'p', metaAccessToken: 't', twilioAuthToken: 'a', posTerminalPin: '1', managerDiscountPin: '2' });
+    expect(out).toEqual({ name: 'H', taxDetails: 'x' });
+  });
+  it('passes null through', () => { expect(withoutPropertySecrets(null)).toBeNull(); });
+});

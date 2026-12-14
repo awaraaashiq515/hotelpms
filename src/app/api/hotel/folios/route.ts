@@ -5,6 +5,7 @@ import { getSession } from '@/lib/session';
 import { canAccessProperty } from '@/lib/property-access';
 import { previewFolio, refreshStoredTotals } from '@/lib/hotel/folio-service';
 import { validateGstin, extractSupplierGstin } from '@/lib/hotel/gst-validation';
+import { withoutPropertySecrets } from '@/lib/property-secrets';
 
 async function folioPropertyId(folioId: string): Promise<string | null> {
   const f = await prisma.folio.findFirst({ where: { deletedAt: null, id: folioId }, select: { reservation: { select: { propertyId: true } } } });
@@ -253,6 +254,10 @@ export async function GET(request: NextRequest) {
 
       const enrichedFolio = {
         ...folio,
+        // The hotel record goes to the browser: drop Gmail/WhatsApp/Twilio keys and PINs
+        reservation: folio.reservation
+          ? { ...folio.reservation, property: withoutPropertySecrets((folio.reservation as any).property) }
+          : folio.reservation,
         invoiceNo: storedInvoice?.invoiceNo || null,
         isAgentBooking: Boolean(agentBooking),
         agentBooking: agentBooking
