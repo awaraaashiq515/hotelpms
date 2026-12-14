@@ -96,6 +96,9 @@ export async function GET(req: NextRequest) {
   const lastOk = await prisma.backupRun.findFirst({ where: { propertyId: property.id, status: 'COMPLETED' }, orderBy: { startedAt: 'desc' } }) as any;
   const lastBackupAt = lastOk?.completedAt || latest?.timestamp || null;
   const needsBackupAlert = !lastBackupAt || Date.now() - new Date(lastBackupAt).getTime() > 26 * 60 * 60 * 1000;
+  // A run was logged as COMPLETED but its file is not on this server's disk:
+  // BACKUP_DIR is not persistent (wiped on redeploy) or the job wrote elsewhere.
+  const filesMissing = Boolean(lastOk) && backups.length === 0;
   const runs = await prisma.backupRun.findMany({ where: { propertyId: property.id }, orderBy: { startedAt: 'desc' }, take: 10 }) as any[];
   // An admin sees every restore request for the property; a receptionist sees only their own.
   const restoreRequests = await listRestoreRequests(property.id, canManage ? undefined : session.id);
@@ -127,6 +130,7 @@ export async function GET(req: NextRequest) {
       lastRunStatus: lastRun?.status || null,
       lastRunError: lastRun?.status === 'FAILED' ? lastRun.error : null,
       totalBackups: backups.length,
+      filesMissing,
       keepLast: BACKUP_KEEP,
       schedule: 'Daily automatic backup at night (IST)',
       dbExists: true,

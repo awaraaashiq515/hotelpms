@@ -516,7 +516,7 @@ export default function BackupPage() {
                 <div>
                   <div className="bk-stat-label">Latest Backup Size</div>
                   <div className="bk-stat-value">{status.dbSizeMB}</div>
-                  <div className="bk-stat-sub">{(status as any).lastRunStatus === 'FAILED' ? '❌ Last backup failed' : '✅ Backups working'}</div>
+                  <div className="bk-stat-sub">{(status as any).lastRunStatus === 'FAILED' ? '❌ Last backup failed' : (status as any).filesMissing ? '⚠️ Backup files missing' : '✅ Backups working'}</div>
                 </div>
               </div>
               <div className="bk-stat-card">
@@ -542,10 +542,29 @@ export default function BackupPage() {
                 <div>
                   <div className="bk-stat-label">Last Backup</div>
                   <div className="bk-stat-value" style={{ fontSize: 14 }}>
-                    {backups[0] ? backups[0].dateStr : 'Never'}
+                    {backups[0]
+                      ? backups[0].dateStr
+                      : (status as any).lastBackupAt
+                        ? new Date((status as any).lastBackupAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })
+                        : 'Never'}
                   </div>
-                  <div className="bk-stat-sub">{backups[0]?.timeStr || 'No backups yet'}</div>
+                  <div className="bk-stat-sub">
+                    {backups[0]?.timeStr
+                      || ((status as any).lastBackupAt
+                        ? new Date((status as any).lastBackupAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })
+                        : 'No backups yet')}
+                  </div>
                 </div>
+              </div>
+            </div>
+          )}
+
+          {status && (status as any).filesMissing && (status as any).lastRunStatus !== 'FAILED' && (
+            <div className="bk-gdrive-notice">
+              <AlertTriangle size={20} color="#fbbf24" style={{ flexShrink: 0, marginTop: 2 }} />
+              <div className="bk-gdrive-notice-text">
+                <h4>⚠️ Nightly backups ran, but their files are not on the server</h4>
+                <p>The backup log shows completed runs, but no backup file can be found to download or restore. Please contact OrderMint support. Until this is fixed, use Backup Now and keep the downloaded file safe.</p>
               </div>
             </div>
           )}
@@ -616,10 +635,6 @@ export default function BackupPage() {
                 : <><Download size={16} /> Backup Now (JSON)</>
               }
             </button>
-            <div style={{ padding: '12px 16px', background: 'rgba(255,255,255,.05)', borderRadius: 10, border: '1px solid rgba(255,255,255,.08)', fontSize: 12, color: '#64748b', display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Info size={14} />
-              Auto-backup: Run <code style={{ background: 'rgba(0,0,0,.3)', padding: '2px 6px', borderRadius: 4, color: '#818cf8' }}>npm run backup:start</code> in terminal for hourly auto-backup
-            </div>
           </div>
 
           {/* Restore Requests from reception staff */}
@@ -773,33 +788,6 @@ export default function BackupPage() {
               ))}
             </div>
           )}
-
-          {/* Instructions */}
-          <div className="bk-section">
-            <div className="bk-section-title">
-              <Info size={18} />
-              Auto-Backup Setup Instructions
-            </div>
-            <div style={{ background: 'rgba(0,0,0,.3)', borderRadius: 12, padding: 20, fontFamily: 'monospace', fontSize: 13, lineHeight: 1.8, color: '#94a3b8', border: '1px solid rgba(255,255,255,.06)' }}>
-              <div style={{ color: '#818cf8', marginBottom: 8 }}># Terminal mein run karo:</div>
-              <div>
-                <span style={{ color: '#10b981' }}>npm run backup</span>
-                <span style={{ color: '#475569' }}>              # Abhi ek baar backup lo</span>
-              </div>
-              <div>
-                <span style={{ color: '#10b981' }}>npm run backup:start</span>
-                <span style={{ color: '#475569' }}>         # Har 60 min me auto-backup</span>
-              </div>
-              <div>
-                <span style={{ color: '#10b981' }}>npm run backup:list</span>
-                <span style={{ color: '#475569' }}>          # Saare backups dekho</span>
-              </div>
-              <div style={{ marginTop: 12, color: '#818cf8' }}># Custom interval (e.g. 30 minutes):</div>
-              <div>
-                <span style={{ color: '#10b981' }}>node scripts/backup-manager.js start 30</span>
-              </div>
-            </div>
-          </div>
 
         </div>
       </div>
