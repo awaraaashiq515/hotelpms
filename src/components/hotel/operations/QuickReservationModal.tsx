@@ -59,6 +59,7 @@ export interface RoomOption {
   extraAdultRate?: number;
   extraChildRate?: number;
   status?: string;
+  housekeepingStatus?: string;
   floor?: string;
 }
 
@@ -2841,7 +2842,29 @@ export function QuickReservationModal({
                             <option value="" className="bg-slate-900">Auto-Assign Later</option>
                             {rowRooms.map((r) => {
                               const alreadyPicked = usedInOtherRows.has(r.id);
-                              const statusColor = r.status === 'AVAILABLE' ? '🟢' : r.status === 'OCCUPIED' ? '🔴' : '🟡';
+                              const hk = r.housekeepingStatus;
+                              const isDirty = r.status === 'AVAILABLE' && hk === 'DIRTY';
+                              const isCleaning = r.status === 'AVAILABLE' && hk === 'IN_PROGRESS';
+                              const isInspection = r.status === 'AVAILABLE' && hk === 'INSPECTION_PENDING';
+                              const statusColor =
+                                r.status === 'OCCUPIED'
+                                  ? '🔴'
+                                  : isDirty
+                                  ? '🧹'
+                                  : isCleaning || isInspection || r.status !== 'AVAILABLE'
+                                  ? '🟡'
+                                  : '🟢';
+                              const statusLabel = alreadyPicked
+                                ? 'ALREADY ADDED'
+                                : r.status === 'OCCUPIED'
+                                ? 'OCCUPIED'
+                                : isDirty
+                                ? 'NEEDS CLEANING'
+                                : isCleaning
+                                ? 'CLEANING'
+                                : isInspection
+                                ? 'INSPECTION'
+                                : (r.status || 'AVAILABLE');
                               return (
                                 <option
                                   key={r.id}
@@ -2849,7 +2872,7 @@ export function QuickReservationModal({
                                   className="bg-slate-900 text-white"
                                   disabled={r.status === 'OCCUPIED' || alreadyPicked}
                                 >
-                                  {statusColor} Room {r.roomNumber}{r.floor ? ` · Floor ${r.floor}` : ''} [{alreadyPicked ? 'ALREADY ADDED' : (r.status || 'AVAILABLE')}]
+                                  {statusColor} Room {r.roomNumber}{r.floor ? ` · Floor ${r.floor}` : ''} [{statusLabel}]
                                 </option>
                               );
                             })}

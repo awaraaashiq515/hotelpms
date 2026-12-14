@@ -117,24 +117,27 @@ const URGENCY_STYLES = {
 // ─── HIGH VISIBILITY ORDER LOCATION RESOLVER (Room Service / Dine-in / Takeaway) ─
 function getLocationBadgeInfo(kot: KotTicket) {
   const rawTable = String(kot.tableNo || kot.order?.tableNo || '').trim();
-  const rawRoom = String(
-    kot.roomId ||
+  const rawRoomNum = String(
     (kot as any).room?.roomNumber ||
     (kot as any).order?.room?.roomNumber ||
-    (kot as any).order?.roomId ||
     ''
   ).trim();
+  const rawRoomId = String(kot.roomId || (kot as any).order?.roomId || '').trim();
   const orderType = String(kot.order?.orderType || '').toUpperCase();
 
   const isRoomService =
     orderType === 'ROOM_SERVICE' ||
-    Boolean(rawRoom) ||
+    Boolean(rawRoomNum) ||
+    Boolean(rawRoomId) ||
     rawTable.toUpperCase().startsWith('ROOM');
 
   if (isRoomService) {
-    let roomNum = rawRoom;
+    let roomNum = rawRoomNum;
     if (!roomNum && rawTable) {
       roomNum = rawTable.replace(/table/i, '').replace(/room/i, '').trim();
+    }
+    if (roomNum && /^c[a-z0-9]{20,}$/i.test(roomNum)) {
+      roomNum = '';
     }
     return {
       type: 'ROOM' as const,
@@ -152,7 +155,7 @@ function getLocationBadgeInfo(kot: KotTicket) {
     orderType === 'PICKUP' ||
     rawTable.toUpperCase().includes('TAKEAWAY') ||
     rawTable.toUpperCase().includes('PICKUP') ||
-    (!rawTable && !(kot as any).table?.name && !rawRoom && orderType !== 'DELIVERY');
+    (!rawTable && !(kot as any).table?.name && !rawRoomNum && !rawRoomId && orderType !== 'DELIVERY');
   if (isTakeaway) {
     return {
       type: 'TAKEAWAY' as const,
@@ -567,7 +570,7 @@ export default function KitchenDisplayPage() {
   const fetchKots = useCallback(async (silent = true) => {
     if (!silent) setRefreshing(true);
     try {
-      const data = await kotsApi.list({ excludeMenuType: 'BAR' });
+      const data = await kotsApi.list({ excludeMenuType: 'BAR', includeServed: true });
       
       // Filter out BAR items from kitchen display
       const processedTickets = (data || []).map(kot => ({

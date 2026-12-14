@@ -56,6 +56,8 @@ interface HotelInvoiceRecord {
   posOrderId?: string | null;
   propertyName?: string | null;
   propertyTaxDetails?: string | null;
+  roomOrdersCount?: number;
+  roomOrdersTotal?: number;
   items?: Array<{
     id: string;
     name: string;
@@ -65,6 +67,32 @@ interface HotelInvoiceRecord {
     totalAmount: number;
   }>;
   rawFolio: FolioDetail;
+}
+
+interface RoomOrderInvoiceRecord {
+  id: string;
+  orderNo: string;
+  createdAt: string;
+  roomNumber: string;
+  guestName: string;
+  guestMobile: string;
+  status: string;
+  subtotal: number;
+  taxAmount: number;
+  totalAmount: number;
+  folioId: string | null;
+  folioNo: string | null;
+  folioStatus: string | null;
+  invoiceNo: string | null;
+  bookingNo: string | null;
+  propertyName: string | null;
+  items: Array<{
+    id: string;
+    name: string;
+    qty: number;
+    unitPrice: number;
+    totalAmount: number;
+  }>;
 }
 
 interface SummaryData {
@@ -235,13 +263,18 @@ export default function HotelInvoicesPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [invoices, setInvoices] = useState<HotelInvoiceRecord[]>([]);
+  const [roomOrders, setRoomOrders] = useState<RoomOrderInvoiceRecord[]>([]);
   const [summary, setSummary] = useState<SummaryData | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Modular Independent Filters
   const initialSource = searchParams.get('source')?.toUpperCase();
-  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'HOTEL' | 'RESTAURANT'>(
-    initialSource === 'RESTAURANT' ? 'RESTAURANT' : 'ALL'
+  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'HOTEL' | 'RESTAURANT' | 'ROOM_SERVICE'>(
+    initialSource === 'RESTAURANT'
+      ? 'RESTAURANT'
+      : initialSource === 'ROOM_SERVICE'
+      ? 'ROOM_SERVICE'
+      : 'ALL'
   );
   const [gstFilter, setGstFilter] = useState<'ALL' | 'WITH_GST' | 'WITHOUT_GST'>('ALL');
   const [paymentFilter, setPaymentFilter] = useState<'ALL' | 'CASH' | 'ONLINE' | 'SPLIT' | 'UNPAID'>('ALL');
@@ -289,6 +322,7 @@ export default function HotelInvoicesPage() {
       const data = await res.json();
       if (data.success && data.data) {
         setInvoices(data.data.invoices || []);
+        setRoomOrders(data.data.roomOrders || []);
         setSummary(data.data.summary || null);
       } else {
         toast.error(data.message || 'Failed to fetch invoices');
@@ -396,12 +430,27 @@ export default function HotelInvoicesPage() {
     });
   }, [invoices, sourceFilter, gstFilter, paymentFilter, statusFilter, search]);
 
+  const filteredRoomOrders = useMemo(() => {
+    if (!search.trim()) return roomOrders;
+    const q = search.toLowerCase();
+    return roomOrders.filter(
+      (o) =>
+        o.orderNo.toLowerCase().includes(q) ||
+        o.roomNumber.toLowerCase().includes(q) ||
+        o.guestName.toLowerCase().includes(q) ||
+        (o.invoiceNo || '').toLowerCase().includes(q) ||
+        (o.folioNo || '').toLowerCase().includes(q) ||
+        o.items.some((it) => it.name.toLowerCase().includes(q))
+    );
+  }, [roomOrders, search]);
+
   // Counts for simple badges
   const counts = useMemo(() => {
     return {
       all: invoices.length,
       hotel: invoices.filter((i) => i.sourceType !== 'RESTAURANT').length,
       restaurant: invoices.filter((i) => i.sourceType === 'RESTAURANT').length,
+      roomOrders: roomOrders.length,
       cashNormal: invoices.filter((i) => !i.isB2B && i.cashPaid > 0).length,
       cashGst: invoices.filter((i) => i.isB2B && i.cashPaid > 0).length,
       onlineNormal: invoices.filter((i) => !i.isB2B && i.onlinePaid > 0).length,
@@ -410,7 +459,7 @@ export default function HotelInvoicesPage() {
       allNormal: invoices.filter((i) => !i.isB2B).length,
       due: invoices.filter((i) => i.dueBalance > 0).length,
     };
-  }, [invoices]);
+  }, [invoices, roomOrders]);
 
   // Export to CSV
   const exportToCSV = () => {
@@ -805,6 +854,17 @@ export default function HotelInvoicesPage() {
               >
                 <Utensils size={11} /> Restaurant ({counts.restaurant})
               </button>
+              <button
+                type="button"
+                onClick={() => setSourceFilter('ROOM_SERVICE')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition-all border flex items-center gap-1 ${
+                  sourceFilter === 'ROOM_SERVICE'
+                    ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                    : 'bg-slate-800/60 border-slate-700/40 text-slate-400 hover:text-white'
+                }`}
+              >
+                <Utensils size={11} /> Room Orders ({counts.roomOrders})
+              </button>
             </div>
           </div>
 
@@ -1047,6 +1107,127 @@ export default function HotelInvoicesPage() {
               Loading hotel bills…
             </p>
           </div>
+        ) : sourceFilter === 'ROOM_SERVICE' ? (
+          filteredRoomOrders.length === 0 ? (
+            <div className="text-center py-24 space-y-3">
+              <Utensils size={40} className="text-slate-600 mx-auto" />
+              <p className="text-slate-300 font-bold text-sm">No room orders found</p>
+              <p className="text-slate-500 text-xs max-w-sm mx-auto">
+                Room service orders placed for rooms will appear separately here.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[900px]">
+                <thead>
+                  <tr className="border-b border-slate-800/80 bg-slate-950/40 text-[10px] font-black text-slate-400 uppercase tracking-wider">
+                    <th className="py-3 px-4 whitespace-nowrap"># / Order No.</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Guest & Room</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Ordered Items</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Billing / Folio</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap">Total Amount</th>
+                    <th className="py-3 px-4 text-center whitespace-nowrap">Order Status</th>
+                    <th className="py-3 px-4 text-right whitespace-nowrap">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/40 text-xs">
+                  {filteredRoomOrders.map((order, idx) => {
+                    const linkedInvoice = order.invoiceNo
+                      ? invoices.find((inv) => inv.invoiceNo === order.invoiceNo)
+                      : null;
+                    return (
+                      <tr key={order.id} className="hover:bg-slate-800/30 transition-colors">
+                        <td className="py-3.5 px-4 align-top whitespace-nowrap">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center font-black text-xs text-amber-400 shrink-0 font-mono">
+                              #{idx + 1}
+                            </div>
+                            <div>
+                              <p className="font-black text-white text-xs font-mono">{order.orderNo}</p>
+                              <p className="text-[10px] text-slate-400 font-medium mt-0.5">
+                                {fmtDate(order.createdAt)}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 align-top">
+                          <div className="font-bold text-white flex items-center gap-1.5">
+                            <Bed size={13} className="text-amber-400" />
+                            <span>Room {order.roomNumber}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-300 font-semibold mt-0.5">{order.guestName}</div>
+                          {order.guestMobile && order.guestMobile !== '—' && (
+                            <div className="text-[10px] text-slate-500">{order.guestMobile}</div>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 align-top max-w-[260px]">
+                          <div className="space-y-0.5">
+                            {order.items.map((it) => (
+                              <div key={it.id} className="text-[11px] text-slate-300 flex items-center justify-between gap-2">
+                                <span className="truncate">
+                                  <span className="text-slate-500 mr-1">×{it.qty}</span>
+                                  {it.name}
+                                </span>
+                                <span className="text-slate-400 font-mono shrink-0">{fmt(it.totalAmount)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 align-top">
+                          {order.invoiceNo ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold font-mono">
+                              Billed: {order.invoiceNo}
+                            </span>
+                          ) : order.folioNo ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-[10px] font-bold font-mono">
+                              Folio: {order.folioNo}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-400 text-[10px] font-bold">
+                              Direct Order
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 align-top text-right whitespace-nowrap">
+                          <div className="font-black text-white font-mono">{fmt(order.totalAmount)}</div>
+                          {order.taxAmount > 0 && (
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              Tax: {fmt(order.taxAmount)}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 align-top text-center">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-[10px] font-black text-amber-300 uppercase">
+                            {order.status}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 align-top text-right whitespace-nowrap">
+                          {linkedInvoice ? (
+                            <button
+                              onClick={() => {
+                                setSelectedInvoice(linkedInvoice);
+                                setShowReceiptModal(true);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/30 text-orange-300 text-[11px] font-bold transition-all"
+                            >
+                              <Receipt size={12} /> View Bill
+                            </button>
+                          ) : (
+                            <Link
+                              href="/hotel/room-service"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-[11px] font-bold transition-all"
+                            >
+                              <ArrowUpRight size={12} /> Room Service
+                            </Link>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )
         ) : filteredInvoices.length === 0 ? (
           <div className="text-center py-24 space-y-3">
             <Receipt size={40} className="text-slate-600 mx-auto" />
@@ -1157,6 +1338,16 @@ export default function HotelInvoicesPage() {
                           <div className="text-[9px] text-slate-500 font-semibold mt-0.5">
                             {fmtDate(inv.arrivalDate)} to {fmtDate(inv.departureDate)}
                           </div>
+                          {(inv.roomOrdersCount || 0) > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setSourceFilter('ROOM_SERVICE')}
+                              className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold hover:bg-amber-500/25 transition-all"
+                            >
+                              <Utensils size={10} />
+                              {inv.roomOrdersCount} Room Order{inv.roomOrdersCount === 1 ? '' : 's'} · {fmt(inv.roomOrdersTotal)}
+                            </button>
+                          )}
                         </div>
                       )}
                     </td>

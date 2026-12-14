@@ -64,9 +64,21 @@ export async function ledgerContext(db: Db, folio: any): Promise<LedgerContext> 
 export async function findUnpostedOrders(db: Db, folio: any) {
   const res = folio?.reservation;
   if (!res?.propertyId) return [];
-  const checkIn = res.checkIns?.[0];
-  const roomId = res.assignedRoomId || res.rooms?.[0]?.roomId || checkIn?.roomId;
-  const roomNumber = res.rooms?.[0]?.room?.roomNumber || checkIn?.room?.roomNumber;
+
+  // Group bookings settle restaurant/room orders separately upfront — show them on the screen,
+  // but do NOT auto-add them into the group room's Total Bill Amount.
+  const isGroupBooking =
+    (Array.isArray(res.rooms) && res.rooms.length > 1) ||
+    (Array.isArray(res.checkIns) && res.checkIns.length > 1) ||
+    (Array.isArray(res.folios) && res.folios.length > 1);
+  if (isGroupBooking) return [];
+
+  const checkIn =
+    (folio?.checkInId && Array.isArray(res.checkIns)
+      ? res.checkIns.find((c: any) => c.id === folio.checkInId)
+      : null) || res.checkIns?.[0];
+  const roomId = checkIn?.roomId || res.assignedRoomId || res.rooms?.[0]?.roomId;
+  const roomNumber = checkIn?.room?.roomNumber || res.rooms?.[0]?.room?.roomNumber;
   const since = checkIn?.checkedInAt || res.arrivalDate;
   const postedRefs = new Set((folio.transactions || []).map((t: any) => t.sourceRefId).filter(Boolean));
 
@@ -74,12 +86,12 @@ export async function findUnpostedOrders(db: Db, folio: any) {
     where: {
       propertyId: res.propertyId,
       grandTotal: { gt: 0 },
-      ...(since ? { createdAt: { gte: new Date(since) } } : {}),
       OR: [
-        { folioId: folio.id },
+        { folioId: folio.id, status: { notIn: CLOSED_ORDER_STATUSES } },
         {
           folioId: null,
           status: { notIn: CLOSED_ORDER_STATUSES },
+          ...(since ? { createdAt: { gte: new Date(since) } } : {}),
           OR: [
             ...(roomId ? [{ roomId }] : []),
             ...(roomNumber ? [{ tableNo: `Room ${roomNumber}` }, { tableNo: String(roomNumber) }] : []),

@@ -153,6 +153,7 @@ export default function GuestsPage() {
           baseRate: r.baseRate || 3500,
           maxOccupancy: r.maxOccupancy || 2,
           status: r.status,
+          housekeepingStatus: r.housekeepingStatus,
           floor: String(r.floor || '1'),
         }));
         setRoomsList(formatted);
@@ -169,6 +170,7 @@ export default function GuestsPage() {
             baseRate: r.roomType?.baseRate || 3500,
             maxOccupancy: r.roomType?.capacity || 2,
             status: r.status,
+            housekeepingStatus: r.housekeepingStatus,
             floor: String(r.floor || '1'),
           }));
           setRoomsList(formatted);

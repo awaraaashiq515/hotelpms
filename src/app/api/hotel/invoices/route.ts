@@ -33,37 +33,75 @@ export async function GET(request: NextRequest) {
 
     const propertyWhere = getMultiTenantWhere(session, propertyIdParam);
 
-    // 1. Fetch Official Settled Invoices from DB
-    const dbInvoices = await prisma.invoice.findMany({
-      where: {
-        ...propertyWhere,
-        deletedAt: null,
-      },
-      include: {
-        property: true,
-        guest: true,
-        folio: {
-          include: {
-            guest: true,
-            reservation: {
-              include: {
-                property: true,
-                roomType: true,
-                rooms: { include: { room: true } },
-                checkIns: { include: { room: true } },
-              }
-            },
-            transactions: true,
-          }
+    // 1. Fetch Official Settled Invoices from DB & Room Service Orders in parallel
+    const [dbInvoices, rawRoomOrders] = await Promise.all([
+      prisma.invoice.findMany({
+        where: {
+          ...propertyWhere,
+          deletedAt: null,
         },
-        items: {
-          include: {
-            product: { select: { name: true } },
+        include: {
+          property: true,
+          guest: true,
+          folio: {
+            include: {
+              guest: true,
+              reservation: {
+                include: {
+                  property: true,
+                  roomType: true,
+                  rooms: { include: { room: true } },
+                  checkIns: { include: { room: true } },
+                }
+              },
+              transactions: true,
+            }
+          },
+          items: {
+            include: {
+              product: { select: { name: true } },
+            },
           },
         },
-      },
-      orderBy: { invoiceDate: 'desc' }
-    });
+        orderBy: { invoiceDate: 'desc' }
+      }),
+      prisma.posOrder.findMany({
+        where: {
+          ...propertyWhere,
+          deletedAt: null,
+          OR: [
+            { orderType: 'ROOM_SERVICE' },
+            { tableNo: { contains: 'Room' } },
+          ],
+        },
+        include: {
+          items: {
+            include: { product: { select: { name: true } } },
+          },
+          guest: { select: { id: true, firstName: true, lastName: true, mobile: true } },
+          property: { select: { id: true, name: true } },
+          folio: {
+            select: {
+              id: true,
+              folioNo: true,
+              status: true,
+              reservation: {
+                select: {
+                  bookingNo: true,
+                  rooms: { include: { room: { select: { roomNumber: true } } } },
+                },
+              },
+              invoices: {
+                where: { deletedAt: null },
+                select: { invoiceNo: true },
+                take: 1,
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
 
     // Fetch settlements, payment modes & POS order metadata for Restaurant / non-folio invoices
     const restInvoices = dbInvoices.filter((inv) => !inv.folioId);
@@ -189,6 +227,11 @@ export async function GET(request: NextRequest) {
         : inv.paymentStatus;
 
       const room = reservation?.rooms?.[0]?.room;
+      const folioRoomServiceTxns = (inv.folio?.transactions || []).filter(
+        (t) => t.txnType === 'DEBIT' && (t.sourceModule === 'ROOM_SERVICE' || (t.description || '').toLowerCase().includes('room service'))
+      );
+      const roomOrdersCount = folioRoomServiceTxns.length;
+      const roomOrdersTotal = folioRoomServiceTxns.reduce((s, t) => s + Number(t.debitAmount || t.netAmount || 0), 0);
       const restSourceInfo = isRestaurant
         ? resolveOrderSource({
             orderType: inv.orderType || posOrder?.orderType,
@@ -243,6 +286,8 @@ export async function GET(request: NextRequest) {
         folioStatus: 'CLOSED',
         isProforma: false,
         isComplimentary,
+        roomOrdersCount,
+        roomOrdersTotal,
         items: items.map((it: any) => ({
           id: it.id,
           name: it.product?.name || it.description || 'Item',
@@ -290,6 +335,11 @@ export async function GET(request: NextRequest) {
       const taxableAmount = summary.taxable;
 
       const room = reservation?.rooms?.[0]?.room;
+      const folioRoomServiceTxns = (folio.transactions || []).filter(
+        (t) => t.txnType === 'DEBIT' && (t.sourceModule === 'ROOM_SERVICE' || (t.description || '').toLowerCase().includes('room service'))
+      );
+      const roomOrdersCount = folioRoomServiceTxns.length;
+      const roomOrdersTotal = folioRoomServiceTxns.reduce((s, t) => s + Number(t.debitAmount || t.netAmount || 0), 0);
 
       return {
         id: folio.id,
@@ -331,6 +381,8 @@ export async function GET(request: NextRequest) {
         folioStatus: 'OPEN',
         isProforma: true,
         isComplimentary,
+        roomOrdersCount,
+        roomOrdersTotal,
         rawFolio: folio,
       };
     });
@@ -408,8 +460,58 @@ export async function GET(request: NextRequest) {
       dueBalance: allInvoices.reduce((sum, inv) => sum + inv.dueBalance, 0),
     };
 
+    // Format Room Orders separately (so they can be viewed in their own tab without double-counting folio totals)
+    const formattedRoomOrders = rawRoomOrders
+      .filter((o) => isWithinDateRange(o.createdAt))
+      .map((o) => {
+        const roomFromFolio = o.folio?.reservation?.rooms?.[0]?.room?.roomNumber;
+        const roomFromTable = o.tableNo ? o.tableNo.replace(/^Room\s+/i, '').trim() : null;
+        const roomNumber = roomFromTable || roomFromFolio || '—';
+        const guestName = o.guest
+          ? `${o.guest.firstName || ''} ${o.guest.lastName || ''}`.trim()
+          : o.deliveryCustomerName || 'In-House Guest';
+        return {
+          id: o.id,
+          orderNo: o.orderNo || o.id.slice(-6).toUpperCase(),
+          createdAt: o.createdAt.toISOString(),
+          roomNumber,
+          guestName: guestName || 'In-House Guest',
+          guestMobile: o.guest?.mobile || o.deliveryPhone || '—',
+          status: o.status,
+          subtotal: Number(o.subtotal || 0),
+          taxAmount: Number(o.taxAmount || 0),
+          totalAmount: Number(o.grandTotal || 0),
+          folioId: o.folioId || null,
+          folioNo: o.folio?.folioNo || null,
+          folioStatus: o.folio?.status || null,
+          invoiceNo: o.folio?.invoices?.[0]?.invoiceNo || null,
+          bookingNo: o.folio?.reservation?.bookingNo || null,
+          propertyName: o.property?.name || null,
+          items: (o.items || []).map((it: any) => ({
+            id: it.id,
+            name: it.product?.name || 'Item',
+            qty: Number(it.quantity || 1),
+            unitPrice: Number(it.unitPrice || 0),
+            totalAmount: Number(it.totalAmount || 0),
+          })),
+        };
+      });
+
+    const filteredRoomOrders = search
+      ? formattedRoomOrders.filter(
+          (o) =>
+            o.orderNo.toLowerCase().includes(search) ||
+            o.roomNumber.toLowerCase().includes(search) ||
+            o.guestName.toLowerCase().includes(search) ||
+            (o.invoiceNo || '').toLowerCase().includes(search) ||
+            (o.folioNo || '').toLowerCase().includes(search) ||
+            o.items.some((it) => it.name.toLowerCase().includes(search))
+        )
+      : formattedRoomOrders;
+
     return apiResponse({
       invoices: filtered,
+      roomOrders: filteredRoomOrders,
       summary,
     });
   } catch (error) {

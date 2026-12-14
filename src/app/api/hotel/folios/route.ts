@@ -163,17 +163,24 @@ export async function GET(request: NextRequest) {
       const arrival = folio.reservation?.arrivalDate ? new Date(folio.reservation.arrivalDate) : undefined;
       const propertyId = folio.reservation?.propertyId;
 
+      const stayStart = (folio.reservation as any)?.checkIns?.[0]?.checkedInAt
+        ? new Date((folio.reservation as any).checkIns[0].checkedInAt)
+        : arrival;
+
       const existingPosIds = folio.posOrders.map((o) => o.id);
       let additionalPosOrders: any[] = [];
       if (propertyId) {
         additionalPosOrders = await prisma.posOrder.findMany({
           where: {
             propertyId,
+            folioId: null,
+            status: { notIn: ['CANCELLED'] },
+            ...(stayStart ? { createdAt: { gte: stayStart } } : {}),
             ...(existingPosIds.length > 0 ? { NOT: { id: { in: existingPosIds } } } : {}),
             OR: [
               ...(roomNumber ? [{ tableNo: `Room ${roomNumber}` }, { tableNo: String(roomNumber) }] : []),
               ...(assignedRoomId ? [{ roomId: assignedRoomId }] : []),
-              ...(folio.guestId ? [{ guestId: folio.guestId, ...(arrival ? { createdAt: { gte: arrival } } : {}) }] : []),
+              ...(folio.guestId ? [{ guestId: folio.guestId }] : []),
             ],
             deletedAt: null,
           },

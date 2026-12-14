@@ -68,6 +68,7 @@ export const kotsApi = {
     date?: string; // YYYY-MM-DD
     menuType?: string;
     excludeMenuType?: string;
+    includeServed?: boolean;
   } = {}): Promise<KotTicket[]> => {
     return apiClient.get<KotTicket[]>('/api/kots', { params: params as Record<string, string> });
   },

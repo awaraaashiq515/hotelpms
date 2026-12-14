@@ -39,10 +39,23 @@ function LiveOrderCard({ order, onStatusChange }: { order: any; onStatusChange: 
 
   const STATUS_COLORS: Record<string, { border: string; badge: string; bg: string; text: string; dot: string }> = {
     CONFIRMED:   { border: 'border-amber-500/40',   badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',      bg: 'bg-amber-500/5',    text: 'NEW',         dot: 'bg-amber-400 animate-pulse' },
+    PENDING:     { border: 'border-amber-500/40',   badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',      bg: 'bg-amber-500/5',    text: 'PENDING',     dot: 'bg-amber-400 animate-pulse' },
+    OPEN:        { border: 'border-amber-500/40',   badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',      bg: 'bg-amber-500/5',    text: 'OPEN',        dot: 'bg-amber-400 animate-pulse' },
+    PLACED:      { border: 'border-amber-500/40',   badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',      bg: 'bg-amber-500/5',    text: 'PLACED',      dot: 'bg-amber-400 animate-pulse' },
+    NEW:         { border: 'border-amber-500/40',   badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',      bg: 'bg-amber-500/5',    text: 'NEW',         dot: 'bg-amber-400 animate-pulse' },
     IN_PROGRESS: { border: 'border-sky-500/40',     badge: 'bg-sky-500/15 text-sky-300 border-sky-500/30',            bg: 'bg-sky-500/5',      text: 'IN PROGRESS', dot: 'bg-sky-400 animate-pulse' },
+    PREPARING:   { border: 'border-sky-500/40',     badge: 'bg-sky-500/15 text-sky-300 border-sky-500/30',            bg: 'bg-sky-500/5',      text: 'PREPARING',   dot: 'bg-sky-400 animate-pulse' },
+    IN_KITCHEN:  { border: 'border-sky-500/40',     badge: 'bg-sky-500/15 text-sky-300 border-sky-500/30',            bg: 'bg-sky-500/5',      text: 'IN KITCHEN',  dot: 'bg-sky-400 animate-pulse' },
+    KOT_RUNNING: { border: 'border-sky-500/40',     badge: 'bg-sky-500/15 text-sky-300 border-sky-500/30',            bg: 'bg-sky-500/5',      text: 'KOT RUNNING', dot: 'bg-sky-400 animate-pulse' },
+    READY:       { border: 'border-indigo-500/40',  badge: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',   bg: 'bg-indigo-500/5',   text: 'READY',       dot: 'bg-indigo-400 animate-pulse' },
     DELIVERED:   { border: 'border-emerald-500/40', badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30', bg: 'bg-emerald-500/5', text: 'DELIVERED',   dot: 'bg-emerald-400' },
+    SERVED:      { border: 'border-emerald-500/40', badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30', bg: 'bg-emerald-500/5', text: 'SERVED',      dot: 'bg-emerald-400' },
     COMPLETED:   { border: 'border-slate-600/40',   badge: 'bg-slate-700 text-slate-400 border-slate-600',             bg: 'bg-slate-800/30',   text: 'DONE',        dot: 'bg-slate-500' },
   };
+
+  const isNewStatus = ['CONFIRMED', 'PENDING', 'OPEN', 'PLACED', 'NEW'].includes(order.status);
+  const isInProgressStatus = ['IN_PROGRESS', 'PREPARING', 'IN_KITCHEN', 'KOT_RUNNING', 'READY'].includes(order.status);
+  const isDeliveredStatus = ['DELIVERED', 'SERVED'].includes(order.status);
 
   const s = STATUS_COLORS[order.status] || STATUS_COLORS['CONFIRMED'];
 
@@ -136,7 +149,7 @@ function LiveOrderCard({ order, onStatusChange }: { order: any; onStatusChange: 
 
         {/* Action Buttons */}
         <div className="flex items-center gap-1.5">
-          {order.status === 'CONFIRMED' && (
+          {isNewStatus && (
             <button
               onClick={() => handleUpdate('IN_PROGRESS')}
               disabled={updating}
@@ -146,7 +159,7 @@ function LiveOrderCard({ order, onStatusChange }: { order: any; onStatusChange: 
               Preparing
             </button>
           )}
-          {order.status === 'IN_PROGRESS' && (
+          {isInProgressStatus && (
             <button
               onClick={() => handleUpdate('DELIVERED')}
               disabled={updating}
@@ -156,7 +169,7 @@ function LiveOrderCard({ order, onStatusChange }: { order: any; onStatusChange: 
               Delivered
             </button>
           )}
-          {order.status === 'DELIVERED' && (
+          {isDeliveredStatus && (
             <button
               onClick={() => handleUpdate('COMPLETED')}
               disabled={updating}
@@ -179,10 +192,25 @@ function LiveOrdersBoard() {
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
+  const getSelectedPropertyId = () => {
+    try {
+      const raw = sessionStorage.getItem('hotel_selected_property');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.id) return parsed.id as string;
+      }
+    } catch {}
+    return null;
+  };
+
   const fetchOrders = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const res = await fetch('/api/hotel/room-service').then(r => r.json());
+      const propId = getSelectedPropertyId();
+      const url = propId
+        ? `/api/hotel/room-service?date=all&propertyId=${encodeURIComponent(propId)}`
+        : '/api/hotel/room-service?date=all';
+      const res = await fetch(url).then(r => r.json());
       if (res.success) setOrders(res.data || []);
       setLastRefresh(new Date());
     } catch {}
@@ -206,9 +234,9 @@ function LiveOrdersBoard() {
     } catch {}
   };
 
-  const newOrders = orders.filter(o => o.status === 'CONFIRMED');
-  const inProgress = orders.filter(o => o.status === 'IN_PROGRESS');
-  const delivered = orders.filter(o => o.status === 'DELIVERED');
+  const newOrders = orders.filter(o => ['CONFIRMED', 'PENDING', 'OPEN', 'PLACED', 'NEW'].includes(o.status));
+  const inProgress = orders.filter(o => ['IN_PROGRESS', 'PREPARING', 'IN_KITCHEN', 'KOT_RUNNING', 'READY'].includes(o.status));
+  const delivered = orders.filter(o => ['DELIVERED', 'SERVED'].includes(o.status));
 
   const timeStr = lastRefresh.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
 
@@ -338,7 +366,14 @@ export default function RoomServicePage() {
     try {
       const shouldPost = postToRoom && !!roomLookup.roomInfo;
 
+      let selectedPropertyId: string | undefined;
+      try {
+        const raw = sessionStorage.getItem('hotel_selected_property');
+        if (raw) selectedPropertyId = JSON.parse(raw)?.id;
+      } catch {}
+
       const payload = {
+        propertyId: selectedPropertyId,
         roomNumber: roomLookup.roomInfo?.roomNumber || '',
         orderType,
         items: cart.items.map(i => ({

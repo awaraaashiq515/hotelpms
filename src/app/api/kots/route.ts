@@ -27,6 +27,7 @@ export async function GET(request: NextRequest) {
     const propertyIdParam = searchParams.get('propertyId')
     const outletId = searchParams.get('outletId')
     const status = searchParams.get('status')
+    const includeServed = searchParams.get('includeServed') === 'true'
     const date = searchParams.get('date') // Format: YYYY-MM-DD
 
     const where: any = getMultiTenantWhere(session, propertyIdParam);
@@ -41,12 +42,16 @@ export async function GET(request: NextRequest) {
       dateFilter = { createdAt: { gte: start, lte: end } }
     }
 
+    const statusList = status ? status.split(',').map((s) => s.trim()).filter(Boolean) : null;
+
     // H18: Exclude billed/paid orders from lingering on active kitchen screens
     const kots = await (prisma as any).kotTicket.findMany({
       where: {
         ...where,
         ...(outletId ? { outletId } : {}),
-        ...(status ? { status } : { status: { notIn: ['PRINTED_ONLY', 'SERVED', 'CANCELLED'] } }),
+        ...(statusList && statusList.length > 0
+          ? { status: statusList.length === 1 ? statusList[0] : { in: statusList } }
+          : { status: { notIn: includeServed ? ['PRINTED_ONLY', 'CANCELLED'] : ['PRINTED_ONLY', 'SERVED', 'CANCELLED'] } }),
         ...(date ? dateFilter : {}),
         order: {
           status: { notIn: ['PAID', 'CLOSED', 'COMPLETED', 'CANCELLED'] },

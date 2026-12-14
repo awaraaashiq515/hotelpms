@@ -233,7 +233,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
   const fetchPendingOrders = useCallback(async () => {
     try {
       const [roomRes, tableRes] = await Promise.all([
-        fetch('/api/hotel/room-service?date=all&status=PENDING'),
+        fetch('/api/hotel/room-service?date=all&status=PENDING,CONFIRMED,OPEN,KOT_RUNNING,PREPARING,IN_PROGRESS,READY'),
         fetch('/api/tables?showAll=true').catch(() => null),
       ]);
 
@@ -643,38 +643,53 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
     }
   };
 
-  // Quick accept room service order
-  const handleQuickAcceptOrder = async (e: React.MouseEvent, orderId: string, roomNumber: string) => {
+  // Update room service order status (same flow as Kitchen Display: Accept & Start -> Mark Ready -> Mark Served)
+  const handleOrderStatusUpdate = async (
+    e: React.MouseEvent,
+    orderId: string,
+    roomNumber: string,
+    nextStatus: 'PREPARING' | 'READY' | 'SERVED'
+  ) => {
     e.stopPropagation();
     setActionLoadingId(orderId);
     try {
       const res = await fetch('/api/hotel/room-service', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: orderId, status: 'PREPARING' }),
+        body: JSON.stringify({ id: orderId, status: nextStatus }),
       });
       const data = await res.json();
       if (data.success) {
-        // Instant 0ms Kitchen Display sync across tabs & windows
         if (typeof window !== 'undefined') {
           try {
             localStorage.setItem('kds_order_updated', Date.now().toString());
             if ('BroadcastChannel' in window) {
               const kdsChannel = new BroadcastChannel('kds_orders_sync');
-              kdsChannel.postMessage({ type: 'ORDER_ACCEPTED', orderId, roomNumber });
+              kdsChannel.postMessage({ type: 'ORDER_STATUS_UPDATED', orderId, roomNumber, status: nextStatus });
               setTimeout(() => kdsChannel.close(), 1000);
             }
           } catch { }
         }
 
         playNotificationSound('success');
-        toast.success(`Room ${roomNumber} order accepted & kitchen notified!`);
-        setPendingOrders(prev => prev.filter(o => o.id !== orderId));
+        const msg =
+          nextStatus === 'PREPARING'
+            ? `Room ${roomNumber} order accepted & sent to kitchen!`
+            : nextStatus === 'READY'
+            ? `Room ${roomNumber} order marked Ready to Serve!`
+            : `Room ${roomNumber} order marked Served!`;
+        toast.success(msg);
+
+        if (nextStatus === 'SERVED') {
+          setPendingOrders(prev => prev.filter(o => o.id !== orderId));
+        } else {
+          setPendingOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status: nextStatus } : o)));
+        }
       } else {
-        toast.error(data.message || 'Failed to accept order.');
+        toast.error(data.message || 'Failed to update order status.');
       }
     } catch {
-      toast.error('Network error accepting order.');
+      toast.error('Network error updating order status.');
     } finally {
       setActionLoadingId(null);
     }
@@ -1008,6 +1023,21 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                       <span className="text-[10px] text-slate-400 font-mono">
                         #{latestOrder.orderNo}
                       </span>
+                      {latestOrder.sourceType !== 'TABLE' && (
+                        <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase border ${
+                          latestOrder.status === 'READY'
+                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                            : ['PREPARING', 'IN_PROGRESS', 'KOT_RUNNING'].includes(latestOrder.status)
+                            ? 'bg-orange-500/20 text-orange-300 border-orange-500/40'
+                            : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                        }`}>
+                          {latestOrder.status === 'READY'
+                            ? 'Ready to Serve'
+                            : ['PREPARING', 'IN_PROGRESS', 'KOT_RUNNING'].includes(latestOrder.status)
+                            ? 'In Kitchen'
+                            : 'New Order'}
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px] font-semibold text-slate-200 mt-0.5 truncate">
                       {latestOrder.sourceType === 'TABLE' ? 'Location: ' : 'Guest: '}
@@ -1072,15 +1102,35 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                     <CheckCircle2 size={14} />
                     <span>Acknowledge Table Order</span>
                   </button>
+                ) : latestOrder.status === 'READY' ? (
+                  <button
+                    type="button"
+                    disabled={actionLoadingId === latestOrder.id}
+                    onClick={(e) => handleOrderStatusUpdate(e, latestOrder.id, latestOrder.roomNumber || 'Room', 'SERVED')}
+                    className="flex-1 h-9 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/25 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+                  >
+                    <CheckCircle2 size={14} />
+                    <span>{actionLoadingId === latestOrder.id ? 'Updating...' : 'Mark Served'}</span>
+                  </button>
+                ) : ['PREPARING', 'IN_PROGRESS', 'KOT_RUNNING'].includes(latestOrder.status) ? (
+                  <button
+                    type="button"
+                    disabled={actionLoadingId === latestOrder.id}
+                    onClick={(e) => handleOrderStatusUpdate(e, latestOrder.id, latestOrder.roomNumber || 'Room', 'READY')}
+                    className="flex-1 h-9 px-3 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-orange-600/25 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
+                  >
+                    <Bell size={14} />
+                    <span>{actionLoadingId === latestOrder.id ? 'Updating...' : 'Mark Ready'}</span>
+                  </button>
                 ) : (
                   <button
                     type="button"
                     disabled={actionLoadingId === latestOrder.id}
-                    onClick={(e) => handleQuickAcceptOrder(e, latestOrder.id, latestOrder.roomNumber || 'Room')}
+                    onClick={(e) => handleOrderStatusUpdate(e, latestOrder.id, latestOrder.roomNumber || 'Room', 'PREPARING')}
                     className="flex-1 h-9 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/25 active:scale-95 transition-all disabled:opacity-50 cursor-pointer"
                   >
                     <ChefHat size={14} />
-                    <span>{actionLoadingId === latestOrder.id ? 'Accepting...' : 'Accept & Send to Kitchen'}</span>
+                    <span>{actionLoadingId === latestOrder.id ? 'Accepting...' : 'Accept & Start'}</span>
                   </button>
                 )}
 

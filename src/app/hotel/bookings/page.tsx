@@ -236,6 +236,7 @@ function BookingsContent() {
       roomTypeId: r.roomTypeId,
       baseRate: r.roomType?.baseRate || (roomTypes.find((t: any) => t.id === r.roomTypeId)?.baseRate) || 3500,
       status: r.status,
+      housekeepingStatus: r.housekeepingStatus,
     }));
   }, [rooms, roomTypes]);
 

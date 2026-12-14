@@ -151,6 +151,22 @@ export async function POST(request: NextRequest) {
         data: { status: 'CHECKED_OUT', dueAmount: summary.balance, wifiStatus: 'EXPIRED' },
       });
       await tx.room.update({ where: { id: checkIn.roomId }, data: { status: 'AVAILABLE', housekeepingStatus: 'DIRTY' } });
+      const existingHkTask = await tx.housekeepingTask.findFirst({
+        where: { roomId: checkIn.roomId, status: { in: ['PENDING', 'IN_PROGRESS'] } },
+        select: { id: true },
+      });
+      if (!existingHkTask) {
+        await tx.housekeepingTask.create({
+          data: {
+            propertyId,
+            roomId: checkIn.roomId,
+            taskType: 'CLEANING',
+            priority: 'HIGH',
+            status: 'PENDING',
+            remarks: `Post-checkout cleaning (${roomLabel})`,
+          },
+        });
+      }
       await tx.roomPortalSession.updateMany({
         where: { roomId: checkIn.roomId, guestId: checkIn.guestId, isActive: true },
         data: { isActive: false, logoutAt: new Date(), expiresAt: new Date() },

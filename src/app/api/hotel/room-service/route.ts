@@ -19,8 +19,10 @@ export async function GET(request: NextRequest) {
     const dateParam = searchParams.get('date');
     const status = searchParams.get('status');
 
-    let orgId = session?.organizationId || wtUser?.organizationId || (wtUser?.property as any)?.organizationId || null;
-    let basePropertyId = paramPropertyId || session?.propertyId || wtUser?.propertyId || null;
+    const orgId = session?.organizationId || wtUser?.organizationId || (wtUser?.property as any)?.organizationId || null;
+    const isSuperAdmin = session?.role === 'SUPER_ADMIN';
+
+    let resolvedPropertyId: string | null = null;
 
     if (paramPropertyCode) {
       const codeProp = await prisma.property.findFirst({
@@ -30,38 +32,37 @@ export async function GET(request: NextRequest) {
             { code: paramPropertyCode.toUpperCase() },
             { code: paramPropertyCode.toLowerCase() },
           ],
+          ...(orgId && !isSuperAdmin ? { organizationId: orgId } : {}),
         },
-        select: { id: true, organizationId: true },
+        select: { id: true },
       });
-      if (codeProp) {
-        basePropertyId = basePropertyId || codeProp.id;
-        if (!orgId) orgId = codeProp.organizationId;
+      if (codeProp) resolvedPropertyId = codeProp.id;
+    } else if (
+      paramPropertyId &&
+      paramPropertyId !== 'all' &&
+      paramPropertyId !== 'null' &&
+      paramPropertyId !== 'undefined'
+    ) {
+      if (orgId && !isSuperAdmin) {
+        const prop = await prisma.property.findFirst({
+          where: { id: paramPropertyId, organizationId: orgId },
+          select: { id: true },
+        });
+        if (prop) resolvedPropertyId = prop.id;
+      } else {
+        resolvedPropertyId = paramPropertyId;
       }
     }
 
-    if (!orgId && basePropertyId) {
-      const p = await prisma.property.findUnique({
-        where: { id: basePropertyId },
-        select: { organizationId: true },
-      });
-      if (p) orgId = p.organizationId;
+    if (!resolvedPropertyId) {
+      resolvedPropertyId =
+        session?.propertyId ||
+        wtUser?.propertyId ||
+        (session ? await resolveAdminProperty(session, prisma) : null);
     }
 
-    let propertyIds: string[] = [];
-    if (orgId) {
-      const orgProps = await prisma.property.findMany({
-        where: { organizationId: orgId },
-        select: { id: true },
-      });
-      propertyIds = orgProps.map((p) => p.id);
-    } else if (basePropertyId) {
-      propertyIds = [basePropertyId];
-    } else if (session) {
-      const adminProp = await resolveAdminProperty(session, prisma);
-      if (adminProp) propertyIds = [adminProp];
-    }
-
-    if (propertyIds.length === 0) return apiError(new Error('No property context'), 400);
+    if (!resolvedPropertyId) return apiError(new Error('No property context'), 400);
+    const propertyIds = [resolvedPropertyId];
 
     // Resolve status filter
     let statusFilter: any = undefined;
@@ -75,7 +76,7 @@ export async function GET(request: NextRequest) {
         statusFilter = status;
       }
     } else {
-      statusFilter = { notIn: ['COMPLETED', 'PAID', 'SETTLED', 'CANCELLED', 'DELIVERED'] };
+      statusFilter = { notIn: ['COMPLETED', 'PAID', 'SETTLED', 'CANCELLED'] };
     }
 
     // Date filter — default today unless date=all or querying active/pending unfulfilled orders
@@ -410,14 +411,51 @@ export async function PATCH(request: NextRequest) {
       },
     });
 
-    // ── Generate KOT ticket for Kitchen Display when order is accepted/preparing ──
-    if (status === 'PREPARING' || status === 'CONFIRMED' || status === 'KOT_RUNNING') {
+    // ── Sync / Generate KOT ticket for Kitchen Display ──
+    const KOT_SYNC_MAP: Record<string, string> = {
+      CONFIRMED: 'NEW',
+      PENDING: 'NEW',
+      OPEN: 'NEW',
+      PREPARING: 'PREPARING',
+      IN_PROGRESS: 'PREPARING',
+      KOT_RUNNING: 'PREPARING',
+      READY: 'READY',
+      SERVED: 'SERVED',
+      DELIVERED: 'SERVED',
+      COMPLETED: 'SERVED',
+      CANCELLED: 'CANCELLED',
+    };
+    const kotTargetStatus = status ? KOT_SYNC_MAP[String(status).toUpperCase()] : undefined;
+
+    if (kotTargetStatus) {
       try {
         const existingKot = await (prisma as any).kotTicket.findFirst({
           where: { orderId: targetId }
         });
 
-        if (!existingKot) {
+        if (existingKot) {
+          if (existingKot.status !== kotTargetStatus) {
+            await (prisma as any).kotTicket.update({
+              where: { id: existingKot.id },
+              data: { status: kotTargetStatus },
+            });
+            if (['PREPARING', 'READY', 'SERVED', 'CANCELLED'].includes(kotTargetStatus)) {
+              await (prisma as any).kotItem.updateMany({
+                where: { kotId: existingKot.id, status: { not: 'CANCELLED' } },
+                data: { status: kotTargetStatus },
+              });
+            }
+            await (prisma as any).kotStatusLog.create({
+              data: {
+                kotId: existingKot.id,
+                oldStatus: existingKot.status,
+                newStatus: kotTargetStatus,
+                changedBy: (session as any)?.user?.name || (session as any)?.name || 'Front Desk',
+                remarks: 'Synced from Room Service / Notifications',
+              },
+            });
+          }
+        } else if (['NEW', 'PREPARING'].includes(kotTargetStatus)) {
           const fullOrder = await prisma.posOrder.findFirst({
             where: { deletedAt: null, id: targetId },
             include: {
@@ -437,20 +475,21 @@ export async function PATCH(request: NextRequest) {
                 propertyId: fullOrder.propertyId,
                 outletId: fullOrder.outletId,
                 tableNo: fullOrder.tableNo || 'Room Service',
-                status: 'NEW', // arrives in NEW ORDERS on Kitchen Display!
+                roomId: fullOrder.roomId || null,
+                status: kotTargetStatus,
                 items: {
                   create: fullOrder.items.map((it: any) => ({
                     orderItemId: it.id,
                     productId: it.productId,
                     itemName: it.product?.name || 'Dish Item',
                     quantity: it.quantity,
-                    status: 'NEW',
+                    status: kotTargetStatus,
                   }))
                 },
                 statusLogs: {
                   create: {
                     oldStatus: 'PENDING',
-                    newStatus: 'NEW',
+                    newStatus: kotTargetStatus,
                     changedBy: (session as any)?.user?.name || (session as any)?.name || 'Front Desk',
                     remarks: 'Order accepted by Front Desk and sent to Kitchen Display',
                   }
@@ -460,7 +499,7 @@ export async function PATCH(request: NextRequest) {
           }
         }
       } catch (kotErr) {
-        console.error('[Room Service] Failed to create KOT ticket for kitchen display:', kotErr);
+        console.error('[Room Service] Failed to sync KOT ticket for kitchen display:', kotErr);
       }
     }
 

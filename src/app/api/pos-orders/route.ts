@@ -681,43 +681,108 @@ export async function GET(request: NextRequest) {
       statusFilter = status;
     }
 
-    // Room Service / In-Room Order matching: Match by roomId, tableNo ('Room 101' / '101'), folioId, or bookingId
+    // Room Service / In-Room Order matching: Match ONLY active-stay orders (never checked-out / closed folios)
     let roomWhereClause: any = null;
     if (roomId || roomNo || bookingId || folioId) {
       const orList: any[] = [];
-      if (roomId) orList.push({ roomId });
-      if (folioId) orList.push({ folioId });
-      if (roomNo) {
-        orList.push({ tableNo: roomNo });
-        orList.push({ tableNo: `Room ${roomNo}` });
-        orList.push({ tableNo: `Room #${roomNo}` });
-        orList.push({ tableNo: `Room - ${roomNo}` });
-      }
+      let stayStart: Date | null = null;
+      let activeFolioIds: string[] = [];
+
       if (bookingId) {
         try {
           const res = await prisma.reservation.findFirst({
             where: { deletedAt: null, id: bookingId },
             include: { folios: true, checkIns: true }
           });
-          if (res?.folios?.length) {
-            const fIds = res.folios.map(f => f.id);
-            orList.push({ folioId: { in: fIds } });
+          if (!res || res.status === 'CHECKED_OUT') {
+            return apiResponse([], 'POS Orders fetched successfully');
           }
-          if (res?.assignedRoomId) {
-            orList.push({ roomId: res.assignedRoomId });
+          const openFolios = (res.folios || []).filter((f: any) => f.status === 'OPEN');
+          if (res.folios?.length && openFolios.length === 0) {
+            return apiResponse([], 'POS Orders fetched successfully');
           }
-          if (res?.checkIns?.length) {
-            const cRoomIds = res.checkIns.map(c => c.roomId).filter(Boolean) as string[];
+          activeFolioIds = openFolios.map((f: any) => f.id);
+          const ciTime = (res.checkIns?.[0] as any)?.checkedInAt;
+          stayStart = ciTime ? new Date(ciTime) : (res.arrivalDate ? new Date(res.arrivalDate) : null);
+
+          if (activeFolioIds.length > 0) {
+            orList.push({ folioId: { in: activeFolioIds } });
+          }
+          if (res.assignedRoomId) {
+            orList.push({ roomId: res.assignedRoomId, folioId: null });
+          }
+          if (res.checkIns?.length) {
+            const cRoomIds = res.checkIns.map((c: any) => c.roomId).filter(Boolean) as string[];
             if (cRoomIds.length) {
-              orList.push({ roomId: { in: cRoomIds } });
+              orList.push({ roomId: { in: cRoomIds }, folioId: null });
             }
           }
         } catch (e) {
           console.warn('[API GET /api/pos-orders] Failed to lookup booking folios:', e);
         }
+      } else if (folioId) {
+        const f = await prisma.folio.findFirst({
+          where: { id: folioId, deletedAt: null },
+          select: { id: true, status: true },
+        });
+        if (!f || f.status !== 'OPEN') {
+          return apiResponse([], 'POS Orders fetched successfully');
+        }
+        activeFolioIds = [f.id];
+        orList.push({ folioId: f.id });
+      } else if (roomId || roomNo) {
+        // Resolve the currently ACTIVE check-in for this room so checked-out guests' orders never leak
+        const targetRoom = await prisma.room.findFirst({
+          where: {
+            ...(roomId ? { id: roomId } : { roomNumber: String(roomNo) }),
+            ...(where.propertyId ? { propertyId: where.propertyId } : {}),
+          },
+          select: { id: true },
+        });
+        if (targetRoom) {
+          const activeCheckIn = await prisma.checkIn.findFirst({
+            where: { roomId: targetRoom.id, status: 'ACTIVE' },
+            include: {
+              reservation: {
+                include: { folios: { where: { status: 'OPEN', deletedAt: null } } },
+              },
+            },
+            orderBy: { checkedInAt: 'desc' },
+          });
+          if (!activeCheckIn) {
+            return apiResponse([], 'POS Orders fetched successfully');
+          }
+          stayStart = activeCheckIn.checkedInAt ? new Date(activeCheckIn.checkedInAt) : null;
+          activeFolioIds = (activeCheckIn.reservation?.folios || []).map((f: any) => f.id);
+        }
       }
+
+      if (roomId) orList.push({ roomId, folioId: null });
+      if (roomNo) {
+        orList.push({ tableNo: roomNo, folioId: null });
+        orList.push({ tableNo: `Room ${roomNo}`, folioId: null });
+        orList.push({ tableNo: `Room #${roomNo}`, folioId: null });
+        orList.push({ tableNo: `Room - ${roomNo}`, folioId: null });
+      }
+      if (activeFolioIds.length > 0 && !orList.some((c) => c.folioId)) {
+        orList.push({ folioId: { in: activeFolioIds } });
+      }
+
       if (orList.length > 0) {
-        roomWhereClause = { OR: orList };
+        roomWhereClause = {
+          OR: orList,
+          ...(stayStart ? { createdAt: { gte: stayStart } } : {}),
+          AND: [
+            {
+              OR: [
+                { folioId: null },
+                ...(activeFolioIds.length > 0
+                  ? [{ folioId: { in: activeFolioIds } }]
+                  : [{ folio: { status: 'OPEN' } }]),
+              ],
+            },
+          ],
+        };
       }
     }
 
