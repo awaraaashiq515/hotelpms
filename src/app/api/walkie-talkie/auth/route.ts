@@ -25,12 +25,14 @@ export async function POST(request: Request) {
     const phoneWithoutCountry = cleanPhone.replace(/^\+\d{1,3}/, '')
 
     // Search for existing user in POS User table
+    // Exact matches only. `endsWith` was matching on a phone-number suffix, so
+    // a short national number could authenticate as whichever staff member
+    // happened to share that ending.
     let posUser = await prisma.user.findFirst({
       where: {
         OR: [
           { phone: cleanPhone },
-          { phone: phoneWithoutCountry },
-          { phone: { endsWith: phoneWithoutCountry } }
+          { phone: phoneWithoutCountry }
         ]
       },
       include: {
