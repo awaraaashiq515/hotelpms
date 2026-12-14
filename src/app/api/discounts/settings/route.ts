@@ -3,6 +3,10 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 
+// Roles that may see or change the manager override PIN and discount limits.
+const DISCOUNT_ADMIN_ROLES = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'HOTEL_ADMIN', 'RESTAURANTS_ADMIN', 'HOTEL_MANAGER'];
+const roleOf = (session: any) => String(session?.role || session?.roleName || '');
+
 /**
  * GET /api/discounts/settings
  * Fetch discount control settings for the property.
@@ -51,6 +55,10 @@ export async function GET(request: NextRequest) {
 
     const { organizationId: _organizationId, ...safeProperty } = property;
     void _organizationId;
+    if (!DISCOUNT_ADMIN_ROLES.includes(roleOf(session))) {
+      // Front-desk / cashier roles only need the limits, never the PIN itself.
+      safeProperty.managerDiscountPin = null;
+    }
 
     return apiResponse(safeProperty, 'Discount settings fetched');
   } catch (error: any) {
@@ -68,6 +76,9 @@ export async function PUT(request: NextRequest) {
     const session = await getSession();
     if (!session) {
       return apiError(new Error('Unauthorized'), 401);
+    }
+    if (!DISCOUNT_ADMIN_ROLES.includes(roleOf(session))) {
+      return apiError(new Error('Only an admin or manager can change discount settings.'), 403);
     }
     const body = await request.json();
     const {
