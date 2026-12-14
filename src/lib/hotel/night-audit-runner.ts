@@ -5,6 +5,7 @@
  * from guesses, and the audit never ran by itself).
  */
 import { prisma } from '@/lib/prisma';
+import { isPlannedStayRentLine } from './stay-posting';
 import { getCanonicalHotelStatus, getHotelBusinessDate } from '@/lib/hotel/room-status-service';
 import { computeRoomGst } from '@/lib/hotel/gst-service';
 import { isComplimentaryStay, perNightRate } from '@/lib/hotel/folio-ledger';
@@ -69,9 +70,7 @@ async function runSteps(propertyId: string, action: string | undefined, stepKey:
       }
       // Nights up to the planned departure were already charged at check-in ("stay" posting).
       // Only nights after that (overstay) are charged here. Before: every night was charged twice.
-      const stayPosting = folio.transactions?.some((t: any) =>
-        t.txnType === 'DEBIT' && ((t.sourceRefId || '').startsWith('stay:') || /^room rent \(/i.test(t.description || ''))
-      );
+      const stayPosting = folio.transactions?.some((t: any) => isPlannedStayRentLine(t));
       const plannedDeparture = ci.reservation?.departureDate ? new Date(ci.reservation.departureDate) : null;
       const coveredUntil = stayPosting && plannedDeparture
         ? new Date(plannedDeparture.getFullYear(), plannedDeparture.getMonth(), plannedDeparture.getDate())
