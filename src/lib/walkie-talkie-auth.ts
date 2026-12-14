@@ -2,7 +2,13 @@ import { jwtVerify, SignJWT } from 'jose'
 import { prisma } from './prisma'
 import { getJwtKey } from './jwt-secret'
 
-const FIREBASE_MOCK_MODE = process.env.FIREBASE_MOCK_MODE === 'true'
+/**
+ * Mock verification is a development convenience and must never be reachable in
+ * production. It is gated on NODE_ENV as well as the flag, so setting
+ * FIREBASE_MOCK_MODE on a production host does nothing.
+ */
+const MOCK_ALLOWED =
+  process.env.NODE_ENV !== 'production' && process.env.FIREBASE_MOCK_MODE === 'true'
 
 function getKey() {
   // Security: no public fallback secret in production (see lib/jwt-secret.ts)
@@ -20,13 +26,25 @@ export type WTTokenPayload = {
  * In MOCK mode, it accepts any valid phone number starting with '+' as the token itself.
  */
 export async function verifyFirebaseToken(token: string): Promise<{ phone: string; name?: string } | null> {
-  if (FIREBASE_MOCK_MODE || !process.env.FIREBASE_SERVICE_ACCOUNT_KEY) {
-    console.log(`[Firebase Mock Auth] Verifying mock token: ${token}`);
+  // Development only, and only when explicitly asked for. The token still has
+  // to look like a phone number; there is no default user to fall back to.
+  if (MOCK_ALLOWED) {
+    console.warn('[Firebase Mock Auth] Development mock verification in use');
     if (token && token.startsWith('+')) {
       return { phone: token, name: 'WT Staff Member' };
     }
-    // Return default mock user if no phone matches
-    return { phone: '+919999999999', name: 'WT Default Staff' };
+    return null;
+  }
+
+  // Fail closed. Without a service account this cannot verify anything, and
+  // treating an unverifiable token as valid would hand out a 30-day session to
+  // anyone who knows a staff phone number.
+  if (!process.env.FIREBASE_SERVICE_ACCOUNT_KEY) {
+    console.error(
+      '[Firebase Auth] FIREBASE_SERVICE_ACCOUNT_KEY is not set; refusing to verify tokens. ' +
+        'Walkie-talkie sign-in is disabled until it is configured.',
+    );
+    return null;
   }
 
   try {
