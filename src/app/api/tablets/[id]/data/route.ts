@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiError, apiResponse } from '@/lib/api-utils';
+import { scrubPropertySecrets } from '@/lib/property-secrets';
 
 // Public API — no session required, only valid tablet ID is needed.
 export async function GET(
@@ -96,7 +97,7 @@ export async function GET(
       })
     ]);
 
-    return apiResponse({ products, categories, tables, property: tablet.property, waiter, websiteSettings, activeOrders, waiterCalls });
+    return apiResponse(scrubPropertySecrets({ products, categories, tables, property: tablet.property, waiter, websiteSettings, activeOrders, waiterCalls }));
   } catch (error) {
     return apiError(error);
   }

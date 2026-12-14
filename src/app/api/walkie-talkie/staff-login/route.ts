@@ -1,5 +1,5 @@
-import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { secureJson } from '@/lib/secure-json'
 import { signWTToken } from '@/lib/walkie-talkie-auth'
 import { encrypt, slugify } from '@/lib/session'
 import { cookies } from 'next/headers'
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
       })
 
       if (!posUser || !posUser.isActive) {
-        return NextResponse.json({ message: 'Staff account not found or inactive.' }, { status: 404 })
+        return secureJson({ message: 'Staff account not found or inactive.' }, { status: 404 })
       }
 
       // Update WT status to online
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
       }
 
       const { passwordHash, twoFactorSecret, twoFactorBackupCodes, ...safeUser } = posUser as any
-      return NextResponse.json({
+      return secureJson({
         wtToken,
         portalRedirect,
         user: { ...safeUser, designation: staffDesignation || posUser.role?.name || 'Staff' },
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
 
     // ── Standard login with username/password ──────────────────────────────
     if (!username || !password) {
-      return NextResponse.json({ message: 'Username/Email and password are required.' }, { status: 400 })
+      return secureJson({ message: 'Username/Email and password are required.' }, { status: 400 })
     }
 
     // ── Support both Username AND real Email ──
@@ -80,7 +80,7 @@ export async function POST(request: Request) {
     })
 
     if (!posUser) {
-      return NextResponse.json(
+      return secureJson(
         { message: `Staff member not found. Check your username/email or contact your manager.` },
         { status: 404 }
       )
@@ -101,7 +101,7 @@ export async function POST(request: Request) {
     // Verify password hash
     const isMatch = await bcrypt.compare(password, posUser.passwordHash)
     if (!isMatch) {
-      return NextResponse.json({ message: 'Invalid username or password.' }, { status: 401 })
+      return secureJson({ message: 'Invalid username or password.' }, { status: 401 })
     }
 
     // Update WT status to online
@@ -179,7 +179,7 @@ export async function POST(request: Request) {
       portalRedirect = `/security-portal/${userPropCode}`
     }
 
-    return NextResponse.json({
+    return secureJson({
       wtToken,      // for Socket.IO
       portalRedirect,   // null = stay on staff-portal, string = go to that URL
       user: {
@@ -197,6 +197,6 @@ export async function POST(request: Request) {
     })
   } catch (error: any) {
     console.error('[WT Staff Login Route] Error:', error)
-    return NextResponse.json({ message: 'Internal server error.', error: error.message }, { status: 500 })
+    return secureJson({ message: 'Internal server error.', error: error.message }, { status: 500 })
   }
 }

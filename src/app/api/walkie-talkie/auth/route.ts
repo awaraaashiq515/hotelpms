@@ -1,5 +1,5 @@
-import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { secureJson } from '@/lib/secure-json'
 import { verifyFirebaseToken, signWTToken } from '@/lib/walkie-talkie-auth'
 
 export async function POST(request: Request) {
@@ -8,13 +8,13 @@ export async function POST(request: Request) {
     const { firebaseToken, phone, name } = body
 
     if (!firebaseToken) {
-      return NextResponse.json({ message: 'Firebase token is required.' }, { status: 400 })
+      return secureJson({ message: 'Firebase token is required.' }, { status: 400 })
     }
 
     // Verify token with Firebase
     const verified = await verifyFirebaseToken(firebaseToken)
     if (!verified) {
-      return NextResponse.json({ message: 'Invalid or expired Firebase token.' }, { status: 401 })
+      return secureJson({ message: 'Invalid or expired Firebase token.' }, { status: 401 })
     }
 
     const verifiedPhone = verified.phone
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     })
 
     if (!posUser) {
-      return NextResponse.json(
+      return secureJson(
         { message: `Phone number ${verifiedPhone} is not registered in the POS system. Please contact your manager.` },
         { status: 404 }
       )
@@ -67,12 +67,12 @@ export async function POST(request: Request) {
     // Return token and user details (omitting sensitive password hashes)
     const { passwordHash, twoFactorSecret, twoFactorBackupCodes, ...safeUser } = posUser as any
 
-    return NextResponse.json({
+    return secureJson({
       token,
       user: safeUser
     })
   } catch (error: any) {
     console.error('[WT Auth Route] Error:', error)
-    return NextResponse.json({ message: 'Internal server error.', error: error.message }, { status: 500 })
+    return secureJson({ message: 'Internal server error.', error: error.message }, { status: 500 })
   }
 }

@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { secureJson } from '@/lib/secure-json';
 
 async function authenticateWiFi(roomNumber: string, password: string, propertyCode?: string | null) {
   const cleanRoom = roomNumber.trim();
@@ -100,7 +101,7 @@ export async function POST(request: NextRequest) {
     const { roomNumber, password, propertyCode } = body;
 
     if (!roomNumber || !password) {
-      return NextResponse.json({
+      return secureJson({
         success: false,
         authenticated: false,
         message: 'Missing roomNumber or password parameters.'
@@ -108,14 +109,14 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await authenticateWiFi(roomNumber, password, propertyCode);
-    return NextResponse.json({
+    return secureJson({
       success: true,
       ...result
     });
 
   } catch (error: any) {
     console.error('[WiFi AUTH POST ERROR]:', error);
-    return NextResponse.json({
+    return secureJson({
       success: false,
       authenticated: false,
       message: 'Internal server error during authentication.'
@@ -131,7 +132,7 @@ export async function GET(request: NextRequest) {
     const propertyCode = searchParams.get('propertyCode');
 
     if (!roomNumber || !password) {
-      return NextResponse.json({
+      return secureJson({
         success: false,
         authenticated: false,
         message: 'Missing roomNumber or password query parameters.'
@@ -139,14 +140,14 @@ export async function GET(request: NextRequest) {
     }
 
     const result = await authenticateWiFi(roomNumber, password, propertyCode);
-    return NextResponse.json({
+    return secureJson({
       success: true,
       ...result
     });
 
   } catch (error: any) {
     console.error('[WiFi AUTH GET ERROR]:', error);
-    return NextResponse.json({
+    return secureJson({
       success: false,
       authenticated: false,
       message: 'Internal server error during authentication.'

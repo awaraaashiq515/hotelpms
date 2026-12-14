@@ -43,3 +43,18 @@ describe('withoutPropertySecrets', () => {
   });
   it('passes null through', () => { expect(withoutPropertySecrets(null)).toBeNull(); });
 });
+
+import { scrubPropertySecrets } from '@/lib/property-secrets';
+describe('scrubPropertySecrets', () => {
+  it('removes credential columns at any depth and keeps dates', () => {
+    const d = new Date('2026-12-14T00:00:00Z');
+    const out: any = scrubPropertySecrets({
+      user: { name: 'hk', property: { name: 'H', gmailAppPassword: 'x', metaAccessToken: 'y' } },
+      reservations: [{ id: 1, at: d, property: { name: 'H', twilioAuthToken: 'z', whatsAppApiKey: 'k' } }],
+    });
+    expect(out.user.property).toEqual({ name: 'H' });
+    expect(out.reservations[0].property).toEqual({ name: 'H' });
+    expect(out.reservations[0].at).toBe(d);
+    expect(JSON.stringify(out)).not.toMatch(/gmailAppPassword|metaAccessToken|twilioAuthToken|whatsAppApiKey/);
+  });
+});

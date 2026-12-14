@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { secureJson } from '@/lib/secure-json'
 import bcrypt from 'bcryptjs'
 import { signWTToken } from '@/lib/walkie-talkie-auth'
 
@@ -8,7 +9,7 @@ export async function POST(request: NextRequest) {
     const { username, password, propertyCode } = await request.json()
 
     if (!username || !password) {
-      return NextResponse.json({ message: 'Username and password are required.' }, { status: 400 })
+      return secureJson({ message: 'Username and password are required.' }, { status: 400 })
     }
 
     const email = `${username.toLowerCase().trim()}@pos-staff.local`
@@ -24,19 +25,19 @@ export async function POST(request: NextRequest) {
     })
 
     if (!posUser) {
-      return NextResponse.json({ message: 'Invalid username or password.' }, { status: 401 })
+      return secureJson({ message: 'Invalid username or password.' }, { status: 401 })
     }
 
     // Verify password
     const isMatch = await bcrypt.compare(password, posUser.passwordHash)
     if (!isMatch) {
-      return NextResponse.json({ message: 'Invalid username or password.' }, { status: 401 })
+      return secureJson({ message: 'Invalid username or password.' }, { status: 401 })
     }
 
     // Check designation — only allow Housekeeper
     const designation = posUser.staffMember?.designation || posUser.role?.name || ''
     if (!designation.toLowerCase().includes('housekeeper')) {
-      return NextResponse.json({
+      return secureJson({
         message: 'Access denied. This portal is only for Housekeeping staff.'
       }, { status: 403 })
     }
@@ -46,7 +47,7 @@ export async function POST(request: NextRequest) {
 
     const { passwordHash, twoFactorSecret, twoFactorBackupCodes, ...safeUser } = posUser as any
 
-    return NextResponse.json({
+    return secureJson({
       wtToken,
       user: {
         ...safeUser,
@@ -55,6 +56,6 @@ export async function POST(request: NextRequest) {
     })
   } catch (error: any) {
     console.error('[Housekeeper Login]', error)
-    return NextResponse.json({ message: 'Internal server error.' }, { status: 500 })
+    return secureJson({ message: 'Internal server error.' }, { status: 500 })
   }
 }
