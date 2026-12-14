@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { splitAdvanceByMode, isCashCredit } from '@/lib/hotel/advance-mode';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -212,8 +213,15 @@ export async function GET(request: NextRequest) {
       } else {
         const creditTransactions = inv.folio?.transactions.filter((t) => t.txnType === 'CREDIT' || t.creditAmount > 0) || [];
         creditTransactions.forEach((t) => {
-          const desc = (t.description || '').toUpperCase();
-          if (desc.includes('CASH')) cashPaid += t.creditAmount;
+          // Older advance lines carry no mode; read it from the booking note (E2E-17)
+          if (/^Advance Deposit Payment$/i.test((t.description || '').trim())) {
+            splitAdvanceByMode(t.creditAmount, (reservation as any)?.addOnNotes).forEach((p) => {
+              if (p.mode === 'CASH') cashPaid += p.amount;
+              else onlinePaid += p.amount;
+            });
+            return;
+          }
+          if (isCashCredit(t.description)) cashPaid += t.creditAmount;
           else onlinePaid += t.creditAmount;
         });
       }
@@ -375,8 +383,22 @@ export async function GET(request: NextRequest) {
         dueBalance,
         paymentStatus: isComplimentary ? 'COMPLIMENTARY' : 'PROFORMA',
         paymentMode: totalPaid > 0 ? 'PARTIAL' : 'UNPAID',
-        cashPaid: 0,
-        onlinePaid: totalPaid,
+        ...(() => {
+          // Split the in-house guest's payments by mode instead of calling them all online (E2E-17)
+          let cash = 0;
+          for (const t of folio.transactions || []) {
+            if (!(t.creditAmount > 0)) continue;
+            if (/^Advance Deposit Payment$/i.test((t.description || '').trim())) {
+              cash += splitAdvanceByMode(t.creditAmount, (reservation as any)?.addOnNotes)
+                .filter((p) => p.mode === 'CASH')
+                .reduce((a, p) => a + p.amount, 0);
+            } else if (isCashCredit(t.description)) {
+              cash += t.creditAmount;
+            }
+          }
+          cash = Math.min(cash, totalPaid);
+          return { cashPaid: cash, onlinePaid: Math.max(0, totalPaid - cash) };
+        })(),
         invoiceCategory: 'PROFORMA_INTERIM_BILL',
         folioStatus: 'OPEN',
         isProforma: true,

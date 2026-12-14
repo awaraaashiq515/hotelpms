@@ -49,6 +49,12 @@ import {
 import { toast } from 'sonner';
 import { validateGstin } from '@/lib/hotel/gst-validation';
 
+
+const UNBOOKABLE_ROOM_STATUSES = new Set(['OCCUPIED', 'MAINTENANCE', 'OUT_OF_ORDER', 'OOO', 'BLOCKED']);
+function firstBookableRoom<T extends { status?: string | null }>(rooms: T[]): T | undefined {
+  return rooms.find((r) => !UNBOOKABLE_ROOM_STATUSES.has(String(r.status || '').toUpperCase()));
+}
+
 export interface RoomOption {
   id: string;
   roomNumber: string;
@@ -855,14 +861,16 @@ export function QuickReservationModal({
         if (found) {
           setSelectedRoomId(found.id);
           setRatePerNight(found.baseRate || 3500);
-        } else if (roomsList.length > 0) {
-          setSelectedRoomId(roomsList[0].id);
-          setRatePerNight(roomsList[0].baseRate || 3500);
+        } else {
+          const free = firstBookableRoom(roomsList);
+          setSelectedRoomId(free?.id || '');
+          if (free) setRatePerNight(free.baseRate || 3500);
         }
-      } else if (roomsList.length > 0) {
-        const first = roomsList[0];
-        setSelectedRoomId(first.id);
-        setRatePerNight(first.baseRate || 3500);
+      } else {
+        // Never pre-select an occupied or blocked room for a new booking (E2E-01)
+        const first = firstBookableRoom(roomsList);
+        setSelectedRoomId(first?.id || '');
+        if (first) setRatePerNight(first.baseRate || 3500);
       }
 
       // ── Auto-fill from OTA / Email Booking + Run Gemini AI ──

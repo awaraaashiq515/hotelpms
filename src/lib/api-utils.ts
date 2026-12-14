@@ -1,3 +1,4 @@
+import { scrubPropertySecrets } from '@/lib/property-secrets';
 import { NextResponse } from 'next/server'
 import { ZodError } from 'zod'
 
@@ -9,15 +10,28 @@ export type ApiResponse<T = any> = {
 }
 
 // Helper for standardizing successful API JSON responses
+/**
+ * Standard success response. Hotel credential columns (see PROPERTY_SECRET_FIELDS) are
+ * removed wherever a property record is nested in `data`, so a route that includes
+ * `property: true` cannot leak tokens or PINs to the browser.
+ */
 export function apiResponse<T>(data: T, message: string = 'Success', status: number = 200) {
   return NextResponse.json(
     {
       success: true,
       message,
-      data,
+      data: scrubPropertySecrets(data),
     },
     { status }
   )
+}
+
+/**
+ * Same as apiResponse but keeps credential columns. Only for the admin settings
+ * routes that edit those credentials and already check the caller's role.
+ */
+export function apiResponseWithSecrets<T>(data: T, message: string = 'Success', status: number = 200) {
+  return NextResponse.json({ success: true, message, data }, { status })
 }
 
 // Centralized error handler for API Routes

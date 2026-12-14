@@ -71,7 +71,7 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
   const [rating, setRating] = React.useState(0);
   const [ratingComments, setRatingComments] = React.useState('');
   const [settledInvoiceId, setSettledInvoiceId] = React.useState<string | null>(null);
-  const [sendWhatsApp, setSendWhatsApp] = React.useState(true);
+  const [sendWhatsApp, setSendWhatsApp] = React.useState(false);
   const [billsHidden, setBillsHidden] = React.useState(false);
 
   React.useEffect(() => {
@@ -238,7 +238,7 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
       // 2. Payment modes & active flags
       setSelectedModeId(null);
       setIsSettling(false);
-      setSendWhatsApp(true);
+      setSendWhatsApp(false);
       
       // 3. Customer states
       setShowAddCustomer(false);
@@ -410,22 +410,8 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
           return;
         }
 
-        const postResponse = await fetch('/api/hotel/room-charges', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            roomId: targetRoomId,
-            folioId: (bill as any).folioId || undefined,
-            amount: currentGrandTotal,
-            description: `Room Service Order ${bill.orderNo}`,
-            sourceRefId: bill.orderId || null,
-            propertyId: bill.propertyId || undefined
-          })
-        });
-        const postResult = await postResponse.json();
-        if (!postResult.success) {
-          throw new Error(postResult.message || 'Failed to post charges to the room bill.');
-        }
+        // /api/orders/checkout posts the bill to the room's open folio (roomId + PAY_LATER);
+        // the old extra call went to a non-existent /api/hotel/room-charges and blocked every room posting.
         activePaymentModeId = 'PAY_LATER';
       }
 
@@ -469,8 +455,9 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
       } else {
           alert(result.message || 'Settlement failed');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Settlement failed', err);
+      alert(err?.message ? `Settlement failed: ${err.message}` : 'Settlement failed. Please try again.');
     } finally {
       setIsSettling(false);
     }

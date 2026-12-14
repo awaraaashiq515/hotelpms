@@ -1,6 +1,7 @@
+import { scrubPropertySecrets } from '@/lib/property-secrets';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { apiResponse, apiError } from '@/lib/api-utils';
+import { apiResponse, apiResponseWithSecrets, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 
 export async function GET(request: NextRequest) {
@@ -62,9 +63,11 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
+    // Credentials only for the admin roles whose settings screens edit them
+    const canSeeSecrets = ['SUPER_ADMIN', 'RESTAURANTS_ADMIN', 'HOTEL_ADMIN', 'OWNER', 'ADMIN'].includes(String(session.role || ''));
     return NextResponse.json({
       success: true,
-      data: properties,
+      data: canSeeSecrets ? properties : scrubPropertySecrets(properties),
       message: 'Properties fetched successfully',
       package: packageInfo,
       activePropertyCount
@@ -697,7 +700,7 @@ export async function PUT(request: NextRequest) {
       },
     });
 
-    return apiResponse(updatedProperty, 'Property updated successfully');
+    return apiResponseWithSecrets(updatedProperty, 'Property updated successfully');
   } catch (error) {
     return apiError(error);
   }

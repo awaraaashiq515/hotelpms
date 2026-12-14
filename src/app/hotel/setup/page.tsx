@@ -85,7 +85,7 @@ export default function HotelSetupWizardPage() {
   const [checkoutPolicy, setCheckoutPolicy] = useState('');
   const [guestPortalEnabled, setGuestPortalEnabled] = useState(true);
   const [guestPortalPasswordMode, setGuestPortalPasswordMode] = useState('PHONE');
-  const [guestPortalDefaultPassword, setGuestPortalDefaultPassword] = useState('welcome@123');
+  const [guestPortalDefaultPassword, setGuestPortalDefaultPassword] = useState('');
   const [restaurantRoomChargingEnabled, setRestaurantRoomChargingEnabled] = useState(false);
   const [googleReviewUrl, setGoogleReviewUrl] = useState('');
   const [googlePlaceId, setGooglePlaceId] = useState('');
@@ -286,7 +286,7 @@ export default function HotelSetupWizardPage() {
         setCheckoutPolicy(p.checkoutPolicy || '');
         setGuestPortalEnabled(p.guestPortalEnabled !== false);
         setGuestPortalPasswordMode(p.guestPortalPasswordMode || 'PHONE');
-        setGuestPortalDefaultPassword(p.guestPortalDefaultPassword || 'welcome@123');
+        setGuestPortalDefaultPassword(p.guestPortalDefaultPassword || '');
         setRestaurantRoomChargingEnabled(p.restaurantRoomChargingEnabled === true);
 
         fetch(`/api/hotel/receipt-settings?propertyId=${encodeURIComponent(p.id)}`)

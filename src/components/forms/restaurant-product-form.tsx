@@ -100,6 +100,8 @@ export const RestaurantProductForm: React.FC<RestaurantProductFormProps> = ({
           if (issue.path[0]) fieldErrors[issue.path[0] as string] = issue.message;
         });
         setErrors(fieldErrors);
+        const messages = Object.values(fieldErrors);
+        if (messages.length) alert(`Please fix: ${messages.join(', ')}`);
       }
     }
   };
@@ -181,6 +183,12 @@ export const RestaurantProductForm: React.FC<RestaurantProductFormProps> = ({
               <option value="">Select Category</option>
               {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
             </select>
+            {errors.categoryId && <p className="text-[10px] text-red-500 font-bold uppercase ml-1">{errors.categoryId}</p>}
+            {categories.length === 0 && (
+              <p className="text-[10px] text-amber-600 font-bold ml-1">
+                No categories yet. <a href="/hotel/pos/categories" className="underline">Create one first</a>.
+              </p>
+            )}
           </div>
           <div className="space-y-1.5">
             <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Unit</label>

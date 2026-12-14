@@ -2135,7 +2135,7 @@ function BookingsContent() {
             <div className="rounded-3xl bg-[#0f172a]/40 border border-slate-800/80 overflow-hidden shadow-xl backdrop-blur-sm w-full">
               <div className="w-full">
                 {/* Mobile Card List (hidden on md+ desktop) */}
-                <div className="md:hidden divide-y divide-slate-800/70">
+                <div className="lg:hidden divide-y divide-slate-800/70">
                   {filteredBookings.length === 0 ? (
                     <div className="py-10 px-4 text-center text-slate-500 text-xs italic">
                       No reservations matches found for the selected date &amp; agent filters.
@@ -2290,7 +2290,7 @@ function BookingsContent() {
                   )}
                 </div>
 
-                <div className="hidden md:block overflow-x-auto">
+                <div className="hidden lg:block overflow-x-auto">
                   <table className="w-full table-fixed border-collapse text-left min-w-[900px]">
                     <thead>
                       <tr className="border-b border-slate-800/80 bg-slate-900/70 text-[10px] font-black uppercase tracking-wider text-slate-400">

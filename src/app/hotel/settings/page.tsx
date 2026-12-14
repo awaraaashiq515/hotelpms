@@ -244,7 +244,7 @@ export default function HotelSettingsPage() {
   // Guest Portal
   const [guestPortalEnabled, setGuestPortalEnabled] = useState(true);
   const [guestPortalPasswordMode, setGuestPortalPasswordMode] = useState<'PHONE' | 'CUSTOM'>('PHONE');
-  const [guestPortalDefaultPassword, setGuestPortalDefaultPassword] = useState('welcome@123');
+  const [guestPortalDefaultPassword, setGuestPortalDefaultPassword] = useState('');
 
   // Restaurant Room Billing
   const [restaurantRoomChargingEnabled, setRestaurantRoomChargingEnabled] = useState(false);
@@ -308,7 +308,7 @@ export default function HotelSettingsPage() {
           // Load guest portal settings
           setGuestPortalEnabled(p.guestPortalEnabled !== false);
           setGuestPortalPasswordMode(p.guestPortalPasswordMode || 'PHONE');
-          setGuestPortalDefaultPassword(p.guestPortalDefaultPassword || 'welcome@123');
+          setGuestPortalDefaultPassword(p.guestPortalDefaultPassword || '');
 
           // Load WiFi & House Rules Timings
           setHotelWifiName(p.hotelWifiName || '');
@@ -1169,7 +1169,7 @@ export default function HotelSettingsPage() {
                         type="text"
                         value={guestPortalDefaultPassword}
                         onChange={(e) => setGuestPortalDefaultPassword(e.target.value)}
-                        placeholder="e.g. welcome@123"
+                        placeholder="At least 8 characters, not easy to guess"
                         className={`${inputClass} pl-9`}
                       />
                     </div>

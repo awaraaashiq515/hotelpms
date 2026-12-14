@@ -298,7 +298,8 @@ export const HotelSidebar: React.FC = () => {
 
   // Detect mobile viewport
   React.useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    // Same breakpoint as the bottom navigation bar (lg), so tablets never show both
+    const checkMobile = () => setIsMobile(window.innerWidth < 1024);
     checkMobile();
     window.addEventListener('resize', checkMobile);
     return () => window.removeEventListener('resize', checkMobile);
@@ -498,7 +499,7 @@ export const HotelSidebar: React.FC = () => {
           transition-all duration-300 ease-in-out shrink-0
           ${isMobile
             ? `fixed top-0 left-0 ${isOpen ? 'w-[260px] translate-x-0' : 'w-[260px] -translate-x-full'}`
-            : `sticky top-0 left-0 ${isOpen ? 'w-[260px]' : 'w-[68px]'}`
+            : `max-lg:hidden sticky top-0 left-0 ${isOpen ? 'w-[260px]' : 'w-[68px]'}`
           }
         `}
       >

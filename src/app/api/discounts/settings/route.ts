@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { apiResponse, apiError } from '@/lib/api-utils';
+import { apiResponse, apiResponseWithSecrets, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 
 // Roles that may see or change the manager override PIN and discount limits.
@@ -131,7 +131,7 @@ export async function PUT(request: NextRequest) {
       },
     });
 
-    return apiResponse(updated, 'Discount settings updated successfully');
+    return apiResponseWithSecrets(updated, 'Discount settings updated successfully');
   } catch (error: any) {
     console.error('[Discount Settings PUT Error]:', error);
     return apiError(error, 500, 'Failed to update discount settings');
