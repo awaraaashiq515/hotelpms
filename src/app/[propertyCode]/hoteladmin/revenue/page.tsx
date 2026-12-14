@@ -9,6 +9,15 @@ import {
   CreditCard, Wallet, Banknote
 } from 'lucide-react';
 
+/** Bar width for a revenue stream: its share of the three streams (was fixed at 70% / 22% / 8%). */
+function streamShare(value: unknown, data: any): string {
+  const total = ['roomRevenue', 'fbRevenue', 'otherRevenue'].reduce((s, k) => s + (Number(data?.[k]) || 0), 0);
+  const v = Number(value) || 0;
+  if (total <= 0 || v <= 0) return '0%';
+  return `${Math.max(2, Math.round((v / total) * 100))}%`;
+}
+
+
 export default function HotelAdminRevenuePage() {
   const params = useParams();
   const propertyCode = (params?.propertyCode as string) || '';
@@ -189,7 +198,7 @@ export default function HotelAdminRevenuePage() {
                 </span>
               </div>
               <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <div className="h-full bg-amber-500 rounded-full" style={{ width: '70%' }} />
+                <div className="h-full bg-amber-500 rounded-full" style={{ width: streamShare(revenueData.roomRevenue, revenueData) }} />
               </div>
             </div>
 
@@ -203,7 +212,7 @@ export default function HotelAdminRevenuePage() {
                 </span>
               </div>
               <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <div className="h-full bg-orange-500 rounded-full" style={{ width: '22%' }} />
+                <div className="h-full bg-orange-500 rounded-full" style={{ width: streamShare(revenueData.fbRevenue, revenueData) }} />
               </div>
             </div>
 
@@ -217,7 +226,7 @@ export default function HotelAdminRevenuePage() {
                 </span>
               </div>
               <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                <div className="h-full bg-emerald-500 rounded-full" style={{ width: '8%' }} />
+                <div className="h-full bg-emerald-500 rounded-full" style={{ width: streamShare(revenueData.otherRevenue, revenueData) }} />
               </div>
             </div>
           </div>

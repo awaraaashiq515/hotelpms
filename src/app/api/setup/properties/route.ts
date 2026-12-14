@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
 import { getSession } from '@/lib/session'
+import { ORG_ADMIN_ROLES } from '@/lib/property-access'
 
 const propertySchema = z.object({
   organizationId: z.string().min(1, 'Organization ID is required'),
@@ -20,6 +21,16 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     const parsedData = propertySchema.parse(body)
+
+    // Before: anyone could create a property inside any organisation.
+    const session = await getSession();
+    if (!session) return apiError(new Error('Unauthorized'), 401);
+    if (session.role !== 'SUPER_ADMIN') {
+      const isOrgAdmin = ORG_ADMIN_ROLES.includes(session.role);
+      if (!isOrgAdmin || parsedData.organizationId !== session.organizationId) {
+        return apiError(new Error('Forbidden'), 403);
+      }
+    }
 
     const organization = await prisma.organization.findUnique({
       where: { id: parsedData.organizationId },
@@ -69,6 +80,11 @@ export async function POST(request: NextRequest) {
 export async function GET(request: NextRequest) {
   try {
     const session = await getSession();
+    // Before: with no session there was no organisation filter, so anyone could list
+    // every customer's properties. Signed-in users only.
+    if (!session) {
+      return apiError(new Error('Unauthorized'), 401);
+    }
     const { searchParams } = new URL(request.url);
     const organizationId = searchParams.get('organizationId');
 

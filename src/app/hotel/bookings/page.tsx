@@ -2401,7 +2401,7 @@ function BookingsContent() {
                           // A4: flag a guest who is still in-house past their booked departure date.
                           const isOverstay = b.status === 'CHECKED_IN' && depDate.getTime() < new Date().setHours(0, 0, 0, 0);
                           const overstayDays = isOverstay
-                            ? Math.max(1, Math.floor((new Date().setHours(0, 0, 0, 0) - depDate.getTime()) / 86400000))
+                            ? Math.max(1, Math.ceil((new Date().setHours(0, 0, 0, 0) - depDate.getTime()) / 86400000))
                             : 0;
 
                           if (isOverstay) {

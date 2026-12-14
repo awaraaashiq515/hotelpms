@@ -5,6 +5,7 @@ import { getSession } from '@/lib/session';
 import { getCanonicalHotelStatus, getHotelBusinessDate } from '@/lib/hotel/room-status-service';
 import { resolveAuthorizedPropertyId, PropertyAccessError } from '@/lib/property-access';
 import { executeNightAudit, lastAuditInfo, NIGHT_AUDIT_ROLES } from '@/lib/hotel/night-audit-runner';
+import { findBookingsMissingCheckIn } from '@/lib/hotel/checkin-repair';
 
 // Security: the hotel comes from the login, never from the address (was: any propertyId, or the
 // first hotel in the whole database when none was given).
@@ -94,6 +95,28 @@ export async function GET(request: NextRequest) {
         ratePostedToday: Boolean(hasPostedToday),
       };
     });
+
+    // 3b. In-house bookings with no check-in record (were invisible here and got no nightly rent).
+    //     Shown read-only; running the audit restores their check-in record (checkin-repair.ts).
+    const missingCheckIn = await findBookingsMissingCheckIn(propertyId as string);
+    for (const res of missingCheckIn) {
+      const folio = res.folios?.[0];
+      const rr = res.rooms?.find((x: any) => x.room) as any;
+      if (folio) pendingDuesTotal += Math.max(0, folio.closingBalance);
+      ratesPendingPostCount++;
+      checkInsWithStatus.push({
+        checkInId: `missing-${res.id}`,
+        guestName: `${res.guest?.firstName || ''} ${res.guest?.lastName || ''}`.trim() || 'Guest',
+        roomNumber: rr?.room?.roomNumber || 'N/A',
+        roomType: rr?.room?.roomType?.name || res.roomType?.name || 'Standard',
+        roomRate: rr?.ratePerNight || res.roomType?.baseRate || 0,
+        folioId: folio?.id || null,
+        folioNo: folio?.folioNo || 'N/A',
+        currentBalance: folio?.closingBalance || 0,
+        ratePostedToday: false,
+        missingCheckInRecord: true,
+      } as any);
+    }
 
     // 4. Pending No-Shows & Overdue Overstays
     const pendingNoShows = await prisma.reservation.findMany({

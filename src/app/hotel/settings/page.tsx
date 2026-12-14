@@ -600,7 +600,7 @@ export default function HotelSettingsPage() {
               <ol className="text-[10px] text-slate-300 space-y-1.5 list-decimal list-inside leading-relaxed">
                 <li>Go to <a href="https://myaccount.google.com/security" target="_blank" rel="noreferrer" className="text-indigo-400 underline font-bold">Google Account Security</a> and make sure <strong>2-Step Verification</strong> is ON.</li>
                 <li>Go to <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer" className="text-indigo-400 underline font-bold">Google App Passwords</a>.</li>
-                <li>Under App name, enter <strong>Gustflow Hotel</strong> and click <strong>Create</strong>.</li>
+                <li>Under App name, enter <strong>OrderMint PMS</strong> and click <strong>Create</strong>.</li>
                 <li>Google will show a 16-digit password (e.g. <code className="text-amber-300 bg-black/40 px-1 py-0.5 rounded">abcd efgh ijkl mnop</code>). Copy and paste it above.</li>
                 <li>Click <strong>⚡ Save & Sync Gmail Bookings Now</strong> below to import all reservations.</li>
               </ol>

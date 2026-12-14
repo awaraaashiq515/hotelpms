@@ -644,7 +644,12 @@ export async function POST(request: NextRequest) {
             expectedCheckoutAt: new Date(departureDate),
             status: 'ACTIVE',
           },
-        }).catch(() => null);
+        }).catch((err) => {
+          // Was silently ignored: the booking became "In-House" with no check-in record, so the
+          // night audit never posted its room rent. Log it; the night audit now repairs it.
+          console.error(`[bookings] check-in record could not be created for ${reservation.id} / room ${rmId}:`, err);
+          return null;
+        });
       }
 
       const folioNo = `FOL-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
@@ -1314,7 +1319,10 @@ export async function PATCH(request: NextRequest) {
               expectedCheckoutAt: updated.departureDate || new Date(Date.now() + 86400000),
               status: 'ACTIVE',
             }
-          }).catch(() => null);
+          }).catch((err) => {
+            console.error(`[bookings] check-in record could not be created for ${id} / room ${rmId}:`, err);
+            return null;
+          });
         }
       }
 

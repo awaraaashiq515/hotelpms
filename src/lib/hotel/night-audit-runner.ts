@@ -9,6 +9,7 @@ import { getCanonicalHotelStatus, getHotelBusinessDate } from '@/lib/hotel/room-
 import { computeRoomGst } from '@/lib/hotel/gst-service';
 import { isComplimentaryStay, perNightRate } from '@/lib/hotel/folio-ledger';
 import { refreshStoredTotals } from '@/lib/hotel/folio-service';
+import { repairMissingCheckIns } from '@/lib/hotel/checkin-repair';
 
 export const NIGHT_AUDIT_ROLES = ['SUPER_ADMIN', 'HOTEL_ADMIN', 'RESTAURANTS_ADMIN', 'ADMIN', 'OWNER', 'HOTEL_MANAGER', 'MANAGER', 'NIGHT_AUDITOR', 'GM'];
 
@@ -26,6 +27,11 @@ async function runSteps(propertyId: string, action: string | undefined, stepKey:
 
   // ACTION: POST_ROOM_RATES / RUN_ALL / RATE_POSTING
   if (action === 'POST_ROOM_RATES' || action === 'RUN_ALL' || stepKey === 'RATE_POSTING') {
+    // In-house bookings without a check-in record were invisible to the audit (no nightly rent).
+    const repair = await repairMissingCheckIns(propertyId);
+    for (const r of repair.repaired) logs.push(`Restored missing check-in record for booking ${r.bookingNo} so its room rent is posted`);
+    for (const r of repair.skipped) logs.push(`Could not restore check-in for booking ${r.bookingNo}: ${r.reason}`);
+
     const activeCheckIns = await prisma.checkIn.findMany({
       where: {
         status: 'ACTIVE',

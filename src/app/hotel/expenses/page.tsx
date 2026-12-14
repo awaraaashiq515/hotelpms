@@ -179,7 +179,7 @@ export default function ExpensesPage() {
           <div className="p-2 bg-violet-50 dark:bg-violet-950 rounded-xl"><TrendingDown size={18} className="text-violet-500" /></div>
           <div>
             <h3 className="font-bold text-sm section-heading text-gray-900 dark:text-white">Expense Records</h3>
-            <p className="text-[10px] text-gray-400 dark:text-slate-400 font-bold tracking-widest">{data?.total ?? 0} total · Page {data?.page ?? 1} of {data?.pages ?? 1}</p>
+            <p className="text-[10px] text-gray-400 dark:text-slate-400 font-bold tracking-widest">{data?.total ?? 0} total · Page {data?.page ?? 1} of {Math.max(1, data?.pages ?? 1)}</p>
           </div>
         </div>
 
@@ -256,7 +256,7 @@ export default function ExpensesPage() {
               className="px-4 py-2 text-xs font-bold uppercase disabled:opacity-30 hover:text-violet-600 dark:text-slate-300 transition-colors">
               ← Previous
             </button>
-            <span className="text-[10px] font-bold text-gray-400 dark:text-slate-500">Page {page} of {data?.pages}</span>
+            <span className="text-[10px] font-bold text-gray-400 dark:text-slate-500">Page {page} of {Math.max(1, data?.pages ?? 1)}</span>
             <button disabled={page >= (data?.pages ?? 1)} onClick={() => setPage(p => p + 1)}
               className="px-4 py-2 text-xs font-bold uppercase disabled:opacity-30 hover:text-violet-600 dark:text-slate-300 transition-colors">
               Next →

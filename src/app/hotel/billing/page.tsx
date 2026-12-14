@@ -30,6 +30,18 @@ import {
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 
+/** Amount a folio line counts for in the totals (matches lib/hotel/folio-ledger grossOf) */
+function lineGross(t: any): number {
+  return Math.round(Math.max(Number(t.debitAmount) || 0, Number(t.netAmount) || 0) * 100) / 100;
+}
+/** GST already inside a non-GST line (e.g. night-audit room charge) */
+function lineTaxInside(t: any): number {
+  if (String(t.sourceModule || '').toUpperCase() === 'GST') return 0;
+  const gross = lineGross(t);
+  return gross > (Number(t.debitAmount) || 0) ? Math.round((gross - (Number(t.debitAmount) || 0)) * 100) / 100 : 0;
+}
+
+
 function BillingContent() {
   const searchParams = useSearchParams();
   const resId = searchParams.get('resId') || '';
@@ -772,7 +784,11 @@ function BillingContent() {
                               </td>
                               <td className="px-5 py-3 text-slate-200">{txn.description}</td>
                               <td className="px-5 py-3 text-right font-bold text-slate-100">
-                                {txn.debitAmount > 0 ? `₹${txn.debitAmount}` : '—'}
+                                {/* Show the amount the totals use (incl. GST carried inside the line) so the rows add up */}
+                                {txn.debitAmount > 0 ? `₹${lineGross(txn)}` : '—'}
+                                {txn.debitAmount > 0 && lineTaxInside(txn) > 0 && (
+                                  <span className="block text-[10px] font-semibold text-slate-500">incl. GST ₹{lineTaxInside(txn)}</span>
+                                )}
                               </td>
                               <td className="px-5 py-3 text-right font-bold text-emerald-400">
                                 {txn.creditAmount > 0 ? `₹${txn.creditAmount}` : '—'}
@@ -1432,7 +1448,7 @@ function BillingContent() {
                           <td style={{ fontWeight: 'bold' }}>{txn.sourceModule}</td>
                           <td>{txn.description}</td>
                           <td className="amount-col" style={{ fontWeight: 'bold' }}>
-                            {txn.debitAmount > 0 ? `₹${txn.debitAmount.toFixed(2)}` : '—'}
+                            {txn.debitAmount > 0 ? `₹${lineGross(txn).toFixed(2)}` : '—'}
                           </td>
                           <td className="amount-col" style={{ fontWeight: 'bold', color: '#10b981' }}>
                             {txn.creditAmount > 0 ? `₹${txn.creditAmount.toFixed(2)}` : '—'}
