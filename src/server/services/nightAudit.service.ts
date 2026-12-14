@@ -5,6 +5,7 @@
  */
 
 import { prisma } from '@/lib/prisma';
+import { accommodationGstRate } from '@/lib/hotel/gst-service';
 import { businessDate as getBizDate, parseBusinessDate } from '@/lib/time';
 
 export async function runNightAudit(propertyId: string, performedBy: string = 'SYSTEM') {
@@ -82,10 +83,12 @@ export async function runNightAudit(propertyId: string, performedBy: string = 'S
 
     if (!alreadyPosted) {
       const roomRate = checkIn.room.customRate || checkIn.reservation.roomType.baseRate || 0;
-      const gstRate = roomRate > 7500 ? 0.18 : roomRate > 0 ? 0.05 : 0;
+      // G-29: same date-aware slab as the rest of the PMS (this service is used by tests only;
+      // the app's night audit is src/lib/hotel/night-audit-runner.ts)
+      const gstRate = accommodationGstRate(roomRate, `${currentBizDate}T12:00:00+05:30`) / 100;
       const taxAmount = Math.round(roomRate * gstRate * 100) / 100;
-      const cgst = gstRate > 0 ? taxAmount / 2 : 0;
-      const sgst = gstRate > 0 ? taxAmount / 2 : 0;
+      const cgst = Math.round((taxAmount / 2) * 100) / 100;
+      const sgst = Math.round((taxAmount - cgst) * 100) / 100;
 
       await prisma.folioTransaction.create({
         data: {

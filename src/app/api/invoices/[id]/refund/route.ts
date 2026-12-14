@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { ensureCreditNoteTable, issueCreditNote, creditedSoFar } from '@/lib/hotel/credit-note-service';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -16,6 +17,7 @@ export async function POST(
     const body = await request.json();
     const { reason } = body;
 
+    await ensureCreditNoteTable();
     const result = await prisma.$transaction(async (tx: any) => {
       const invoice = await tx.invoice.findFirst({
         where: { deletedAt: null, id, propertyId: session.propertyId! }
@@ -70,6 +72,23 @@ export async function POST(
          });
       }
 
+      // 3b. GST: a full refund reverses the supply, so the tax declared on this invoice is
+      // reduced by a credit note for what has not been credited yet (G-14).
+      let creditNote: any = null;
+      const already = await creditedSoFar(tx, id);
+      if (invoice.totalAmount - already > 0.009) {
+        try {
+          creditNote = await issueCreditNote(tx, {
+            propertyId: session.propertyId!, invoiceId: id,
+            reason: `Refund: ${reason || 'Refund requested by customer'}`,
+          });
+        } catch (e: any) {
+          // Past the s.34 time limit the money can still be refunded, but the tax cannot be reduced
+          if (!/time limit|only be issued/i.test(String(e?.message))) throw e;
+          creditNote = { skipped: e.message };
+        }
+      }
+
       // 4. Record as Waste
       const invoiceItems = await tx.invoiceItem.findMany({
         where: { invoiceId: id },
@@ -112,7 +131,7 @@ export async function POST(
         });
       } catch (e) {}
 
-      return updatedInvoice;
+      return { ...updatedInvoice, creditNote };
     });
 
     return apiResponse(result, 'Invoice refunded successfully');

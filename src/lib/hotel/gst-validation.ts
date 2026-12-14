@@ -1,3 +1,4 @@
+import { specifiedPremisesStatus } from '@/lib/hotel/specified-premises';
 /**
  * Indian GSTIN validation (format + mod-36 checksum) and supplier GSTIN extraction.
  */
@@ -72,16 +73,9 @@ export function extractSupplierGstin(
 }
 
 /**
- * Parses declared specified-premises status from Property.taxDetails JSON.
+ * Specified-premises status from Property.taxDetails: the opt-in declaration, or the automatic
+ * prior-year test cached for the current FY (see specified-premises.ts, G-05).
  */
 export function parseSpecifiedPremises(taxDetails?: string | null): boolean {
-  if (!taxDetails) return false;
-  const raw = String(taxDetails).trim();
-  if (!raw.startsWith('{')) return false;
-  try {
-    const parsed = JSON.parse(raw);
-    return Boolean(parsed.specifiedPremises);
-  } catch {
-    return false;
-  }
+  return specifiedPremisesStatus(taxDetails).specified;
 }

@@ -1196,9 +1196,10 @@ export default function HotelSetupWizardPage() {
 
                 <label className="flex items-center justify-between p-3 rounded-xl bg-slate-900/70 border border-slate-800 cursor-pointer">
                   <div>
-                    <p className="text-xs font-bold text-white">Specified Premises (18% F&amp;B GST)</p>
+                    <p className="text-xs font-bold text-white">Opted in as Specified Premises (18% F&amp;B GST)</p>
                     <p className="text-[11px] text-slate-400">
-                      Enable if your hotel has any room tariff above ₹7,500/night (Restaurant/F&amp;B bills will use 18% GST instead of 5%)
+                      Tick only if you filed the opt-in declaration (Annexure VII / VIII) for this financial year.
+                      The PMS also applies 18% automatically when any room was billed above ₹7,500 per night last financial year.
                     </p>
                   </div>
                   <input

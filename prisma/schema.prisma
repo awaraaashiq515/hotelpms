@@ -3769,7 +3769,7 @@ model InvoiceSeries {
 model CreditNote {
   id           String   @id @default(cuid())
   propertyId   String
-  creditNoteNo String   @unique
+  creditNoteNo String // unique per property (G-28): numbers restart for each hotel's FY series
   invoiceId    String
   folioId      String?
   guestId      String?
@@ -3779,6 +3779,7 @@ model CreditNote {
   status       String   @default("ISSUED") // ISSUED, CANCELLED
   createdAt    DateTime @default(now())
 
+  @@unique([propertyId, creditNoteNo])
   @@index([propertyId])
   @@index([invoiceId])
 }

@@ -1,5 +1,7 @@
 import { NextRequest } from 'next/server';
 import { posOrderLines, splitIntraState } from '@/lib/hotel/gstr1-export';
+import { ensureCreditNoteTable, invoiceRateLines } from '@/lib/hotel/credit-note-service';
+import { creditNoteLines } from '@/lib/hotel/credit-note';
 import { businessDate } from '@/lib/time';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
@@ -289,12 +291,35 @@ export async function POST(request: NextRequest) {
           r.taxable, r.rateLabel, r.cgst, r.sgst, r.igst, r.cess, r.tax, r.total,
         ]);
 
+        // G-14: credit notes issued in the period reduce the turnover and tax, as in GSTR-1
+        await ensureCreditNoteTable();
+        const periodNotes = await prisma.creditNote.findMany({
+          where: { ...where, status: 'ISSUED', createdAt: { gte: periodStart, lte: periodEnd } },
+          orderBy: { createdAt: 'asc' },
+        }).catch(() => [] as any[]);
+        let cnTaxable = 0, cnTax = 0, cnTotal = 0;
+        for (const n of periodNotes as any[]) {
+          const inv: any = await prisma.invoice.findFirst({ where: { id: n.invoiceId }, include: { items: true, guest: { select: { firstName: true, lastName: true, gstNumber: true } } } });
+          if (!inv) continue;
+          const ls = creditNoteLines(await invoiceRateLines(prisma, inv), inv.totalAmount, n.amount);
+          const t = money(ls.filter((l) => l.rate > 0).reduce((a, l) => a + l.taxable, 0));
+          const tx = money(ls.reduce((a, l) => a + l.tax, 0));
+          const h = splitIntraState(tx);
+          cnTaxable = money(cnTaxable + t); cnTax = money(cnTax + tx); cnTotal = money(cnTotal + n.amount);
+          rows.push([
+            n.creditNoteNo, new Date(n.createdAt).toISOString().slice(0, 10), 'Credit note', `Against ${inv.invoiceNo}`, '',
+            [inv.guest?.firstName, inv.guest?.lastName].filter(Boolean).join(' ') || 'Guest', inv.guest?.gstNumber || 'URP (Consumer)', property?.state || '', 'N',
+            -t, [...new Set(ls.filter((l) => l.rate > 0).map((l) => `${l.rate}%`))].join(' + ') || '—', -h.camt, -h.samt, 0, 0, -tx, -n.amount,
+          ]);
+        }
+
         summaryCards = [
-          { label: 'Taxable Turnover', value: inr(gst.taxableTotal), subtext: `${gst.rows.length} bill${gst.rows.length === 1 ? '' : 's'} (Hotel + Restaurant)` },
-          { label: 'CGST', value: inr(gst.cgstTotal) },
-          { label: 'SGST', value: inr(gst.sgstTotal) },
-          { label: 'Total Output GST', value: inr(gst.outputGst), subtext: gst.igstTotal > 0 ? `includes IGST ${inr(gst.igstTotal)}` : 'intra-state supply' },
-          { label: 'Invoice Total', value: inr(gst.invoiceTotal) },
+          ...(periodNotes.length ? [{ label: 'Credit notes', value: inr(-cnTax), subtext: `${periodNotes.length} note(s) reducing ${inr(cnTaxable)} taxable — net figures below include them` }] : []),
+          { label: 'Taxable Turnover', value: inr(money(gst.taxableTotal - cnTaxable)), subtext: `${gst.rows.length} bill${gst.rows.length === 1 ? '' : 's'} (Hotel + Restaurant)` },
+          { label: 'CGST', value: inr(money(gst.cgstTotal - splitIntraState(cnTax).camt)) },
+          { label: 'SGST', value: inr(money(gst.sgstTotal - splitIntraState(cnTax).samt)) },
+          { label: 'Total Output GST', value: inr(money(gst.outputGst - cnTax)), subtext: gst.igstTotal > 0 ? `includes IGST ${inr(gst.igstTotal)}` : 'intra-state supply' },
+          { label: 'Invoice Total', value: inr(money(gst.invoiceTotal - cnTotal)) },
           { label: 'Restaurant / F&B GST', value: inr(gst.restaurantTax), subtext: `${gst.restaurantCount} bill(s) on ${inr(gst.restaurantTaxable)} taxable` },
           { label: 'B2B (With GSTIN)', value: inr(gst.b2bTax), subtext: `${gst.b2bCount} invoice(s) on ${inr(gst.b2bTaxable)}` },
           { label: 'B2C (URP Consumer)', value: inr(gst.b2cTax), subtext: `${gst.b2cCount} bill(s) on ${inr(gst.b2cTaxable)}` },

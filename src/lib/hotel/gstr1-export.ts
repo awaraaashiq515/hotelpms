@@ -34,7 +34,7 @@ export function splitIntraState(tax: number) {
   return { camt, samt: r2(tax - camt) };
 }
 
-export interface RateLine { rate: number; taxable: number; tax: number; sac: string; qty?: number; desc?: string }
+export interface RateLine { rate: number; taxable: number; tax: number; sac: string; qty?: number; desc?: string; nilKind?: 'EXEMPT' | 'NON_GST' }
 
 export interface ExportDoc {
   docNo: string;
@@ -44,7 +44,9 @@ export interface ExportDoc {
   interState?: boolean;             // place of supply outside the supplier's State
   pos?: string;                     // 2-digit State code of place of supply
   lines: RateLine[];                // taxable value and tax per rate (0% = nil / exempt / non-GST)
-  source: 'HOTEL' | 'POS';
+  source: 'HOTEL' | 'POS' | 'CREDIT_NOTE';
+  /** For a credit note: the invoice it reduces (G-14). Lines are positive; they are subtracted. */
+  noteOf?: { invoiceNo: string; invoiceDate: Date | string; invoiceTotal: number };
 }
 
 /** POS item as stored: totalAmount = qty × unit price (before tax and discount). */
@@ -80,26 +82,47 @@ export function posOrderLines(order: { items: PosItemIn[]; grandTotal?: number |
   }
   // Taxable value = tax ÷ rate, so it matches the tax actually charged to the paisa
   const lines: RateLine[] = [...byKey.values()].map((l) => ({ ...l, taxable: r2((l.tax * 100) / l.rate) }));
-  if (untaxed > 0.5) lines.push({ rate: 0, taxable: r2(untaxed), tax: 0, sac: '996331', qty: 0, desc: 'Nil / exempt / non-GST' });
+  if (untaxed > 0.5) lines.push({ rate: 0, taxable: r2(untaxed), tax: 0, sac: '996331', qty: 0, desc: 'Nil / exempt / non-GST', nilKind: 'NON_GST' });
   return lines;
 }
 
-/** Hotel invoice items carry taxable value and CGST/SGST/IGST. */
-export function hotelInvoiceLines(items: { taxable?: number | null; taxAmount?: number | null; cgst?: number | null; sgst?: number | null; igst?: number | null; sacCode?: string | null; hsnCode?: string | null; qty?: number | null; description?: string | null }[]): RateLine[] {
+/**
+ * Invoice items → taxable value and tax per rate. Used for hotel invoices and, since G-27,
+ * for POS invoices (whose lines record the taxable value and GST type at sale time).
+ * A "Discount" line (negative value, no tax) is spread over the taxed lines: the GST on the
+ * bill was charged on the value after discount, so that is the taxable value to report.
+ */
+export function hotelInvoiceLines(items: { taxable?: number | null; taxAmount?: number | null; cgst?: number | null; sgst?: number | null; igst?: number | null; sacCode?: string | null; hsnCode?: string | null; qty?: number | null; description?: string | null; status?: string | null }[]): RateLine[] {
+  const rows = (items || []).map((i) => ({
+    i,
+    taxable: Number(i.taxable) || 0,
+    tax: r2((Number(i.cgst) || 0) + (Number(i.sgst) || 0) + (Number(i.igst) || 0)) || r2(Number(i.taxAmount) || 0),
+    status: String(i.status || 'NORMAL').toUpperCase(),
+  }));
+  const discount = -rows.filter((x) => x.taxable < 0 && x.tax === 0).reduce((s, x) => s + x.taxable, 0);
+  const positive = rows.filter((x) => x.taxable > 0);
+  const posTotal = positive.reduce((s, x) => s + x.taxable, 0);
+  const factor = posTotal > 0 ? Math.max(0, (posTotal - discount) / posTotal) : 1;
+
   const byKey = new Map<string, RateLine>();
-  for (const i of items || []) {
-    const taxable = Number(i.taxable) || 0;
-    const tax = r2((Number(i.cgst) || 0) + (Number(i.sgst) || 0) + (Number(i.igst) || 0)) || r2(Number(i.taxAmount) || 0);
-    if (taxable === 0 && tax === 0) continue;
-    const rate = taxable > 0 ? impliedRate(tax, taxable) : 0;
-    const sac = String(i.sacCode || i.hsnCode || '996311').trim();
-    const key = `${rate}|${sac}`;
-    const l = byKey.get(key) || { rate, taxable: 0, tax: 0, sac, qty: 0, desc: String(i.description || '').slice(0, 30) };
-    l.taxable = r2(l.taxable + taxable); l.tax = r2(l.tax + tax); l.qty = (l.qty || 0) + (Number(i.qty) || 1);
+  for (const x of rows) {
+    if (x.taxable < 0 && x.tax === 0) continue; // discount, spread above
+    if (x.taxable === 0 && x.tax === 0) continue;
+    const taxable = r2(x.taxable * factor);
+    const nilKind = x.status === 'NON_GST' ? 'NON_GST' as const : x.status === 'EXEMPT' ? 'EXEMPT' as const : undefined;
+    const rate = nilKind || !(x.tax > 0) ? 0 : impliedRate(x.tax, taxable);
+    const sac = String(x.i.sacCode || x.i.hsnCode || '996311').trim();
+    const key = `${rate}|${sac}|${nilKind || ''}`;
+    const l = byKey.get(key) || { rate, taxable: 0, tax: 0, sac, qty: 0, desc: String(x.i.description || '').slice(0, 30), ...(rate === 0 ? { nilKind: nilKind || 'NON_GST' } : {}) };
+    l.taxable = r2(l.taxable + taxable); l.tax = r2(l.tax + x.tax); l.qty = (l.qty || 0) + (Number(x.i.qty) || 1);
     byKey.set(key, l);
   }
   return [...byKey.values()];
 }
+
+/** True when a POS invoice's lines were written with the sale-time GST fields (G-27). */
+export const hasSaleTimeTax = (items: { taxable?: number | null; status?: string | null }[]) =>
+  (items || []).some((i) => (Number(i.taxable) || 0) > 0 || ['NON_GST', 'EXEMPT'].includes(String(i.status || '').toUpperCase()));
 
 const fmtDate = (d: Date | string) => {
   const x = new Date(d);
@@ -127,11 +150,53 @@ export function buildGstr1(docs: ExportDoc[], supplier: { gstin: string; stateCo
   const b2cl: Record<string, { pos: string; inv: any[] }> = {};
   const b2cs = new Map<string, { sply_ty: string; pos: string; typ: string; rt: number; txval: number; iamt: number; camt: number; samt: number; csamt: number }>();
   const hsn = new Map<string, { hsn_sc: string; desc: string; uqc: string; qty: number; rt: number; txval: number; iamt: number; camt: number; samt: number; csamt: number }>();
-  const nil = { intra_unreg: 0, intra_reg: 0, inter_unreg: 0, inter_reg: 0 };
+  const nil = { intra_unreg: 0, intra_reg: 0, inter_unreg: 0, inter_reg: 0 }; // non-GST (liquor)
+  const expt = { intra_unreg: 0, intra_reg: 0, inter_unreg: 0, inter_reg: 0 }; // exempt
   let taxable = 0, cgst = 0, sgst = 0, igst = 0, total = 0;
 
+  const cdnrMap = new Map<string, { ctin: string; nt: any[] }>();
+  const cdnur: any[] = [];
+  const addCreditNote = (d: ExportDoc) => {
+    const ctin = String(d.recipientGstin || '').trim().toUpperCase();
+    const registered = /^[0-9]{2}[A-Z0-9]{13}$/.test(ctin);
+    const inter = Boolean(d.interState);
+    const pos = d.pos || supplier.stateCode;
+    total = r2(total - d.total);
+    const itms: any[] = [];
+    d.lines.forEach((l, idx) => {
+      if (l.rate === 0) {
+        const k = `${inter ? 'inter' : 'intra'}_${registered ? 'reg' : 'unreg'}` as keyof typeof nil;
+        if (l.nilKind === 'EXEMPT') expt[k] = r2(expt[k] - l.taxable); else nil[k] = r2(nil[k] - l.taxable);
+        return;
+      }
+      const amt = inter ? { iamt: r2(l.tax), camt: 0, samt: 0 } : { iamt: 0, ...splitIntraState(l.tax) };
+      taxable = r2(taxable - l.taxable); cgst = r2(cgst - amt.camt); sgst = r2(sgst - amt.samt); igst = r2(igst - amt.iamt);
+      itms.push({ num: idx + 1, itm_det: { rt: l.rate, txval: r2(l.taxable), ...amt, csamt: 0 } });
+      const hk = `${l.sac}|${l.rate}`;
+      const h = hsn.get(hk) || { hsn_sc: l.sac, desc: l.desc || '', uqc: 'OTH', qty: 0, rt: l.rate, txval: 0, iamt: 0, camt: 0, samt: 0, csamt: 0 };
+      h.txval = r2(h.txval - l.taxable); h.iamt = r2(h.iamt - amt.iamt); h.camt = r2(h.camt - amt.camt); h.samt = r2(h.samt - amt.samt);
+      hsn.set(hk, h);
+      const largeInter = inter && (d.noteOf?.invoiceTotal || 0) > B2CL_LIMIT;
+      if (!registered && !largeInter) {
+        // A credit note to a consumer reduces the B2CS figure of its rate and place of supply
+        const ck = `${inter ? 'INTER' : 'INTRA'}|${pos}|${l.rate}`;
+        const c = b2cs.get(ck) || { sply_ty: inter ? 'INTER' : 'INTRA', pos, typ: 'OE', rt: l.rate, txval: 0, iamt: 0, camt: 0, samt: 0, csamt: 0 };
+        c.txval = r2(c.txval - l.taxable); c.iamt = r2(c.iamt - amt.iamt); c.camt = r2(c.camt - amt.camt); c.samt = r2(c.samt - amt.samt);
+        b2cs.set(ck, c);
+      }
+    });
+    if (!itms.length) return;
+    const nt = { ntty: 'C', nt_num: d.docNo, nt_dt: fmtDate(d.date), val: r2(d.total), pos, rchrg: 'N', inv_typ: 'R', itms };
+    if (registered) {
+      const e = cdnrMap.get(ctin) || { ctin, nt: [] };
+      e.nt.push(nt); cdnrMap.set(ctin, e);
+    } else if (inter && (d.noteOf?.invoiceTotal || 0) > B2CL_LIMIT) {
+      cdnur.push({ ...nt, typ: 'B2CL' });
+    }
+  };
   const sorted = [...docs].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   for (const d of sorted) {
+    if (d.noteOf) { addCreditNote(d); continue; }
     const ctin = String(d.recipientGstin || '').trim().toUpperCase();
     const registered = /^[0-9]{2}[A-Z0-9]{13}$/.test(ctin);
     const inter = Boolean(d.interState);
@@ -141,7 +206,8 @@ export function buildGstr1(docs: ExportDoc[], supplier: { gstin: string; stateCo
     d.lines.forEach((l, idx) => {
       if (l.rate === 0) {
         const k = `${inter ? 'inter' : 'intra'}_${registered ? 'reg' : 'unreg'}` as keyof typeof nil;
-        nil[k] = r2(nil[k] + l.taxable);
+        if (l.nilKind === 'EXEMPT') expt[k] = r2(expt[k] + l.taxable);
+        else nil[k] = r2(nil[k] + l.taxable);
         return;
       }
       const amt = inter ? { iamt: r2(l.tax), camt: 0, samt: 0 } : { iamt: 0, ...splitIntraState(l.tax) };
@@ -168,16 +234,17 @@ export function buildGstr1(docs: ExportDoc[], supplier: { gstin: string; stateCo
     }
   }
 
+  // INTRA = within the State, INTR = inter-State. Since G-27 POS lines say whether they were
+  // exempt or non-GST (liquor); older bills without that go to non-GST — review before filing.
   const nilInv = [
-    // INTRA = within the State, INTR = inter-State. Untaxed POS sales are mostly liquor (non-GST);
-    // exempt items cannot be told apart in stored orders, so all go to ngsup_amt — review before filing.
-    { sply_ty: 'INTRAB2B', nil_amt: 0, expt_amt: 0, ngsup_amt: nil.intra_reg },
-    { sply_ty: 'INTRAB2C', nil_amt: 0, expt_amt: 0, ngsup_amt: nil.intra_unreg },
-    { sply_ty: 'INTRB2B', nil_amt: 0, expt_amt: 0, ngsup_amt: nil.inter_reg },
-    { sply_ty: 'INTRB2C', nil_amt: 0, expt_amt: 0, ngsup_amt: nil.inter_unreg },
-  ].filter((x) => x.ngsup_amt > 0);
+    { sply_ty: 'INTRAB2B', nil_amt: 0, expt_amt: expt.intra_reg, ngsup_amt: nil.intra_reg },
+    { sply_ty: 'INTRAB2C', nil_amt: 0, expt_amt: expt.intra_unreg, ngsup_amt: nil.intra_unreg },
+    { sply_ty: 'INTRB2B', nil_amt: 0, expt_amt: expt.inter_reg, ngsup_amt: nil.inter_reg },
+    { sply_ty: 'INTRB2C', nil_amt: 0, expt_amt: expt.inter_unreg, ngsup_amt: nil.inter_unreg },
+  ].filter((x) => x.ngsup_amt > 0 || x.expt_amt > 0);
 
-  const docNos = sorted.map((d) => d.docNo).filter(Boolean);
+  const docNos = sorted.filter((d) => !d.noteOf).map((d) => d.docNo).filter(Boolean);
+  const noteNos = sorted.filter((d) => d.noteOf).map((d) => d.docNo).filter(Boolean);
   const json = {
     gstin: supplier.gstin,
     fp: supplier.fp,
@@ -186,9 +253,14 @@ export function buildGstr1(docs: ExportDoc[], supplier: { gstin: string; stateCo
     ...(b2bMap.size && { b2b: [...b2bMap.values()] }),
     ...(Object.keys(b2cl).length && { b2cl: Object.values(b2cl) }),
     ...(b2cs.size && { b2cs: [...b2cs.values()] }),
+    ...(cdnrMap.size && { cdnr: [...cdnrMap.values()] }),
+    ...(cdnur.length && { cdnur }),
     ...(nilInv.length && { nil: { inv: nilInv } }),
     ...(hsn.size && { hsn: { data: [...hsn.values()].map((h, i) => ({ num: i + 1, ...h, val: r2(h.txval + h.iamt + h.camt + h.samt) })) } }),
-    doc_issue: { doc_det: [{ doc_num: 1, docs: [{ num: 1, from: docNos[0] || '', to: docNos[docNos.length - 1] || '', totnum: docNos.length, cancel: 0, net_issue: docNos.length }] }] },
+    doc_issue: { doc_det: [
+      { doc_num: 1, docs: [{ num: 1, from: docNos[0] || '', to: docNos[docNos.length - 1] || '', totnum: docNos.length, cancel: 0, net_issue: docNos.length }] },
+      ...(noteNos.length ? [{ doc_num: 5, docs: [{ num: 1, from: noteNos[0], to: noteNos[noteNos.length - 1], totnum: noteNos.length, cancel: 0, net_issue: noteNos.length }] }] : []),
+    ] },
   };
-  return { json, totals: { taxable, cgst, sgst, igst, total, nil: r2(nil.intra_reg + nil.intra_unreg + nil.inter_reg + nil.inter_unreg), b2bCount: [...b2bMap.values()].reduce((s, e) => s + e.inv.length, 0) } };
+  return { json, totals: { taxable, cgst, sgst, igst, total, nil: r2(nil.intra_reg + nil.intra_unreg + nil.inter_reg + nil.inter_unreg + expt.intra_reg + expt.intra_unreg + expt.inter_reg + expt.inter_unreg), b2bCount: [...b2bMap.values()].reduce((s, e) => s + e.inv.length, 0), creditNotes: noteNos.length } };
 }

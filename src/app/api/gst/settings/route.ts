@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { effectiveItemTax } from '@/lib/hotel/fnb-tax';
-import { forgetSpecifiedPremises } from '@/lib/hotel/fnb-tax-server';
+import { forgetSpecifiedPremises, specifiedPremisesInfo } from '@/lib/hotel/fnb-tax-server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -57,7 +57,9 @@ export async function GET(request: NextRequest) {
       legalName: property.organization?.legalName || property.organization?.name || '',
       stateCode: property.stateCode || '',
       hsnDefaults,
-      specifiedPremises,
+      specifiedPremises, // opt-in declaration filed
+      // G-05: status this FY = prior-year test (any room > ₹7,500/day) or declaration
+      premises: await specifiedPremisesInfo(property.id),
     }, 'GST settings fetched successfully');
 
   } catch (error) {
@@ -137,8 +139,9 @@ export async function PATCH(request: NextRequest) {
     }
 
     // G-04: keep each restaurant-service product's stored rate equal to what the POS charges
-    const sp = Boolean(updatedTaxDetails.specifiedPremises);
     forgetSpecifiedPremises(property.id);
+    const premises = await specifiedPremisesInfo(property.id);
+    const sp = Boolean(premises?.specified);
     const products = await prisma.product.findMany({
       where: { propertyId: property.id },
       select: { id: true, taxRate: true, taxType: true, hsnCode: true },
@@ -148,7 +151,7 @@ export async function PATCH(request: NextRequest) {
       .filter((u: any) => u.from !== u.to);
     for (const u of updates) await prisma.product.update({ where: { id: u.id }, data: { taxRate: u.to } });
 
-    return apiResponse({ productsRateUpdated: updates.length }, 'GST settings updated successfully');
+    return apiResponse({ productsRateUpdated: updates.length, premises }, 'GST settings updated successfully');
   } catch (error) {
     console.error('GST Settings PATCH Error:', error);
     return apiError(error);

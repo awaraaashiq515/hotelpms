@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { effectiveItemTax, NO_GST_TAX_TYPES } from '@/lib/hotel/fnb-tax';
+import { effectiveItemTax, NO_GST_TAX_TYPES, invoiceLineTax } from '@/lib/hotel/fnb-tax';
 import { specifiedPremisesFor } from '@/lib/hotel/fnb-tax-server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
@@ -80,6 +80,9 @@ export async function POST(request: NextRequest) {
           lineSubtotal,
           lineTax,
           lineGrandTotal,
+          lineNetAfterDiscount: lineTotalRaw,
+          taxRate,
+          taxType,
           hsnCode: detail?.hsnCode
         };
       });
@@ -144,10 +147,12 @@ export async function POST(request: NextRequest) {
           return {
             invoiceId: invoice.id,
             productId: item.id,
+            hsnCode: item.hsnCode || null,
             qty: item.qty,
             unitPrice: item.unitPrice,
             taxAmount: item.lineTax,
             totalAmount: item.qty * item.unitPrice,
+            ...invoiceLineTax(item), // G-27
           };
         }),
       });

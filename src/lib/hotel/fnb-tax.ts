@@ -50,3 +50,18 @@ export function lineTax(amountAfterDiscount: number, rate: number, taxType: stri
   const tax = (a * rate) / 100;
   return { tax, taxable: a, total: a + tax };
 }
+
+/**
+ * Invoice-line fields recorded at sale time (G-27): taxable value after discount, CGST/SGST
+ * halves that add up to the tax, the SAC, and a status that says whether the line was
+ * non-GST (liquor) or exempt — something the stored order alone could not tell later.
+ */
+export function invoiceLineTax(item: { lineTax?: number; lineNetAfterDiscount?: number; taxRate?: number; taxType?: string; hsnCode?: string | null }) {
+  const tax = Math.round((Number(item.lineTax) || 0) * 100) / 100;
+  const type = String(item.taxType || 'EXCLUSIVE').toUpperCase();
+  const amount = Number(item.lineNetAfterDiscount) || 0;
+  const taxable = Math.round((type === 'INCLUSIVE' ? amount - tax : amount) * 100) / 100;
+  const cgst = Math.round((tax / 2) * 100) / 100;
+  const status = type === 'NON_GST' ? 'NON_GST' : (type === 'EXEMPT' || (tax === 0 && !(Number(item.taxRate) > 0))) ? 'EXEMPT' : 'NORMAL';
+  return { taxable, cgst, sgst: Math.round((tax - cgst) * 100) / 100, igst: 0, sacCode: item.hsnCode || RESTAURANT_SAC, status };
+}
