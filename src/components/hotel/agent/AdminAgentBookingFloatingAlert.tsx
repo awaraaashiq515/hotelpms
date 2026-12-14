@@ -840,7 +840,9 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                         ? `${pendingEmailBookings.length} pending email / OTA bookings awaiting room allotment`
                         : activeTab === 'messages'
                           ? `${pendingMessages.length} active guest message awaiting reply`
-                          : `${pendingBookings.length} booking awaiting front-desk confirmation`}
+                          : activeTab === 'requests'
+                            ? `${pendingRequests.length} guest room request awaiting action`
+                            : `${pendingBookings.length} booking awaiting front-desk confirmation`}
                   </p>
                 </div>
               </div>
