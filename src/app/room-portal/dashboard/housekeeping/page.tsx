@@ -58,7 +58,9 @@ export default function HousekeepingPage() {
   }, []);
 
   useEffect(() => {
-    fetch('/api/hotel/laundry/menu')
+    fetch('/api/hotel/laundry/menu', {
+      headers: { Authorization: `Bearer ${localStorage.getItem('room_portal_token') || ''}` },
+    })
       .then((res) => res.json())
       .then((json) => {
         if (json.success && Array.isArray(json.data) && json.data.length > 0) {

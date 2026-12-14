@@ -60,11 +60,21 @@ export function apiError(error: any, status: number = 500, message: string = 'In
     }
   }
 
+  // Never show raw database / Prisma internals (SQL, table names, codes) to users.
+  // The full error is logged above for debugging.
+  const isDbInternal =
+    /prisma|Raw query failed|\$executeRaw|\$queryRaw|ERROR: |relation ".*" does not exist|column ".*" does not exist/i.test(finalMessage) ||
+    String(error?.name || '').startsWith('PrismaClient');
+  const safeMessage = isDbInternal ? 'Something went wrong while saving. Please try again or contact support.' : finalMessage;
+  if (isDbInternal && (silentStatuses.includes(status) || isSilentMessage)) {
+    console.error('[API Error]:', error);
+  }
+
   return NextResponse.json(
     {
       success: false,
-      message: finalMessage,
-      error: finalMessage,
+      message: safeMessage,
+      error: safeMessage,
     },
     { status }
   )

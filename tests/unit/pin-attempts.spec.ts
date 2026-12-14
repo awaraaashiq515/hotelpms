@@ -19,3 +19,18 @@ describe('manager PIN lockout', () => {
     expect(checkPinLockout('prop-a', 2_000_010)).toBeNull();
   });
 });
+
+import { apiError } from '@/lib/api-utils';
+
+describe('apiError hides database internals', () => {
+  it('replaces Prisma raw-query messages with a generic one', async () => {
+    const res = apiError(new Error('Invalid `prisma.$executeRawUnsafe()` invocation: Raw query failed. Code: `42601`. Message: `ERROR: syntax error at or near ","`'));
+    const body = await res.json();
+    expect(body.message).not.toMatch(/prisma|42601|syntax/i);
+    expect(res.status).toBe(500);
+  });
+  it('keeps ordinary validation messages', async () => {
+    const res = apiError(new Error('Item name and price are required'), 400);
+    expect((await res.json()).message).toBe('Item name and price are required');
+  });
+});
