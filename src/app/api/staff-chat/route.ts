@@ -5,46 +5,8 @@ import { getSession } from '@/lib/session';
 import { getWTUserFromRequest } from '@/lib/walkie-talkie-auth';
 import { createNotification } from '@/lib/notificationService';
 
-// Ensure StaffChatMessage table and channels exist in SQLite
-async function ensureChatTable() {
-  try {
-    await prisma.$executeRawUnsafe(`
-      CREATE TABLE IF NOT EXISTS StaffChatMessage (
-        id TEXT PRIMARY KEY,
-        propertyId TEXT NOT NULL,
-        staffId TEXT NOT NULL,
-        staffName TEXT NOT NULL,
-        senderRole TEXT NOT NULL,
-        senderName TEXT NOT NULL,
-        message TEXT NOT NULL,
-        channelType TEXT DEFAULT 'ADMIN',
-        recipientId TEXT,
-        isRead INTEGER DEFAULT 0,
-        createdAt DATETIME DEFAULT CURRENT_TIMESTAMP
-      );
-    `);
-    await prisma.$executeRawUnsafe(`
-      CREATE INDEX IF NOT EXISTS idx_staff_chat_prop ON StaffChatMessage(propertyId);
-    `);
-    await prisma.$executeRawUnsafe(`
-      CREATE INDEX IF NOT EXISTS idx_staff_chat_staff ON StaffChatMessage(staffId);
-    `);
-    try {
-      const columns: any[] = await prisma.$queryRawUnsafe(`PRAGMA table_info(StaffChatMessage);`);
-      const colNames = Array.isArray(columns) ? columns.map((c: any) => c.name) : [];
-      if (!colNames.includes('channelType')) {
-        await prisma.$executeRawUnsafe(`ALTER TABLE StaffChatMessage ADD COLUMN channelType TEXT DEFAULT 'ADMIN';`);
-      }
-      if (!colNames.includes('recipientId')) {
-        await prisma.$executeRawUnsafe(`ALTER TABLE StaffChatMessage ADD COLUMN recipientId TEXT;`);
-      }
-    } catch (_) {}
-  } catch (e) {
-    console.error('Error ensuring StaffChatMessage table:', e);
-  }
-}
-
-let tableChecked = false;
+// StaffChatMessage is a Prisma model (schema.prisma). The route used to create
+// and query it with SQLite-only raw SQL, which fails on PostgreSQL.
 
 /**
  * GET /api/staff-chat
@@ -52,11 +14,6 @@ let tableChecked = false;
  */
 export async function GET(request: NextRequest) {
   try {
-    if (!tableChecked) {
-      await ensureChatTable();
-      tableChecked = true;
-    }
-
     const { searchParams } = new URL(request.url);
     const propertyCode = searchParams.get('propertyCode');
     const requestedStaffId = searchParams.get('staffId');
@@ -133,7 +90,6 @@ export async function GET(request: NextRequest) {
       return apiError(new Error('Property not resolved'), 400);
     }
 
-    const propPlaceholders = propertyIds.map(() => '?').join(',');
 
     // 3. Resolve current user's staffMember record
     let myStaffMember: any = null;
@@ -158,12 +114,17 @@ export async function GET(request: NextRequest) {
       const myId = myStaffMember?.id || '';
       const myUserId = myStaffMember?.userId || '';
 
-      const unreadList: any[] = await prisma.$queryRawUnsafe(`
-        SELECT channelType, staffId, recipientId, COUNT(*) as count
-        FROM StaffChatMessage
-        WHERE propertyId IN (${propPlaceholders}) AND isRead = 0
-        GROUP BY channelType, staffId, recipientId
-      `, ...propertyIds);
+      const unreadGroups = await prisma.staffChatMessage.groupBy({
+        by: ['channelType', 'staffId', 'recipientId'],
+        where: { propertyId: { in: propertyIds }, isRead: 0 },
+        _count: { _all: true },
+      });
+      const unreadList: any[] = unreadGroups.map((g) => ({
+        channelType: g.channelType,
+        staffId: g.staffId,
+        recipientId: g.recipientId,
+        count: g._count._all,
+      }));
 
       const groupUnread = unreadList
         .filter((u: any) => u.channelType === 'GROUP' && u.staffId !== myId && u.staffId !== myUserId)
@@ -211,12 +172,12 @@ export async function GET(request: NextRequest) {
         orderBy: { name: 'asc' },
       });
 
-      const chats: any[] = await prisma.$queryRawUnsafe(`
-        SELECT staffId, message, senderRole, senderName, isRead, createdAt, channelType, recipientId
-        FROM StaffChatMessage
-        WHERE propertyId IN (${propPlaceholders})
-        ORDER BY createdAt DESC
-      `, ...propertyIds);
+      const chats: any[] = await prisma.staffChatMessage.findMany({
+        where: { propertyId: { in: propertyIds } },
+        select: { staffId: true, message: true, senderRole: true, senderName: true, isRead: true, createdAt: true, channelType: true, recipientId: true },
+        orderBy: { createdAt: 'desc' },
+        take: 2000,
+      });
 
       const summaryList = allStaff.map(s => {
         const staffMsgs = chats.filter((c: any) =>
@@ -249,13 +210,14 @@ export async function GET(request: NextRequest) {
     // ── CASE 3: Fetch Messages by Channel ──
     // A) GROUP CHANNEL
     if (channelType === 'GROUP') {
-      const messages: any[] = await prisma.$queryRawUnsafe(`
-        SELECT id, propertyId, staffId, staffName, senderRole, senderName, message, isRead, createdAt, channelType, recipientId
-        FROM StaffChatMessage
-        WHERE propertyId IN (${propPlaceholders}) AND channelType = 'GROUP'
-        ORDER BY createdAt ASC
-        LIMIT 150
-      `, ...propertyIds);
+      // Latest 150, shown oldest first.
+      const messages = (
+        await prisma.staffChatMessage.findMany({
+          where: { propertyId: { in: propertyIds }, channelType: 'GROUP' },
+          orderBy: { createdAt: 'desc' },
+          take: 150,
+        })
+      ).reverse();
 
       return apiResponse(messages, 'Group messages fetched');
     }
@@ -283,38 +245,28 @@ export async function GET(request: NextRequest) {
       return apiResponse([], 'No staff selected');
     }
 
-    const idPlaceholders = targetIds.map(() => '?').join(',');
+    const conversationWhere = {
+      propertyId: { in: propertyIds },
+      OR: [{ staffId: { in: targetIds } }, { recipientId: { in: targetIds } }],
+      NOT: { channelType: 'GROUP' },
+    };
+    const messages = (
+      await prisma.staffChatMessage.findMany({
+        where: conversationWhere,
+        orderBy: { createdAt: 'desc' },
+        take: 150,
+      })
+    ).reverse();
 
-    const messages: any[] = await prisma.$queryRawUnsafe(`
-      SELECT id, propertyId, staffId, staffName, senderRole, senderName, message, isRead, createdAt, channelType, recipientId
-      FROM StaffChatMessage
-      WHERE propertyId IN (${propPlaceholders})
-        AND (
-          staffId IN (${idPlaceholders})
-          OR recipientId IN (${idPlaceholders})
-        )
-        AND (channelType != 'GROUP' OR channelType IS NULL)
-      ORDER BY createdAt ASC
-      LIMIT 150
-    `, ...propertyIds, ...targetIds, ...targetIds);
-
-    // Mark messages as read
-    if (staffUser) {
-      await prisma.$executeRawUnsafe(`
-        UPDATE StaffChatMessage
-        SET isRead = 1
-        WHERE propertyId IN (${propPlaceholders})
-          AND (staffId IN (${idPlaceholders}) OR recipientId IN (${idPlaceholders}))
-          AND senderRole = 'ADMIN' AND isRead = 0
-      `, ...propertyIds, ...targetIds, ...targetIds).catch(() => null);
-    } else if (session) {
-      await prisma.$executeRawUnsafe(`
-        UPDATE StaffChatMessage
-        SET isRead = 1
-        WHERE propertyId IN (${propPlaceholders})
-          AND (staffId IN (${idPlaceholders}) OR recipientId IN (${idPlaceholders}))
-          AND senderRole = 'STAFF' AND isRead = 0
-      `, ...propertyIds, ...targetIds, ...targetIds).catch(() => null);
+    // Mark the other side's messages as read
+    const readerSide = staffUser ? 'ADMIN' : session ? 'STAFF' : null;
+    if (readerSide) {
+      await prisma.staffChatMessage
+        .updateMany({
+          where: { ...conversationWhere, senderRole: readerSide, isRead: 0 },
+          data: { isRead: 1 },
+        })
+        .catch(() => null);
     }
 
     return apiResponse(messages, 'Messages fetched');
@@ -329,11 +281,6 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
-    if (!tableChecked) {
-      await ensureChatTable();
-      tableChecked = true;
-    }
-
     const authHeader = request.headers.get('authorization');
     let staffUser: any = null;
     let session: any = null;
@@ -450,10 +397,9 @@ export async function POST(request: NextRequest) {
       const staffName = staffMember?.name || staffUser?.fullName || body.senderName || 'Staff';
       const actualPropId = staffMember?.propertyId || propertyId;
 
-      await prisma.$executeRawUnsafe(`
-        INSERT INTO StaffChatMessage (id, propertyId, staffId, staffName, senderRole, senderName, message, channelType, recipientId, isRead, createdAt)
-        VALUES (?, ?, ?, ?, 'STAFF', ?, ?, ?, ?, 0, datetime('now'))
-      `, id, actualPropId, staffId, staffName, staffName, text, channelType, recipientId);
+      await prisma.staffChatMessage.create({
+        data: { id, propertyId: actualPropId, staffId, staffName, senderRole: 'STAFF', senderName: staffName, message: text, channelType, recipientId, isRead: 0 },
+      });
 
       // Trigger admin notification if sent to ADMIN or GROUP
       if (channelType === 'ADMIN' || channelType === 'GROUP' || channelType === 'DIRECT') {
@@ -494,10 +440,9 @@ export async function POST(request: NextRequest) {
       const adminName = (session as any).fullName || session.email?.split('@')[0] || 'Hotel Admin';
 
       if (channelType === 'GROUP') {
-        await prisma.$executeRawUnsafe(`
-          INSERT INTO StaffChatMessage (id, propertyId, staffId, staffName, senderRole, senderName, message, channelType, recipientId, isRead, createdAt)
-          VALUES (?, ?, 'ADMIN', 'Hotel Admin', 'ADMIN', ?, ?, 'GROUP', NULL, 0, datetime('now'))
-        `, id, propertyId, adminName, text);
+        await prisma.staffChatMessage.create({
+          data: { id, propertyId, staffId: 'ADMIN', staffName: 'Hotel Admin', senderRole: 'ADMIN', senderName: adminName, message: text, channelType: 'GROUP', recipientId: null, isRead: 0 },
+        });
 
         return apiResponse({
           id,
@@ -528,10 +473,9 @@ export async function POST(request: NextRequest) {
       const staffName = staffMember?.name || 'Staff Member';
       const actualPropId = staffMember?.propertyId || propertyId;
 
-      await prisma.$executeRawUnsafe(`
-        INSERT INTO StaffChatMessage (id, propertyId, staffId, staffName, senderRole, senderName, message, channelType, recipientId, isRead, createdAt)
-        VALUES (?, ?, ?, ?, 'ADMIN', ?, ?, ?, ?, 0, datetime('now'))
-      `, id, actualPropId, staffId, staffName, adminName, text, channelType, staffId);
+      await prisma.staffChatMessage.create({
+        data: { id, propertyId: actualPropId, staffId, staffName, senderRole: 'ADMIN', senderName: adminName, message: text, channelType, recipientId: staffId, isRead: 0 },
+      });
 
       return apiResponse({
         id,

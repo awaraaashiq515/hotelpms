@@ -33,13 +33,25 @@ interface DisplayOrder {
   total: number;
   time: string;
   guestName: string;
+  createdAt: string;
+}
+
+// Orders that have left the kitchen / are finished.
+const DONE_STATUSES = new Set(['DELIVERED', 'SERVED', 'COMPLETED', 'CLOSED', 'PAID', 'CANCELLED', 'REJECTED']);
+
+function isToday(iso: string): boolean {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return false;
+  return d.toDateString() === new Date().toDateString();
 }
 
 function formatOrderTime(iso: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+  const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+  return isToday(iso) ? time : `${d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}, ${time}`;
 }
+
 
 function mapApiOrder(o: RoomServiceApiOrder): DisplayOrder {
   return {
@@ -50,6 +62,7 @@ function mapApiOrder(o: RoomServiceApiOrder): DisplayOrder {
     total: o.totalAmount || 0,
     time: formatOrderTime(o.createdAt),
     guestName: o.guestName || 'Guest',
+    createdAt: o.createdAt,
   };
 }
 
@@ -79,6 +92,8 @@ export default function HotelAdminRestaurantPage() {
   useEffect(() => {
     fetchOrders();
   }, [fetchOrders]);
+
+  const todayOrders = orders.filter((o) => isToday(o.createdAt));
 
   return (
     <div className="space-y-6 pb-12">
@@ -116,14 +131,14 @@ export default function HotelAdminRestaurantPage() {
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
           <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">Today's Room Service Orders</p>
-          <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">{orders.length}</p>
+          <p className="text-2xl font-black text-slate-900 dark:text-white mt-1">{todayOrders.length}</p>
           <p className="text-[10px] text-slate-400 mt-1">Orders dispatched to rooms</p>
         </div>
 
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-500/20 shadow-sm">
           <p className="text-[10px] font-black uppercase tracking-wider text-emerald-500">F&B Total Today</p>
           <p className="text-2xl font-black text-emerald-500 mt-1">
-            ₹{orders.reduce((sum, o) => sum + o.total, 0).toLocaleString('en-IN')}
+            ₹{todayOrders.filter((o) => o.status !== 'CANCELLED').reduce((sum, o) => sum + o.total, 0).toLocaleString('en-IN')}
           </p>
           <p className="text-[10px] text-slate-400 mt-1">In-room dining billed</p>
         </div>
@@ -131,7 +146,7 @@ export default function HotelAdminRestaurantPage() {
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-amber-500/20 shadow-sm">
           <p className="text-[10px] font-black uppercase tracking-wider text-amber-500">Active in Kitchen</p>
           <p className="text-2xl font-black text-amber-500 mt-1">
-            {orders.filter((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED').length}
+            {orders.filter((o) => !DONE_STATUSES.has(String(o.status).toUpperCase())).length}
           </p>
           <p className="text-[10px] text-slate-400 mt-1">Cooking or in transit</p>
         </div>
