@@ -52,12 +52,8 @@ function isIgnorableConsoleError(message: ConsoleMessage): boolean {
  * expected-to-fail rather than asserted more loosely: Playwright reports a
  * hard error if one starts passing, so these cannot be quietly forgotten.
  */
-const KNOWN_FAILURES: Record<string, string> = {
-  '/hotel/maintenance':
-    'parts and purchases return 500: those routes create tables at runtime ' +
-    'with SQLite DDL (DATETIME, REAL) and query with ? placeholders, none of ' +
-    'which PostgreSQL accepts. Broken in production too.',
-};
+// Maintenance used to be listed here (SQLite SQL on PostgreSQL); fixed with src/lib/pg-raw.ts.
+const KNOWN_FAILURES: Record<string, string> = {};
 
 for (const screen of SCREENS) {
   test(`${screen.label} loads without errors`, async ({ page, baseURL }) => {
