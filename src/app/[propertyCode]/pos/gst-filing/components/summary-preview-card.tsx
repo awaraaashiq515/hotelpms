@@ -55,9 +55,16 @@ export function SummaryPreviewCard({
             </p>
           </div>
         </div>
-        <span className="px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-lg text-[10px] font-black uppercase tracking-widest">
-          ✓ GSTN Ready
-        </span>
+        {/* G-24: only "ready" when the hotel GSTIN is set; it was shown even with a blank GSTIN */}
+        {summary.gstin ? (
+          <span className="px-3 py-1.5 bg-emerald-50 text-emerald-600 rounded-lg text-[10px] font-black uppercase tracking-widest">
+            ✓ Working data — review before filing
+          </span>
+        ) : (
+          <span className="px-3 py-1.5 bg-red-50 text-red-600 rounded-lg text-[10px] font-black uppercase tracking-widest">
+            GSTIN missing — set it in GST Settings
+          </span>
+        )}
       </div>
 
       {/* Stats */}

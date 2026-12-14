@@ -34,6 +34,10 @@ export async function POST(request: NextRequest) {
     const gstin = extractSupplierGstin(property as any) || '';
     // State of the supplier: from the GSTIN, else Hotel Settings. No silent default State.
     const stateCode = (/^[0-9]{2}/.test(gstin) ? gstin.slice(0, 2) : String(property.stateCode || '').padStart(2, '0')).slice(0, 2);
+    if (!gstin) {
+      // G-24: the old export produced "gstin": "" and still called the file GSTN-ready
+      return apiError(new Error('The hotel GSTIN is not set. Add it in GST Settings before generating GSTR-1.'), 400);
+    }
     if (!/^[0-9]{2}$/.test(stateCode) || stateCode === '00') {
       return apiError(new Error('Set the hotel GSTIN (or State code) in GST Settings before generating GSTR-1.'), 400);
     }
