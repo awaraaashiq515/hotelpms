@@ -22,9 +22,9 @@ async function getPost(slug: string) {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const post = await getPost(slug);
-  if (!post) return { title: 'Article not found | OrderMint PMS Blog' };
+  if (!post) return { title: { absolute: 'Article not found | OrderMint PMS Blog' } };
   return {
-    title: post.metaTitle || `${post.title} | OrderMint PMS Blog`,
+    title: { absolute: post.metaTitle || `${post.title} | OrderMint PMS Blog` },
     description: post.metaDescription || post.excerpt || undefined,
     keywords: post.keywords || undefined,
     openGraph: {

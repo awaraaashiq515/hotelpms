@@ -743,6 +743,17 @@ export default function LoginPage() {
                 </>
               )}
             </button>
+
+            {/* Way back from the recovery screen (before, there was none) */}
+            {isForgotPassword && (
+              <button
+                type="button"
+                onClick={() => { setIsForgotPassword(false); setError(null); }}
+                className="w-full text-xs font-bold text-slate-400 hover:text-white transition-colors"
+              >
+                ← Back to Sign In
+              </button>
+            )}
           </form>
         ) : (
           <div className="space-y-6 text-center py-4">

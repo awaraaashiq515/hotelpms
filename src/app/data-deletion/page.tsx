@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { Trash2, ShieldCheck, Mail, ArrowLeft } from 'lucide-react';
 
 export const metadata = {
-  title: 'User Data Deletion Instructions | OrderMint PMS',
+  title: 'User Data Deletion Instructions',
   description: 'Instructions on how users can request deletion of their data in accordance with Meta Platform terms.',
 };
 

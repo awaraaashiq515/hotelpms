@@ -138,7 +138,7 @@ export default function WebsiteHomePage() {
       icon: <Globe className="w-4 h-4" />,
       badge: '2-Way Live Sync',
       tag: 'Zero Overbooking Engine',
-      title: 'Instant 2-Way Sync Across Booking.com, Agoda, MakeMyTrip & MMT',
+      title: 'Instant 2-Way Sync Across Booking.com, Agoda, MakeMyTrip & Expedia',
       desc: 'Sync rates, minimum night restrictions, and room availability live across all major OTA channels and your direct hotel website. When a room sells, availability updates across all platforms in under 3 seconds.',
       image: '/images/website/hotel-suite-luxury.jpg',
       statVal: '100%',

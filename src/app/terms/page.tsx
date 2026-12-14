@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { FileText, Shield, ArrowLeft, CheckCircle2 } from 'lucide-react';
 
 export const metadata = {
-  title: 'Terms of Service | OrderMint PMS',
+  title: 'Terms of Service',
   description: 'Terms of Service and Software-as-a-Service conditions for OrderMint PMS.',
 };
 

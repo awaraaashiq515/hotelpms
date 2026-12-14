@@ -6,6 +6,17 @@ import Link from 'next/link';
 const CYAN = '#00c8ff';
 const CYAN2 = '#0099e6';
 
+const FOOTER_CONTACT = {
+  address: 'Saulikhad · Gutkar · Rani Bain, Mandi (HP)',
+  phones: [
+    { label: '+91-86798-00074', tel: '+918679800074' },
+    { label: '+91-86794-00014', tel: '+918679400014' },
+  ],
+  email: 'info@detailinggarage.in',
+  websiteLabel: 'www.detailinggarage.in',
+  websiteUrl: 'https://www.detailinggarage.in',
+};
+
 export function PremiumFooter() {
   const [settings, setSettings] = React.useState<any>(null);
 
@@ -71,9 +82,32 @@ export function PremiumFooter() {
               {settings?.tagline || 'All-in-one hotel management platform designed to scale operations and maximize revenue.'}
             </p>
 
-            <div className="flex items-center gap-2 text-xs text-slate-500">
-              <span>📍 {settings?.address || 'Mandi, Himachal Pradesh, India'}</span>
-            </div>
+            {/* Business contact details — fixed here so an old address saved in Website Settings can't override them */}
+            <ul className="space-y-1.5 text-xs text-slate-500">
+              <li className="flex items-start gap-2">
+                <span aria-hidden>📍</span>
+                <span>{FOOTER_CONTACT.address}</span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span aria-hidden>📞</span>
+                <span>
+                  {FOOTER_CONTACT.phones.map((ph, i) => (
+                    <React.Fragment key={ph.tel}>
+                      {i > 0 && ' · '}
+                      <a href={`tel:${ph.tel}`} className="hover:text-[#00c8ff] transition-colors">{ph.label}</a>
+                    </React.Fragment>
+                  ))}
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span aria-hidden>✉️</span>
+                <a href={`mailto:${FOOTER_CONTACT.email}`} className="hover:text-[#00c8ff] transition-colors">{FOOTER_CONTACT.email}</a>
+              </li>
+              <li className="flex items-start gap-2">
+                <span aria-hidden>🌐</span>
+                <a href={FOOTER_CONTACT.websiteUrl} target="_blank" rel="noopener noreferrer" className="hover:text-[#00c8ff] transition-colors">{FOOTER_CONTACT.websiteLabel}</a>
+              </li>
+            </ul>
           </div>
 
           {/* Links: Product */}
