@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { resolveAuthorizedPropertyId, PropertyAccessError } from '@/lib/property-access';
+import { getAgentSessionId } from '@/lib/agent-session';
 
 async function verifyHotelAccess(
   session: Awaited<ReturnType<typeof getSession>>,
@@ -86,7 +87,8 @@ export async function GET(request: NextRequest) {
 
     const bookingId = searchParams.get('bookingId');
     const viewer = (searchParams.get('viewer') || 'AGENT').toUpperCase();
-    const agentId = searchParams.get('agentId');
+    // The agent is whoever holds the signed agent login cookie — not an id in the URL
+    const agentId = await getAgentSessionId();
 
     if (!bookingId) {
       return NextResponse.json({ success: false, message: 'bookingId is required.' }, { status: 400 });
@@ -153,7 +155,7 @@ export async function POST(request: NextRequest) {
     const bookingId = String(body.bookingId || '').trim();
     const senderType = String(body.senderType || 'AGENT').toUpperCase();
     const rawMessage = String(body.message || '').trim();
-    const agentId = body.agentId ? String(body.agentId).trim() : '';
+    const agentId = (await getAgentSessionId()) || '';
 
     if (!bookingId || !rawMessage) {
       return NextResponse.json(

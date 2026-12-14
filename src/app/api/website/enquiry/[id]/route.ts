@@ -1,8 +1,11 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
+import { requirePlatformAdmin } from '@/lib/website-auth';
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await requirePlatformAdmin();
+  if (denied) return denied;
   try {
     const { id } = await params;
     const { status } = await req.json();
@@ -23,6 +26,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const denied = await requirePlatformAdmin();
+  if (denied) return denied;
   try {
     const { id } = await params;
     await prisma.enquiry.delete({

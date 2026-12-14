@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
+import { guardSession } from '@/lib/api-guard'
 
 /**
  * POST /api/inventory/kits/seed-defaults
@@ -16,6 +17,8 @@ export async function POST(request: NextRequest) {
     const { propertyId } = body
 
     if (!propertyId) return apiError(new Error('propertyId is required'), 400)
+    const g = await guardSession({ propertyId: propertyId })
+    if (g.denied) return g.denied
 
     // Check which defaults already exist so we don't duplicate them
     const existing = await prisma.hotelInventoryKit.findMany({

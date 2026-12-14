@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiError } from '@/lib/api-utils';
 import bcrypt from 'bcryptjs';
+import { setAgentSession, getAgentSessionId, clearAgentSession } from '@/lib/agent-session';
 
 // POST /api/agent-portal/auth
 // Email + Password login for agent portal
@@ -113,11 +114,13 @@ export async function POST(request: NextRequest) {
 
     const { passwordHash, pinCode, ...safeAgent } = agent;
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       success: true,
       data: safeAgent,
       stats,
     });
+    await setAgentSession(res, agent.id);
+    return res;
   } catch (error) {
     return apiError(error);
   }
@@ -127,20 +130,21 @@ export async function POST(request: NextRequest) {
 // Real-time refresh of agent profile, bookings & commission stats
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const agentId = searchParams.get('agentId');
-    const email = searchParams.get('email');
-
-    if (!agentId && !email) {
+    // Who is asking comes from the signed login cookie, never from the URL
+    const agentId = await getAgentSessionId();
+    if (!agentId) {
       return NextResponse.json(
-        { success: false, message: 'agentId or email is required' },
-        { status: 400 }
+        { success: false, message: 'Please sign in again.' },
+        { status: 401 }
       );
     }
+    const { searchParams } = new URL(request.url);
+    const requested = searchParams.get('agentId');
+    if (requested && requested !== agentId) {
+      return NextResponse.json({ success: false, message: 'Forbidden' }, { status: 403 });
+    }
 
-    const where: any = { isActive: true };
-    if (agentId) where.id = agentId;
-    else if (email) where.email = email.toLowerCase().trim();
+    const where: any = { isActive: true, id: agentId };
 
     const agent = await prisma.travelAgent.findFirst({
       where,
@@ -212,4 +216,11 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return apiError(error);
   }
+}
+
+// DELETE /api/agent-portal/auth — sign out (clears the session cookie)
+export async function DELETE() {
+  const res = NextResponse.json({ success: true });
+  clearAgentSession(res);
+  return res;
 }

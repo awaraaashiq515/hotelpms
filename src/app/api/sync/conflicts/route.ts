@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import { guardSession } from '@/lib/api-guard'
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,8 @@ function writeConflicts(data: unknown) {
 
 // GET /api/sync/conflicts
 export async function GET() {
+  const g = await guardSession();
+  if (g.denied) return g.denied;
   try {
     const conflicts = readConflicts();
     const unresolved = conflicts.filter((c: any) => !c.resolved);
@@ -51,6 +54,8 @@ export async function GET() {
 
 // POST /api/sync/conflicts
 export async function POST(req: NextRequest) {
+  const g = await guardSession();
+  if (g.denied) return g.denied;
   try {
     const body = await req.json();
     const { action, conflictId, winner, conflictData } = body;

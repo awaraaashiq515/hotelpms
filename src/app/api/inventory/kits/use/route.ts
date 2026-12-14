@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
+import { guardSession } from '@/lib/api-guard'
 
 // POST /api/inventory/kits/use
 // Body: { kitId, propertyId, usedCount, usedBy?, note?, stockUpdates: [{itemId, itemName, deductQty}] }
@@ -14,6 +15,8 @@ export async function POST(request: NextRequest) {
     if (!kitId || !propertyId) {
       return apiError(new Error('kitId and propertyId are required'), 400)
     }
+    const g = await guardSession({ propertyId: propertyId })
+    if (g.denied) return g.denied
 
     const usageLog = await prisma.hotelInventoryKitUsage.create({
       data: {
@@ -40,6 +43,8 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
     const propertyId = searchParams.get('propertyId')
     if (!propertyId) return apiError(new Error('propertyId is required'), 400)
+    const g = await guardSession({ propertyId: propertyId })
+    if (g.denied) return g.denied
 
     const logs = await prisma.hotelInventoryKitUsage.findMany({
       where: { propertyId },

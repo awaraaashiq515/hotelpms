@@ -295,6 +295,7 @@ export default function AgentPortal() {
 
   // ── Logout ─────────────────────────────────────────────────────────────────
   const handleLogout = () => {
+    fetch('/api/agent-portal/auth', { method: 'DELETE' }).catch(() => {});
     setAgent(null); setAgentStats(null);
     setHotels([]); setSelectedHotel(null);
     setLoginForm({ email: '', password: '' });
@@ -312,6 +313,11 @@ export default function AgentPortal() {
     if (!currentAgentId) return;
     try {
       const res = await fetch(`/api/agent-portal/auth?agentId=${currentAgentId}`);
+      if (res.status === 401 || res.status === 403) {
+        // Session expired (or saved from before secure sessions) — ask to sign in again
+        handleLogout();
+        return;
+      }
       const j = await res.json();
       if (j.success && j.data) {
         setAgent(j.data);

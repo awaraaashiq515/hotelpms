@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getAgentSessionId } from '@/lib/agent-session';
+import { getSession } from '@/lib/session';
+import { propertyScopeWhere } from '@/lib/property-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -282,7 +285,7 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const agentId = searchParams.get('agentId');
+    const requestedAgentId = searchParams.get('agentId');
 
     const where: any = {
       OR: [
@@ -290,7 +293,21 @@ export async function GET(req: NextRequest) {
         { notes: { contains: '[GROUP ENQUIRY' } },
       ],
     };
-    if (agentId) where.agentId = agentId;
+    // Before: with no agentId this listed every agent's group bookings to anyone.
+    const signedInAgentId = await getAgentSessionId();
+    if (signedInAgentId) {
+      if (requestedAgentId && requestedAgentId !== signedInAgentId) {
+        return NextResponse.json({ success: false, message: 'Forbidden' }, { status: 403 });
+      }
+      where.agentId = signedInAgentId;
+    } else {
+      const session = await getSession();
+      if (!session) {
+        return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
+      }
+      Object.assign(where, propertyScopeWhere(session));
+      if (requestedAgentId) where.agentId = requestedAgentId;
+    }
 
     const groupBookings = await prisma.agentBooking.findMany({
       where,

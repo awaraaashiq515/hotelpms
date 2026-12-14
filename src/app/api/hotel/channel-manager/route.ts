@@ -288,7 +288,7 @@ export async function GET(request: NextRequest) {
       const typeRooms = rooms.filter((r) => r.roomTypeId === rt.id).length || rt.rooms?.length || 0;
 
       const channelColumns = enrichedChannels.map((ch) => {
-        const mapping = ch.roomMappings?.find((m) => m.roomTypeId === rt.id);
+        const mapping = ch.roomMappings?.find((m: any) => m.roomTypeId === rt.id);
         const markupPct = mapping ? mapping.priceMarkupPct : Math.round((ch.rateMultiplier - 1) * 100);
         const channelRate = Math.round(rt.baseRate * (1 + markupPct / 100));
         const allocated = mapping?.allocatedRooms ?? 0;

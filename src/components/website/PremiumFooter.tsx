@@ -58,7 +58,7 @@ export function PremiumFooter() {
                     className="w-7 h-7 rounded-lg flex items-center justify-center font-black text-black text-xs"
                     style={{ background: `linear-gradient(135deg, ${CYAN2}, ${CYAN})` }}
                   >
-                    G
+                    OM
                   </div>
                   <span className="text-base font-extrabold text-white tracking-tight group-hover:text-[#00c8ff] transition-colors">
                     {hotelName}
@@ -72,7 +72,7 @@ export function PremiumFooter() {
             </p>
 
             <div className="flex items-center gap-2 text-xs text-slate-500">
-              <span>📍 {settings?.address || 'Mumbai, India'}</span>
+              <span>📍 {settings?.address || 'Mandi, Himachal Pradesh, India'}</span>
             </div>
           </div>
 
