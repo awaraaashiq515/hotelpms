@@ -1570,7 +1570,7 @@ export default function RestaurantPosView({
       itemNetOfTax = itemNetAfterDiscount / (1 + (rate / 100));
       itemTax = itemNetAfterDiscount - itemNetOfTax;
       itemPayable = itemNetAfterDiscount;
-    } else if (type === 'EXEMPT') {
+    } else if (type === 'EXEMPT' || type === 'NON_GST') {
       itemNetOfTax = itemNetAfterDiscount;
       itemTax = 0;
       itemPayable = itemNetAfterDiscount;

@@ -1,7 +1,9 @@
 import { NextRequest } from 'next/server';
+import { extractSupplierGstin } from '@/lib/hotel/gst-validation';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { buildGstr1, ExportDoc, hotelInvoiceLines, istPeriod, posOrderLines, splitIntraState } from '@/lib/hotel/gstr1-export';
 
 // ────────────────────────────────────────────────────────────────────────────
 // GSTN JSON Builder — GSTR-1 / GSTR-3B
@@ -22,332 +24,109 @@ export async function POST(request: NextRequest) {
     const propertyId = await resolveAdminProperty(session, prisma);
     if (!propertyId) return apiError(new Error('No property found'), 404);
 
-    // ── 1. Fetch Property GST config ─────────────────────────────────────────
+    // ── 1. Supplier GSTIN: this property's own GSTIN first (one org can hold several) ──
     const property = await prisma.property.findFirst({
       where: { id: propertyId },
       include: { organization: { select: { gstNumber: true, legalName: true, name: true } } }
     });
-
     if (!property) return apiError(new Error('Property not found'), 404);
 
-    const gstin = property.organization?.gstNumber || '';
-    const stateCode = property.stateCode || '27'; // default Maharashtra
-
-    let startDate: Date;
-    let endDate: Date;
-    let filingPeriod: string;
-
-    if (date) {
-      // Daily period selection
-      startDate = new Date(`${date}T00:00:00`);
-      endDate = new Date(`${date}T23:59:59.999`);
-      filingPeriod = `D${date.split('-').reverse().join('')}`; // e.g. "D06072026"
-    } else {
-      // Monthly period selection
-      if (!month || !year) {
-        return apiError(new Error('Month and Year are required'), 400);
-      }
-      startDate = new Date(`${year}-${month.toString().padStart(2, '0')}-01T00:00:00`);
-      endDate = new Date(startDate);
-      endDate.setMonth(endDate.getMonth() + 1);
-      endDate.setMilliseconds(-1);
-      filingPeriod = `${month.toString().padStart(2, '0')}${year}`; // e.g. "072026"
+    const gstin = extractSupplierGstin(property as any) || '';
+    // State of the supplier: from the GSTIN, else Hotel Settings. No silent default State.
+    const stateCode = (/^[0-9]{2}/.test(gstin) ? gstin.slice(0, 2) : String(property.stateCode || '').padStart(2, '0')).slice(0, 2);
+    if (!/^[0-9]{2}$/.test(stateCode) || stateCode === '00') {
+      return apiError(new Error('Set the hotel GSTIN (or State code) in GST Settings before generating GSTR-1.'), 400);
     }
 
-    // ── 3. Fetch all completed/settled POS orders with items ─────────────────
+    // ── 2. Period in IST (G-11) ───────────────────────────────────────────────
+    if (!date && (!month || !year)) return apiError(new Error('Month and Year are required'), 400);
+    const { start: startDate, end: endDate, fp: filingPeriod } = istPeriod({ month, year, date });
+
+    // ── 3. POS bills not posted to a room (room-posted food is on the hotel invoice, G-07) ──
     const orders = await prisma.posOrder.findMany({
       where: {
         deletedAt: null,
-        propertyId: propertyId,
+        propertyId,
+        folioId: null,
         status: { in: ['SETTLED', 'COMPLETED', 'BILL_PRINTED'] },
         createdAt: { gte: startDate, lte: endDate },
       },
       include: {
-        items: {
-          include: {
-            product: {
-              select: {
-                hsnCode: true,
-                name: true,
-                taxRate: true,
-                unit: true,
-              }
-            }
-          }
-        }
+        guest: { select: { gstNumber: true } },
+        items: { include: { product: { select: { hsnCode: true, name: true, taxType: true } } } },
       },
-      orderBy: { createdAt: 'asc' }
+      orderBy: { createdAt: 'asc' },
     });
+    const posInvoices = orders.length
+      ? await prisma.invoice.findMany({
+          where: { deletedAt: null, propertyId, posOrderId: { in: orders.map((o: any) => o.id) } },
+          select: { posOrderId: true, invoiceNo: true, invoiceDate: true },
+        })
+      : [];
+    const posInvoiceNo = new Map(posInvoices.map((i: any) => [i.posOrderId, i]));
 
-    // ── 3.5 Fetch all settled Invoices (from PMS/Room Service / PM) ───────────
+    // ── 4. Hotel invoices: every issued invoice, paid or not (tax is due on issue, G-10) ──
     const invoices = await prisma.invoice.findMany({
       where: {
         deletedAt: null,
-        propertyId: propertyId,
-        paymentStatus: 'PAID',
+        propertyId,
+        posOrderId: null,
+        invoiceStatus: { notIn: ['VOID', 'CANCELLED', 'CANCELED', 'PROFORMA'] },
+        paymentStatus: { not: 'COMPLIMENTARY' },
         invoiceDate: { gte: startDate, lte: endDate },
-        posOrderId: null, // Exclude invoices linked to POS orders to avoid double counting
       },
       include: {
-        items: {
-          include: {
-            product: {
-              select: {
-                hsnCode: true,
-                name: true,
-                taxRate: true,
-                unit: true,
-              }
-            }
-          }
-        }
+        items: true,
+        guest: { select: { gstNumber: true } },
+        folio: { select: { reservation: { select: { gstNumber: true } } } },
       },
-      orderBy: { invoiceDate: 'asc' }
+      orderBy: { invoiceDate: 'asc' },
     });
 
-    const totalInvoiceCount = orders.length + invoices.length;
+    const docs: ExportDoc[] = [
+      ...orders.map((o: any) => {
+        const inv = posInvoiceNo.get(o.id) as any;
+        return {
+          docNo: inv?.invoiceNo || o.orderNo, date: inv?.invoiceDate || o.createdAt, source: 'POS' as const,
+          recipientGstin: o.guest?.gstNumber || null, total: Number(o.grandTotal) || 0,
+          lines: posOrderLines(o),
+        };
+      }),
+      ...invoices.map((inv: any) => ({
+        docNo: inv.invoiceNo, date: inv.invoiceDate, source: 'HOTEL' as const,
+        recipientGstin: inv.folio?.reservation?.gstNumber || inv.guest?.gstNumber || null,
+        total: Number(inv.totalAmount) || 0,
+        lines: hotelInvoiceLines(inv.items),
+      })),
+    ];
+    const totalInvoiceCount = docs.length;
 
     if (totalInvoiceCount === 0) {
       return apiResponse({
         json: null,
-        summary: {
-          totalInvoices: 0,
-          totalTaxableValue: 0,
-          totalCGST: 0,
-          totalSGST: 0,
-          totalIGST: 0,
-          totalGrandTotal: 0,
-          period: filingPeriod,
-          gstin,
-        },
+        summary: { totalInvoices: 0, totalTaxableValue: 0, totalCGST: 0, totalSGST: 0, totalIGST: 0, totalGrandTotal: 0, period: filingPeriod, gstin },
         detailedInvoices: [],
-        message: 'No completed POS orders or PMS invoices found for this period.',
+        message: 'No issued invoices or POS bills found for this period.',
       }, 'No orders found');
     }
 
-    // ── 4. Build B2CS groups: key = "taxRate|stateCode" ──────────────────────
-    const b2csMap: Record<string, {
-      rt: number; txval: number; camt: number; samt: number; iamt: number; csamt: number;
-    }> = {};
+    // Accommodation and restaurant service are taxed where the hotel is (IGST Act s.12(3)/(2)),
+    // so these documents are intra-State.
+    const { json: gstJson, totals } = buildGstr1(docs, { gstin, stateCode, fp: filingPeriod });
+    const totalTaxable = totals.taxable, totalCgst = totals.cgst, totalSgst = totals.sgst, totalIgst = totals.igst, totalGrand = totals.total;
 
-    // ── 5. Build HSN summary: key = "hsnCode|taxRate" ────────────────────────
-    const hsnMap: Record<string, {
-      hsn_sc: string; desc: string; uqc: string;
-      cnt: number; txval: number; camt: number; samt: number; iamt: number; csamt: number; rt: number;
-    }> = {};
-
-    let totalTaxable = 0;
-    let totalCgst = 0;
-    let totalSgst = 0;
-    const totalIgst = 0;
-    let totalGrand = 0;
-    let firstOrderNo = '';
-    let lastOrderNo = '';
-
-    const detailedInvoices: any[] = [];
-
-    // Loop through POS Orders
-    orders.forEach((order: any, idx: any) => {
-      if (idx === 0 && !firstOrderNo) firstOrderNo = order.orderNo;
-      if (order.orderNo) lastOrderNo = order.orderNo;
-
-      let orderTaxable = 0;
-      let orderCgst = 0;
-      let orderSgst = 0;
-
-      order.items.forEach((item: any) => {
-        const taxRate = item.product?.taxRate ?? 0;
-        const hsnCode = item.product?.hsnCode || '996331'; // default restaurant SAC
-        const itemName = item.product?.name || 'Service';
-        const unit = item.product?.unit || 'OTH';
-
-        const totalAmt = item.totalAmount;
-        const taxAmt = item.taxAmount || 0;
-        const taxable = round2(totalAmt - taxAmt);
-        const cgst = round2(taxAmt / 2);
-        const sgst = round2(taxAmt / 2);
-
-        totalTaxable += taxable;
-        totalCgst += cgst;
-        totalSgst += sgst;
-        totalGrand += totalAmt;
-        
-        orderTaxable += taxable;
-        orderCgst += cgst;
-        orderSgst += sgst;
-
-        // B2CS
-        const b2csKey = `${taxRate}|${stateCode}`;
-        if (!b2csMap[b2csKey]) {
-          b2csMap[b2csKey] = { rt: taxRate, txval: 0, camt: 0, samt: 0, iamt: 0, csamt: 0 };
-        }
-        b2csMap[b2csKey].txval = round2(b2csMap[b2csKey].txval + taxable);
-        b2csMap[b2csKey].camt = round2(b2csMap[b2csKey].camt + cgst);
-        b2csMap[b2csKey].samt = round2(b2csMap[b2csKey].samt + sgst);
-
-        // HSN
-        const hsnKey = `${hsnCode}|${taxRate}`;
-        if (!hsnMap[hsnKey]) {
-          hsnMap[hsnKey] = {
-            hsn_sc: hsnCode,
-            desc: itemName.substring(0, 30),
-            uqc: unit === 'NOS' ? 'NOS' : 'OTH',
-            cnt: 0,
-            txval: 0, camt: 0, samt: 0, iamt: 0, csamt: 0,
-            rt: taxRate
-          };
-        }
-        hsnMap[hsnKey].cnt += item.quantity;
-        hsnMap[hsnKey].txval = round2(hsnMap[hsnKey].txval + taxable);
-        hsnMap[hsnKey].camt = round2(hsnMap[hsnKey].camt + cgst);
-        hsnMap[hsnKey].samt = round2(hsnMap[hsnKey].samt + sgst);
-      });
-
-      detailedInvoices.push({
-        orderNo: order.orderNo,
-        date: order.createdAt,
-        taxable: round2(orderTaxable),
-        cgst: round2(orderCgst),
-        sgst: round2(orderSgst),
-        total: order.grandTotal,
-        status: order.status
-      });
+    const detailedInvoices = docs.map((d) => {
+      const tax = d.lines.reduce((sum, l) => sum + l.tax, 0);
+      const split = splitIntraState(tax);
+      return {
+        orderNo: d.docNo, date: d.date, source: d.source,
+        recipientGstin: d.recipientGstin || 'URP',
+        taxable: Math.round(d.lines.filter((l) => l.rate > 0).reduce((sum, l) => sum + l.taxable, 0) * 100) / 100,
+        nonGst: Math.round(d.lines.filter((l) => l.rate === 0).reduce((sum, l) => sum + l.taxable, 0) * 100) / 100,
+        rates: [...new Set(d.lines.filter((l) => l.rate > 0).map((l) => `${l.rate}%`))].join(' + ') || '—',
+        cgst: split.camt, sgst: split.samt, total: d.total, status: 'ISSUED',
+      };
     });
-
-    // Loop through PMS Room Invoices
-    invoices.forEach((inv: any) => {
-      if (!firstOrderNo) firstOrderNo = inv.invoiceNo;
-      if (inv.invoiceNo) lastOrderNo = inv.invoiceNo;
-
-      let invTaxable = 0;
-      let invCgst = 0;
-      let invSgst = 0;
-
-      inv.items.forEach((item: any) => {
-        const taxRate = item.taxRate ?? item.product?.taxRate ?? 0;
-        const hsnCode = item.product?.hsnCode || (item.productName?.toLowerCase().includes('room') ? '996311' : '996331');
-        const itemName = item.productName || item.product?.name || 'Service';
-        const unit = item.product?.unit || 'OTH';
-
-        const totalAmt = item.totalAmount;
-        const taxAmt = item.taxAmount || 0;
-        const taxable = round2(totalAmt - taxAmt);
-        const cgst = round2(taxAmt / 2);
-        const sgst = round2(taxAmt / 2);
-
-        totalTaxable += taxable;
-        totalCgst += cgst;
-        totalSgst += sgst;
-        totalGrand += totalAmt;
-        
-        invTaxable += taxable;
-        invCgst += cgst;
-        invSgst += sgst;
-
-        // B2CS
-        const b2csKey = `${taxRate}|${stateCode}`;
-        if (!b2csMap[b2csKey]) {
-          b2csMap[b2csKey] = { rt: taxRate, txval: 0, camt: 0, samt: 0, iamt: 0, csamt: 0 };
-        }
-        b2csMap[b2csKey].txval = round2(b2csMap[b2csKey].txval + taxable);
-        b2csMap[b2csKey].camt = round2(b2csMap[b2csKey].camt + cgst);
-        b2csMap[b2csKey].samt = round2(b2csMap[b2csKey].samt + sgst);
-
-        // HSN
-        const hsnKey = `${hsnCode}|${taxRate}`;
-        if (!hsnMap[hsnKey]) {
-          hsnMap[hsnKey] = {
-            hsn_sc: hsnCode,
-            desc: itemName.substring(0, 30),
-            uqc: unit === 'NOS' ? 'NOS' : 'OTH',
-            cnt: 0,
-            txval: 0, camt: 0, samt: 0, iamt: 0, csamt: 0,
-            rt: taxRate
-          };
-        }
-        hsnMap[hsnKey].cnt += item.quantity;
-        hsnMap[hsnKey].txval = round2(hsnMap[hsnKey].txval + taxable);
-        hsnMap[hsnKey].camt = round2(hsnMap[hsnKey].camt + cgst);
-        hsnMap[hsnKey].samt = round2(hsnMap[hsnKey].samt + sgst);
-      });
-
-      detailedInvoices.push({
-        orderNo: inv.invoiceNo,
-        date: inv.invoiceDate,
-        taxable: round2(invTaxable),
-        cgst: round2(invCgst),
-        sgst: round2(invSgst),
-        total: inv.totalAmount,
-        status: inv.invoiceStatus || 'PAID'
-      });
-    });
-
-    // Round final totals
-    totalTaxable = round2(totalTaxable);
-    totalCgst = round2(totalCgst);
-    totalSgst = round2(totalSgst);
-    totalGrand = round2(totalGrand);
-
-    // ── 6. Build b2cs array ───────────────────────────────────────────────────
-    const b2cs = Object.values(b2csMap)
-      .filter(item => item.txval > 0)
-      .map((item: any) => ({
-        sply_ty: 'INTRA',
-        pos: stateCode,
-        typ: 'OE',
-        rt: item.rt,
-        txval: item.txval,
-        iamt: item.iamt,
-        camt: item.camt,
-        samt: item.samt,
-        csamt: item.csamt,
-      }));
-
-    // ── 7. Build HSN data array ───────────────────────────────────────────────
-    const hsnData = Object.values(hsnMap)
-      .filter(h => h.txval > 0)
-      .map((h, i) => ({
-        num: i + 1,
-        hsn_sc: h.hsn_sc,
-        desc: h.desc,
-        uqc: h.uqc,
-        qty: h.cnt,
-        val: round2(h.txval + h.iamt + h.camt + h.samt + h.csamt),
-        rt: h.rt,
-        txval: h.txval,
-        iamt: h.iamt,
-        camt: h.camt,
-        samt: h.samt,
-        csamt: h.csamt,
-      }));
-
-    // ── 8. Document summary ───────────────────────────────────────────────────
-    const doc_issue = {
-      doc_det: [{
-        doc_num: 1,
-        docs: [{
-          num: 1,
-          from: firstOrderNo,
-          to: lastOrderNo,
-          totnum: totalInvoiceCount,
-          cancel: 0,
-          net_issue: totalInvoiceCount,
-        }]
-      }]
-    };
-
-    // ── 9. Final GSTN JSON ────────────────────────────────────────────────────
-    const gstJson = {
-      version: 'GST3.0.4',
-      hash: 'hash',
-      gstin: gstin,
-      fp: filingPeriod,
-      gt: 0,
-      cur_gt: 0,
-      ...(b2cs.length > 0 && { b2cs }),
-      ...(hsnData.length > 0 && { hsn: { data: hsnData } }),
-      doc_issue,
-    };
 
     // ── 10. Optionally save as draft ─────────────────────────────────────────
     let filingId: string | null = null;
@@ -418,7 +197,3 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// Helper: round to 2 decimal places
-function round2(val: number): number {
-  return Math.round(val * 100) / 100;
-}

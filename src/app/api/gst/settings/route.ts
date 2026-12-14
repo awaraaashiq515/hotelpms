@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { effectiveItemTax } from '@/lib/hotel/fnb-tax';
+import { forgetSpecifiedPremises } from '@/lib/hotel/fnb-tax-server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { validateGstin } from '@/lib/hotel/gst-validation';
+
+const GST_ADMIN_ROLES = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'HOTEL_ADMIN', 'RESTAURANTS_ADMIN', 'HOTEL_MANAGER'];
 
 // GET — Fetch current GST settings for property
 export async function GET(request: NextRequest) {
@@ -67,6 +71,10 @@ export async function PATCH(request: NextRequest) {
   try {
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
+    // G-16: only owners / admins / managers may change the GSTIN or the premises status
+    if (!GST_ADMIN_ROLES.includes(String((session as any).role || ''))) {
+      return apiError(new Error('Only the hotel owner, admin or manager can change GST settings.'), 403);
+    }
 
     const body = await request.json();
     const { gstin, legalName, stateCode, hsnDefaults, specifiedPremises } = body;
@@ -115,7 +123,10 @@ export async function PATCH(request: NextRequest) {
     });
 
     // Update Organization: gstin + legalName
-    if (normalizedGstin || legalName) {
+    // G-16: the organisation GSTIN is only a fallback. With several properties (often several
+    // GSTINs) saving one property must not overwrite the others' GSTIN.
+    const siblingCount = await prisma.property.count({ where: { organizationId: property.organizationId } });
+    if (siblingCount <= 1 && (normalizedGstin || legalName)) {
       await prisma.organization.update({
         where: { id: property.organizationId },
         data: {
@@ -125,7 +136,19 @@ export async function PATCH(request: NextRequest) {
       });
     }
 
-    return apiResponse(null, 'GST settings updated successfully');
+    // G-04: keep each restaurant-service product's stored rate equal to what the POS charges
+    const sp = Boolean(updatedTaxDetails.specifiedPremises);
+    forgetSpecifiedPremises(property.id);
+    const products = await prisma.product.findMany({
+      where: { propertyId: property.id },
+      select: { id: true, taxRate: true, taxType: true, hsnCode: true },
+    });
+    const updates = products
+      .map((p: any) => ({ id: p.id, from: p.taxRate, to: effectiveItemTax(p, sp).rate }))
+      .filter((u: any) => u.from !== u.to);
+    for (const u of updates) await prisma.product.update({ where: { id: u.id }, data: { taxRate: u.to } });
+
+    return apiResponse({ productsRateUpdated: updates.length }, 'GST settings updated successfully');
   } catch (error) {
     console.error('GST Settings PATCH Error:', error);
     return apiError(error);

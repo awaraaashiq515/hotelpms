@@ -1,4 +1,6 @@
 import { NextRequest } from 'next/server';
+import { effectiveItemTax } from '@/lib/hotel/fnb-tax';
+import { specifiedPremisesFor } from '@/lib/hotel/fnb-tax-server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty, resolvePropertyIdentifier } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -81,6 +83,16 @@ export async function GET(request: NextRequest) {
           orderBy: { name: 'asc' },
         });
       }
+    }
+
+    // G-04: show each item with the GST rate the POS will actually charge (restaurant
+    // service follows the property's specified-premises status), so cart totals match the bill.
+    const flags = new Map<string, boolean>();
+    for (const p of products as any[]) {
+      if (!flags.has(p.propertyId)) flags.set(p.propertyId, await specifiedPremisesFor(p.propertyId));
+      const eff = effectiveItemTax(p, flags.get(p.propertyId) || false);
+      p.taxRate = eff.rate;
+      p.taxType = eff.taxType;
     }
 
     return apiResponse(products);

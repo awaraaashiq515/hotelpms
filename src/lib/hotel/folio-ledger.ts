@@ -20,7 +20,7 @@
  *
  * This file is pure (no database) so it can be unit tested.
  */
-import { computeRoomGst } from '@/lib/hotel/gst-service';
+import { accommodationGstRate } from '@/lib/hotel/gst-service';
 
 export type LineKind = 'ROOM' | 'FOOD' | 'GST' | 'REFUND' | 'OTHER';
 
@@ -43,6 +43,10 @@ export interface LedgerContext {
   complimentary: boolean;
   nights?: number;
   roomCount?: number;
+  /** Booked per-night rate of each room on this folio (G-01: each unit is taxed on its own value). */
+  roomRates?: number[];
+  /** Date of supply (arrival); decides which rate table applies (G-02). */
+  supplyDate?: Date | string | null;
 }
 
 export const AUTO_GST_ROOM = 'auto-gst:ROOM';
@@ -75,9 +79,46 @@ export function taxInside(t: LedgerTxn): number {
   return lineKind(t) === 'GST' ? grossOf(t) : r2(Number(t.taxAmount) || 0);
 }
 
-export function roomGstRate(ratePerNight: number): number {
-  return computeRoomGst(ratePerNight, 1, false).taxRate;
+export function roomGstRate(ratePerNight: number, supplyDate?: Date | string | null): number {
+  return accommodationGstRate(ratePerNight, supplyDate);
 }
+
+/** Auto-GST source ref for a room GST line at a rate (5% keeps the original id). */
+export function autoGstRoomRef(rate: number): string {
+  return rate === 5 ? AUTO_GST_ROOM : `${AUTO_GST_ROOM}:${rate}`;
+}
+export const isAutoGstRoomRef = (ref?: string | null) => ref === AUTO_GST_ROOM || String(ref || '').startsWith(`${AUTO_GST_ROOM}:`);
+
+/**
+ * Splits the billed room value (after discount) across the rooms on the folio, by each room's
+ * booked rate, and taxes each room on its own value per unit per day (G-01).
+ * Before, one rate was chosen from the average of all rooms before discount, so a ₹10,000 room
+ * and a ₹5,000 room on one bill were both taxed at 5%, and an ₹8,000 room discounted to ₹7,000
+ * was still taxed at 18%.
+ */
+export function roomGstGroups(roomBaseAfterDiscount: number, ctx: LedgerContext): { rate: number; base: number }[] {
+  if (!(roomBaseAfterDiscount > 0)) return [];
+  const nights = Math.max(1, ctx.nights ?? 1);
+  let rates = (ctx.roomRates || []).map((r) => Number(r) || 0).filter((r) => r > 0);
+  if (!rates.length) {
+    const count = Math.max(1, ctx.roomCount ?? 1);
+    rates = Array.from({ length: count }, () => 1);
+  }
+  const total = rates.reduce((a, b) => a + b, 0);
+  const byRate = new Map<number, number>();
+  let allocated = 0;
+  rates.forEach((w, i) => {
+    const share = i === rates.length - 1 ? r2(roomBaseAfterDiscount - allocated) : r2((roomBaseAfterDiscount * w) / total);
+    allocated = r2(allocated + share);
+    const rate = roomGstRate(share / nights, ctx.supplyDate);
+    byRate.set(rate, r2((byRate.get(rate) || 0) + share));
+  });
+  return [...byRate.entries()].map(([rate, base]) => ({ rate, base })).sort((a, b) => a.rate - b.rate);
+}
+
+/** A POS line whose order the outlet billed with no GST (liquor, exempt items): never add GST to it (G-06). */
+const isUntaxedPosOrderLine = (t: LedgerTxn) =>
+  lineKind(t) === 'FOOD' && Boolean(t.sourceRefId) && !(Number(t.taxAmount) > 0);
 
 export function foodGstRate(specifiedPremises: boolean): number {
   return specifiedPremises ? 18 : 5;
@@ -108,16 +149,13 @@ export function requiredAutoGst(txns: LedgerTxn[], ctx: LedgerContext): AutoGstL
     if (taxInside(t) > 0) continue;
     const k = lineKind(t);
     if (k === 'ROOM') roomBase += grossOf(t);
-    if (k === 'FOOD') foodBase += grossOf(t);
+    if (k === 'FOOD' && !isUntaxedPosOrderLine(t)) foodBase += grossOf(t);
   }
   const out: AutoGstLine[] = [];
-  const roomNights = Math.max(1, (ctx.nights ?? 1) * (ctx.roomCount ?? 1));
-  const billedRatePerNight = roomBase > 0 ? r2(roomBase / roomNights) : ctx.roomRatePerNight;
-  const rRate = roomGstRate(billedRatePerNight);
-  if (roomBase > 0 && rRate > 0) {
-    const base = r2(roomBase * factor);
-    out.push({ sourceRefId: AUTO_GST_ROOM, kind: 'ROOM', base, rate: rRate, tax: r2((base * rRate) / 100),
-      description: `GST @ ${rRate}% on room rent (CGST ${rRate / 2}% + SGST ${rRate / 2}%)` });
+  for (const g of roomGstGroups(r2(roomBase * factor), ctx)) {
+    if (!(g.rate > 0)) continue;
+    out.push({ sourceRefId: autoGstRoomRef(g.rate), kind: 'ROOM', base: g.base, rate: g.rate, tax: r2((g.base * g.rate) / 100),
+      description: `GST @ ${g.rate}% on room rent (CGST ${g.rate / 2}% + SGST ${g.rate / 2}%)` });
   }
   const fRate = foodGstRate(ctx.specifiedPremises);
   if (foodBase > 0) {
@@ -196,7 +234,7 @@ export function buildInvoiceLines(txns: LedgerTxn[], ctx: LedgerContext, roomLab
   const gstByKind: Record<string, number> = { ROOM: 0, FOOD: 0, OTHER: 0 };
   for (const t of debits) {
     if (lineKind(t) !== 'GST') continue;
-    const k = t.sourceRefId === AUTO_GST_FOOD ? 'FOOD' : t.sourceRefId === AUTO_GST_ROOM ? 'ROOM' : 'OTHER';
+    const k = t.sourceRefId === AUTO_GST_FOOD ? 'FOOD' : isAutoGstRoomRef(t.sourceRefId) ? 'ROOM' : 'OTHER';
     gstByKind[k] += grossOf(t);
   }
   const lines: InvoiceLine[] = [];
@@ -215,6 +253,27 @@ export function buildInvoiceLines(txns: LedgerTxn[], ctx: LedgerContext, roomLab
     lines.push(line);
     if ((k === 'ROOM' || k === 'FOOD') && inside === 0) pools[k].push(line);
   }
+  // G-01: rooms taxed at different rates on one bill get one invoice line per rate,
+  // so each line's taxable value and GST show the rate actually applied.
+  const roomGroups = debits.filter((t) => lineKind(t) === 'GST' && isAutoGstRoomRef(t.sourceRefId));
+  if (roomGroups.length > 1 && pools.ROOM.length) {
+    const preDiscount = r2(pools.ROOM.reduce((sum, l) => sum + l.taxable, 0));
+    const groups = requiredAutoGst(txns.filter((t) => !(isDebit(t) && lineKind(t) === 'GST')), ctx).filter((g) => g.kind === 'ROOM');
+    const postTotal = groups.reduce((sum, g) => sum + g.base, 0) || 1;
+    for (const l of pools.ROOM) lines.splice(lines.indexOf(l), 1);
+    let left = preDiscount;
+    groups.forEach((g, i) => {
+      const taxable = i === groups.length - 1 ? r2(left) : r2((preDiscount * g.base) / postTotal);
+      left = r2(left - taxable);
+      const tax = r2(roomGroups.filter((t) => t.sourceRefId === autoGstRoomRef(g.rate)).reduce((sum, t) => sum + grossOf(t), 0));
+      lines.push({ description: `Room accommodation - ${roomLabel} (GST ${g.rate}%)`, qty: 1, unitPrice: taxable, taxable,
+        taxAmount: tax, cgst: r2(tax / 2), sgst: r2(tax - r2(tax / 2)), totalAmount: r2(taxable + tax),
+        sacCode: '996311', hsnCode: '996311', status: 'NORMAL' });
+    });
+    gstByKind.ROOM = 0;
+    pools.ROOM = [];
+  }
+
   // Spread auto GST over its lines (proportional; the last line takes the rounding)
   for (const k of ['ROOM', 'FOOD'] as const) {
     let remaining = r2(gstByKind[k]);

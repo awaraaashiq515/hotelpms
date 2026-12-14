@@ -718,7 +718,8 @@ export default function ProductsPage() {
               {[
                 { id: 'EXCLUSIVE', label: 'Exclusive', desc: 'Tax added on top of selling price' },
                 { id: 'INCLUSIVE', label: 'Inclusive', desc: 'Tax included in selling price' },
-                { id: 'EXEMPT', label: 'Exempt (0%)', desc: 'No tax applied' }
+                { id: 'EXEMPT', label: 'Exempt (0%)', desc: 'No tax applied' },
+                { id: 'NON_GST', label: 'Non-GST', desc: 'Alcoholic liquor: outside GST (State excise/VAT)' }
               ].map((type) => (
                 <label
                   key={type.id}

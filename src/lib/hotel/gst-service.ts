@@ -1,14 +1,24 @@
 /**
- * GST Engine for Hotel Accommodation & F&B Services
- * Compliant with GST Notification effective 22 Sept 2025:
- * - Room Tariff ₹1,001 - ₹7,500 / night: 5% GST (CGST 2.5% + SGST 2.5%) without ITC
- * - Room Tariff above ₹7,500 / night: 18% GST (CGST 9% + SGST 9%)
- * - Room Tariff below ₹1,001 / night: 0% GST (Exempt)
- * - Complimentary / Waived stays: 0% GST (Excluded from revenue)
- * - Restaurant / F&B Services: SAC 996331
- *   - 18% if hotel is 'Specified Premises' (has any room tariff > ₹7,500)
- *   - 5% otherwise
+ * GST Engine for Hotel Accommodation & F&B Services (SAC 9963), Notification 11/2017-CT(R) as amended.
+ *
+ * Hotel accommodation, by value of supply of a unit per day (the price actually charged):
+ *   - from 22 Sep 2025 (Notification 15/2025-CT(R)): up to ₹7,500 → 5% without ITC; above → 18%.
+ *   - 18 Jul 2022 – 21 Sep 2025: up to ₹7,500 → 12%; above → 18%. (The ₹1,000 exemption was
+ *     withdrawn from 18 Jul 2022 by Notification 04/2022-CT(R), so low tariffs are taxed too.)
+ * Restaurant service: 5% without ITC, or 18% at "specified premises" (see fnb-tax.ts).
+ * Complimentary / waived stays: no GST.
  */
+
+export const GST_RATE_CHANGE_22_SEP_2025 = new Date('2025-09-21T18:30:00.000Z'); // 22 Sep 2025 00:00 IST
+
+/** Accommodation GST rate (percent) for a value per unit per day, on the date of supply. */
+export function accommodationGstRate(valuePerUnitPerDay: number, supplyDate?: Date | string | null): number {
+  if (!(valuePerUnitPerDay > 0)) return 0;
+  const d = supplyDate ? new Date(supplyDate) : new Date();
+  const before22Sep2025 = !isNaN(d.getTime()) && d < GST_RATE_CHANGE_22_SEP_2025;
+  if (valuePerUnitPerDay <= 7500) return before22Sep2025 ? 12 : 5;
+  return 18;
+}
 
 export interface RoomTaxComputation {
   tariffPerNight: number;
@@ -26,7 +36,8 @@ export interface RoomTaxComputation {
 export function computeRoomGst(
   tariffPerNight: number,
   nights: number = 1,
-  isComplimentary: boolean = false
+  isComplimentary: boolean = false,
+  supplyDate?: Date | string | null
 ): RoomTaxComputation {
   if (isComplimentary || tariffPerNight <= 0) {
     return {
@@ -44,13 +55,7 @@ export function computeRoomGst(
   }
 
   const baseTaxable = tariffPerNight * nights;
-  let taxRate = 0;
-
-  if (tariffPerNight <= 7500) {
-    taxRate = 5; // 5% slab (up to Rs 7,500/night)
-  } else {
-    taxRate = 18; // 18% slab for luxury > 7,500
-  }
+  const taxRate = accommodationGstRate(tariffPerNight, supplyDate);
 
   const halfRate = taxRate / 2;
   const totalTax = Math.round(((baseTaxable * taxRate) / 100) * 100) / 100;

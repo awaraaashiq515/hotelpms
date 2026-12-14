@@ -20,7 +20,7 @@ const productSchema = z.object({
   barcode: z.string().max(50).optional(),
   hsnCode: z.string().max(20).optional(),
   taxRate: z.number().min(0, 'Tax rate cannot be negative').max(100, 'Tax rate max 100').nullable().optional(),
-  taxType: z.enum(['INCLUSIVE', 'EXCLUSIVE', 'EXEMPT']).default('EXCLUSIVE'),
+  taxType: z.enum(['INCLUSIVE', 'EXCLUSIVE', 'EXEMPT', 'NON_GST']).default('EXCLUSIVE'),
   image: z.string().optional(),
   trackInventory: z.boolean().default(false),
   isActive: z.boolean().default(true),
@@ -469,12 +469,13 @@ export const ProductForm: React.FC<ProductFormProps> = ({
             <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><FileText size={14} /></div>
             <select
               value={formData.taxType}
-              onChange={(e) => setFormData({ ...formData, taxType: e.target.value as 'INCLUSIVE' | 'EXCLUSIVE' | 'EXEMPT' })}
+              onChange={(e) => setFormData({ ...formData, taxType: e.target.value as 'INCLUSIVE' | 'EXCLUSIVE' | 'EXEMPT' | 'NON_GST' })}
               className="w-full pl-9 pr-3 py-2.5 bg-gray-50 dark:bg-slate-800 border border-transparent dark:border-slate-700 rounded-xl text-sm font-semibold dark:text-white focus:outline-none focus:bg-white dark:focus:bg-slate-700 transition-all appearance-none"
             >
               <option value="EXCLUSIVE">Exclusive</option>
               <option value="INCLUSIVE">Inclusive</option>
               <option value="EXEMPT">Exempt (0%)</option>
+              <option value="NON_GST">Non-GST (liquor, State tax)</option>
             </select>
           </div>
         </div>

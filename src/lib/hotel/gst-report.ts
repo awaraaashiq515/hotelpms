@@ -100,7 +100,7 @@ export interface GstSummaryOptions {
 const lineTaxOf = (i: GstInvoiceItemInput): number =>
   money((Number(i.cgst) || 0) + (Number(i.sgst) || 0) + (Number(i.igst) || 0));
 
-const STANDARD_GST_SLABS = [0, 5, 12, 18, 28];
+const STANDARD_GST_SLABS = [0, 5, 12, 18, 28, 40];
 
 /** Indian GST state code lookup (first 2 digits of GSTIN). */
 const GST_STATE_CODES: Record<string, string> = {
@@ -222,7 +222,7 @@ export function summarizeGstInvoices(
     const total = money(Number(inv.totalAmount) || 0);
     const supplyType: 'B2B' | 'B2CS' | 'B2CL' = isB2B
       ? 'B2B'
-      : igst > 0 && total > 250000
+      : igst > 0 && total > 100000 // rule 59(4): ₹1 lakh from 1 Aug 2024 (was ₹2.5 lakh)
         ? 'B2CL'
         : 'B2CS';
 

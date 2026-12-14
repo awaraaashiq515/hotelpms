@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { effectiveItemTax, NO_GST_TAX_TYPES } from '@/lib/hotel/fnb-tax';
+import { specifiedPremisesFor } from '@/lib/hotel/fnb-tax-server';
 import { prisma } from '@/lib/prisma';
 import { getNextKotNumber } from '@/lib/kot-generator';
 
@@ -88,14 +90,15 @@ export async function POST(request: NextRequest) {
         const unitPrice = product.sellingPrice;
         const totalAmountRaw = unitPrice * item.quantity;
         
-        const taxRate = product.taxRate ?? 5;
-        const taxType = product.taxType || 'EXCLUSIVE';
+        const __specifiedPremises = await specifiedPremisesFor(propertyId);
+        // G-04/G-06: restaurant-service rate follows the premises; NON_GST/EXEMPT and 0% stay untaxed
+        const { rate: taxRate, taxType } = effectiveItemTax(product, __specifiedPremises);
 
         let lineSubtotal = 0;
         let lineTax = 0;
         let lineGrandTotal = 0;
 
-        if (taxType === 'EXEMPT') {
+        if ((NO_GST_TAX_TYPES.has(taxType) || taxRate === 0)) {
           lineSubtotal = totalAmountRaw;
           lineTax = 0;
           lineGrandTotal = totalAmountRaw;
