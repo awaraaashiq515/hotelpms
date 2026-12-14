@@ -3,7 +3,8 @@ import { extractSupplierGstin } from '@/lib/hotel/gst-validation';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
-import { buildGstr1, ExportDoc, hotelInvoiceLines, istPeriod, posOrderLines, splitIntraState } from '@/lib/hotel/gstr1-export';
+import { buildGstr1, ExportDoc, istPeriod, splitIntraState } from '@/lib/hotel/gstr1-export';
+import { collectOutwardDocs } from '@/lib/hotel/gst-period';
 
 // ────────────────────────────────────────────────────────────────────────────
 // GSTN JSON Builder — GSTR-1 / GSTR-3B
@@ -46,63 +47,9 @@ export async function POST(request: NextRequest) {
     if (!date && (!month || !year)) return apiError(new Error('Month and Year are required'), 400);
     const { start: startDate, end: endDate, fp: filingPeriod } = istPeriod({ month, year, date });
 
-    // ── 3. POS bills not posted to a room (room-posted food is on the hotel invoice, G-07) ──
-    const orders = await prisma.posOrder.findMany({
-      where: {
-        deletedAt: null,
-        propertyId,
-        folioId: null,
-        status: { in: ['SETTLED', 'COMPLETED', 'BILL_PRINTED'] },
-        createdAt: { gte: startDate, lte: endDate },
-      },
-      include: {
-        guest: { select: { gstNumber: true } },
-        items: { include: { product: { select: { hsnCode: true, name: true, taxType: true } } } },
-      },
-      orderBy: { createdAt: 'asc' },
-    });
-    const posInvoices = orders.length
-      ? await prisma.invoice.findMany({
-          where: { deletedAt: null, propertyId, posOrderId: { in: orders.map((o: any) => o.id) } },
-          select: { posOrderId: true, invoiceNo: true, invoiceDate: true },
-        })
-      : [];
-    const posInvoiceNo = new Map(posInvoices.map((i: any) => [i.posOrderId, i]));
+    // ── 3–4. POS bills, hotel invoices and credit notes of the period (shared with ITC / 3B) ──
+    const docs: ExportDoc[] = await collectOutwardDocs(propertyId, startDate, endDate);
 
-    // ── 4. Hotel invoices: every issued invoice, paid or not (tax is due on issue, G-10) ──
-    const invoices = await prisma.invoice.findMany({
-      where: {
-        deletedAt: null,
-        propertyId,
-        posOrderId: null,
-        invoiceStatus: { notIn: ['VOID', 'CANCELLED', 'CANCELED', 'PROFORMA'] },
-        paymentStatus: { not: 'COMPLIMENTARY' },
-        invoiceDate: { gte: startDate, lte: endDate },
-      },
-      include: {
-        items: true,
-        guest: { select: { gstNumber: true } },
-        folio: { select: { reservation: { select: { gstNumber: true } } } },
-      },
-      orderBy: { invoiceDate: 'asc' },
-    });
-
-    const docs: ExportDoc[] = [
-      ...orders.map((o: any) => {
-        const inv = posInvoiceNo.get(o.id) as any;
-        return {
-          docNo: inv?.invoiceNo || o.orderNo, date: inv?.invoiceDate || o.createdAt, source: 'POS' as const,
-          recipientGstin: o.guest?.gstNumber || null, total: Number(o.grandTotal) || 0,
-          lines: posOrderLines(o),
-        };
-      }),
-      ...invoices.map((inv: any) => ({
-        docNo: inv.invoiceNo, date: inv.invoiceDate, source: 'HOTEL' as const,
-        recipientGstin: inv.folio?.reservation?.gstNumber || inv.guest?.gstNumber || null,
-        total: Number(inv.totalAmount) || 0,
-        lines: hotelInvoiceLines(inv.items),
-      })),
-    ];
     const totalInvoiceCount = docs.length;
 
     if (totalInvoiceCount === 0) {
@@ -122,13 +69,14 @@ export async function POST(request: NextRequest) {
     const detailedInvoices = docs.map((d) => {
       const tax = d.lines.reduce((sum, l) => sum + l.tax, 0);
       const split = splitIntraState(tax);
+      const sign = d.noteOf ? -1 : 1;
       return {
-        orderNo: d.docNo, date: d.date, source: d.source,
+        orderNo: d.docNo, date: d.date, source: d.source, against: d.noteOf?.invoiceNo || null,
         recipientGstin: d.recipientGstin || 'URP',
-        taxable: Math.round(d.lines.filter((l) => l.rate > 0).reduce((sum, l) => sum + l.taxable, 0) * 100) / 100,
+        taxable: sign * Math.round(d.lines.filter((l) => l.rate > 0).reduce((sum, l) => sum + l.taxable, 0) * 100) / 100,
         nonGst: Math.round(d.lines.filter((l) => l.rate === 0).reduce((sum, l) => sum + l.taxable, 0) * 100) / 100,
         rates: [...new Set(d.lines.filter((l) => l.rate > 0).map((l) => `${l.rate}%`))].join(' + ') || '—',
-        cgst: split.camt, sgst: split.samt, total: d.total, status: 'ISSUED',
+        cgst: sign * split.camt, sgst: sign * split.samt, total: sign * d.total, status: d.noteOf ? 'CREDIT NOTE' : 'ISSUED',
       };
     });
 

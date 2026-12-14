@@ -195,6 +195,8 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { name: 'Folios & Billing',   path: '/hotel/billing',          icon: Receipt },
       { name: 'Invoices',           path: '/hotel/billing/invoices', icon: ScrollText },
+      { name: 'Credit Notes',       path: '/hotel/billing/credit-notes', icon: ScrollText, badge: 'GST', badgeColor: 'bg-cyan-500/20 text-cyan-300' },
+      { name: 'Purchase GST & ITC', path: '/hotel/gst/purchases',    icon: Receipt, badge: 'GST', badgeColor: 'bg-cyan-500/20 text-cyan-300' },
       { name: 'Discount Approvals', path: '/hotel/discounts',        icon: ShieldAlert, badge: 'CONTROL', badgeColor: 'bg-amber-500/20 text-amber-300' },
       { name: 'Night Audit',        path: '/hotel/night-audit',      icon: Moon },
       { name: 'Daily Audit Report', path: '/hotel/night-audit/daily-report', icon: BarChart3, badge: 'NEW', badgeColor: 'bg-amber-500/20 text-amber-300' },

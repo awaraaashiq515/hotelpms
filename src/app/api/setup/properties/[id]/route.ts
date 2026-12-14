@@ -1,4 +1,6 @@
 import { NextRequest } from 'next/server';
+import { parseTaxDetails } from '@/lib/hotel/specified-premises';
+import { forgetSpecifiedPremises } from '@/lib/hotel/fnb-tax-server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiResponseWithSecrets, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -100,7 +102,18 @@ export async function PUT(
     if (country !== undefined) updateData.country = country;
     if (address !== undefined) updateData.address = address;
     if (phone !== undefined) updateData.phone = phone;
-    if (taxDetails !== undefined) updateData.taxDetails = taxDetails;
+    if (taxDetails !== undefined) {
+      // G-30: merge with what GST Settings stored (default HSN, prior-year premises test…);
+      // the Setup Wizard sends only GSTIN, legal name and the declaration flag.
+      const incoming = typeof taxDetails === 'string' ? parseTaxDetails(taxDetails) : (taxDetails || {});
+      if (taxDetails && Object.keys(incoming).length) {
+        const current = await prisma.property.findUnique({ where: { id }, select: { taxDetails: true } });
+        updateData.taxDetails = JSON.stringify({ ...parseTaxDetails(current?.taxDetails), ...incoming });
+      } else {
+        updateData.taxDetails = taxDetails;
+      }
+      forgetSpecifiedPremises(id);
+    }
     if (posAutoLockTimeout !== undefined) updateData.posAutoLockTimeout = posAutoLockTimeout;
     if (posLockScreenMessage !== undefined) updateData.posLockScreenMessage = posLockScreenMessage;
     if (posLockScreenBgUrl !== undefined) updateData.posLockScreenBgUrl = posLockScreenBgUrl;

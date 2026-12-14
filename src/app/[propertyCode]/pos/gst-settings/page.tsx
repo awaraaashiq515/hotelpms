@@ -66,6 +66,8 @@ export default function GstSettingsPage() {
   const [stateCode, setStateCode] = useState('');
   const [defaultHsn, setDefaultHsn] = useState('996331');
   const [defaultRate, setDefaultRate] = useState('5');
+  const [declared, setDeclared] = useState(false);
+  const [premises, setPremises] = useState<any>(null);
 
   useEffect(() => {
     fetch('/api/gst/settings')
@@ -78,6 +80,8 @@ export default function GstSettingsPage() {
           const hsn = d.data.hsnDefaults || {};
           setDefaultHsn(hsn.code || '996331');
           setDefaultRate(hsn.rate?.toString() || '5');
+          setDeclared(Boolean(d.data.specifiedPremises));
+          setPremises(d.data.premises || null);
         }
       })
       .catch(console.error)
@@ -107,14 +111,16 @@ export default function GstSettingsPage() {
           gstin,
           legalName,
           stateCode,
-          hsnDefaults: { code: defaultHsn, rate: parseFloat(defaultRate) }
+          hsnDefaults: { code: defaultHsn, rate: parseFloat(defaultRate) },
+          specifiedPremises: declared,
         })
       });
       const d = await res.json();
       if (d.success) {
-        showToast('success', 'GST settings saved successfully!');
+        if (d.data?.premises) setPremises(d.data.premises);
+        showToast('success', d.data?.productsRateUpdated ? `GST settings saved. ${d.data.productsRateUpdated} menu item rates updated.` : 'GST settings saved successfully!');
       } else {
-        showToast('error', 'Failed to save settings. Please try again.');
+        showToast('error', d.message || 'Failed to save settings. Please try again.');
       }
     } catch {
       showToast('error', 'Network error. Please try again.');
@@ -152,6 +158,32 @@ export default function GstSettingsPage() {
         showBack
         backUrl="/operations"
       />
+
+      {/* ── Specified premises (G-05) ─────────────────────────────────── */}
+      <Card className="p-8">
+        <h2 className="text-sm font-black text-slate-900 dark:text-white uppercase tracking-widest mb-1">Restaurant GST — Specified Premises</h2>
+        <p className="text-[11px] text-slate-400 font-bold mb-4">
+          Restaurant food is 18% (with ITC) at specified premises and 5% (without ITC) elsewhere. The rate is set by law, not per item.
+        </p>
+        <div className={`p-4 rounded-xl border mb-4 ${premises?.specified ? 'border-amber-300 bg-amber-50 dark:bg-amber-950/20' : 'border-emerald-300 bg-emerald-50 dark:bg-emerald-950/20'}`}>
+          <p className="text-sm font-black text-slate-900 dark:text-white">
+            FY {premises?.fy || '—'}: {premises?.specified ? 'Specified premises — restaurant GST 18%' : 'Not specified premises — restaurant GST 5%'}
+          </p>
+          <p className="text-[11px] text-slate-500 mt-1">
+            {premises?.reason === 'AUTO_PRIOR_YEAR'
+              ? `A room was billed at ₹${Number(premises?.auto?.maxRate || 0).toLocaleString('en-IN')} per night last financial year (above ₹7,500), so this applies automatically.`
+              : premises?.reason === 'DECLARATION'
+                ? 'You have recorded an opt-in declaration for this financial year.'
+                : `Highest room rate billed last financial year: ₹${Number(premises?.auto?.maxRate || 0).toLocaleString('en-IN')} per night (₹7,500 or less).`}
+          </p>
+        </div>
+        <label className="flex items-start gap-3 cursor-pointer">
+          <input type="checkbox" checked={declared} onChange={e => setDeclared(e.target.checked)} className="mt-1 w-4 h-4" />
+          <span className="text-xs text-slate-600 dark:text-slate-300">
+            <b>Opt-in declaration filed</b> for this financial year (Annexure VII, filed 1 Jan–31 Mar of the previous year; Annexure VIII for a new registration). Tick only if it was filed on the GST portal.
+          </span>
+        </label>
+      </Card>
 
       {/* ── Business Info ─────────────────────────────────────────────── */}
       <Card className="p-8">

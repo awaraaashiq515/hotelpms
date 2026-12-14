@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { effectiveItemTax, NO_GST_TAX_TYPES } from '@/lib/hotel/fnb-tax';
+import { effectiveItemTax, NO_GST_TAX_TYPES, invoiceLineTax } from '@/lib/hotel/fnb-tax';
 import { specifiedPremisesFor } from '@/lib/hotel/fnb-tax-server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
@@ -237,6 +237,9 @@ export async function POST(request: NextRequest) {
           lineTax,
           lineDiscount,
           lineGrandTotal,
+          lineNetAfterDiscount,
+          taxRate,
+          taxType,
           hsnCode: detail?.hsnCode
         };
       });
@@ -482,6 +485,9 @@ export async function POST(request: NextRequest) {
             unitPrice: item.unitPrice,
             taxAmount: item.lineTax,
             totalAmount: item.qty * item.unitPrice,
+            // G-27: what was charged, at sale time — taxable value after discount, the GST split
+            // and whether the line was non-GST (liquor) or exempt, for GSTR-1 and credit notes
+            ...invoiceLineTax(item),
           };
         }),
       });

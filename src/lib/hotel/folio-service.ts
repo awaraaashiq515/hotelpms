@@ -7,7 +7,7 @@ import { prisma } from '@/lib/prisma';
 import {
   AUTO_GST_FOOD, AUTO_GST_ROOM, LedgerContext, LedgerTxn, calendarNights, isComplimentaryStay, isDebit, lineKind, perNightRate, summarizeFolio,
 } from '@/lib/hotel/folio-ledger';
-import { parseSpecifiedPremises } from '@/lib/hotel/gst-validation';
+import { specifiedPremisesFor } from '@/lib/hotel/fnb-tax-server';
 
 type Db = typeof prisma | any;
 
@@ -30,13 +30,9 @@ export async function loadFolioForLedger(db: Db, folioId: string) {
   });
 }
 
-/** Declared "specified premises" status from Hotel Settings (decides F&B GST 18% vs 5%). */
+/** Specified-premises status for the current FY: prior-year test or declaration (decides F&B GST 18% vs 5%). */
 export async function isSpecifiedPremises(db: Db, propertyId: string): Promise<boolean> {
-  const property = await db.property.findFirst({
-    where: { id: propertyId },
-    select: { taxDetails: true },
-  });
-  return parseSpecifiedPremises(property?.taxDetails);
+  return specifiedPremisesFor(propertyId, db);
 }
 
 export async function ledgerContext(db: Db, folio: any): Promise<LedgerContext> {
