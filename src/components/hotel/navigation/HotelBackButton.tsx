@@ -5,6 +5,10 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { ArrowLeft, ChevronRight, Home } from 'lucide-react';
 
+const NO_INDEX_PARENTS: Record<string, { href: string; label: string }> = {
+  '/hotel/gst': { href: '/hotel/billing', label: 'Billing & Folios' },
+};
+
 const SECTION_LABELS: Record<string, string> = {
   'guest-requests': 'Guest Requests',
   hotel: 'Hotel Dashboard',
@@ -100,7 +104,11 @@ export function HotelBackButton({ className = '' }: { className?: string }) {
     const parentSegments = segments.slice(0, -1);
     const parentPath = '/' + parentSegments.join('/');
     // NEVER go back to /hotel/pos - all POS subpages must return to the main /hotel dashboard
-    if (parentPath === '/hotel/pos' || segments.includes('pos')) {
+    if (NO_INDEX_PARENTS[parentPath]) {
+      // Some sections have sub-pages but no page of their own (G-35: /hotel/gst gave a 404)
+      parentHref = NO_INDEX_PARENTS[parentPath].href;
+      backLabel = `Back to ${NO_INDEX_PARENTS[parentPath].label}`;
+    } else if (parentPath === '/hotel/pos' || segments.includes('pos')) {
       parentHref = '/hotel';
       backLabel = 'Back to Hotel Dashboard';
     } else {
@@ -124,7 +132,8 @@ export function HotelBackButton({ className = '' }: { className?: string }) {
     const seg = segments[i];
     accumulatedPath += `/${seg}`;
     // Never link breadcrumbs to /hotel/pos; pos segment maps to /hotel
-    const crumbHref = (seg === 'pos') ? '/hotel' : `/hotel${accumulatedPath === `/${seg}` ? `/${seg}` : accumulatedPath}`;
+    const rawHref = (seg === 'pos') ? '/hotel' : `/hotel${accumulatedPath === `/${seg}` ? `/${seg}` : accumulatedPath}`;
+    const crumbHref = NO_INDEX_PARENTS[rawHref]?.href || rawHref;
     breadcrumbs.push({
       label: formatSegmentLabel(seg, segments),
       href: crumbHref,
