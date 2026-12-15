@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { creditNoteDeadline, creditNoteLines, checkCreditNote } from '@/lib/hotel/credit-note'
 import { buildGstr1, hotelInvoiceLines, ExportDoc } from '@/lib/hotel/gstr1-export'
 import { computeItc, itcForPeriod, reversalRatio, matchGstr2b, parseGstr2b, monthsSince } from '@/lib/hotel/itc'
@@ -149,5 +149,18 @@ describe('G-32 purchase bill dated today', () => {
     const b = { supplierName: 'S', billNo: '1', taxable: 100, cgst: 9, sgst: 9 }
     expect(normaliseBill({ ...b, billDate: today } as any).error).toBeUndefined()
     expect(normaliseBill({ ...b, billDate: tomorrow } as any).error).toMatch(/future/)
+  })
+})
+
+describe('G-33 duplicate purchase bill message', () => {
+  it('a Postgres unique violation (23505) on INSERT becomes "already entered"', async () => {
+    const pg = await import('@/lib/pg-raw')
+    const spy = vi.spyOn(pg, 'pgExecute').mockImplementation(async (sql: string) => {
+      if (/INSERT INTO "GstPurchaseBill"/.test(sql)) throw Object.assign(new Error('Raw query failed. Code: `23505`. Message: `Key (...) already exists.`'), { meta: { code: '23505' } })
+      return 0
+    })
+    const mod = await import('@/lib/hotel/purchase-gst-store')
+    await expect(mod.createBill('p', { billNo: 'LC-0045', fy: '2026-27' }, null)).rejects.toThrow(/already entered for FY 2026-27/)
+    spy.mockRestore()
   })
 })

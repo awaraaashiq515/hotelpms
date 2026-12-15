@@ -115,7 +115,7 @@ export async function createBill(propertyId: string, bill: any, user?: string | 
       bill.category, bill.usage, bill.sameLine, bill.blockedReason, bill.notes, user || null,
     );
   } catch (e: any) {
-    if (/GstPurchaseBill_dup_key|duplicate key/i.test(String(e?.message))) throw new Error(`Bill ${bill.billNo} from this supplier is already entered for FY ${bill.fy}.`);
+    if (/GstPurchaseBill_dup_key|duplicate key|23505|already exists|unique constraint/i.test(String(e?.message) + " " + JSON.stringify(e?.meta || {}))) throw new Error(`Bill ${bill.billNo} from this supplier is already entered for FY ${bill.fy}.`);
     throw e;
   }
   return id;
@@ -132,7 +132,7 @@ export async function updateBill(propertyId: string, id: string, bill: any) {
       bill.category, bill.usage, bill.sameLine, bill.blockedReason, bill.notes,
     );
   } catch (e: any) {
-    if (/GstPurchaseBill_dup_key|duplicate key/i.test(String(e?.message))) throw new Error(`Bill ${bill.billNo} from this supplier is already entered for FY ${bill.fy}.`);
+    if (/GstPurchaseBill_dup_key|duplicate key|23505|already exists|unique constraint/i.test(String(e?.message) + " " + JSON.stringify(e?.meta || {}))) throw new Error(`Bill ${bill.billNo} from this supplier is already entered for FY ${bill.fy}.`);
     throw e;
   }
 }
