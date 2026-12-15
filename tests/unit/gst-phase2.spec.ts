@@ -164,3 +164,21 @@ describe('G-33 duplicate purchase bill message', () => {
     spy.mockRestore()
   })
 })
+
+describe('G-34 GSTR-3B Table 4 follows Circular 170/02/2022', () => {
+  it('blocked credit sits in 4(A)(5) gross and 4(B)(1), never 4(D)', async () => {
+    const { itcForPeriod, gstr3bTable4 } = await import('@/lib/hotel/itc')
+    const period = { start: new Date('2026-11-30T18:30:00Z'), end: new Date('2026-12-31T18:29:59Z') }
+    const bills: any[] = [
+      { billNo: 'LC/0045', billDate: '2026-12-14T06:30:00Z', taxable: 10000, cgst: 900, sgst: 900, igst: 0, cess: 0, category: 'GOODS', usage: 'COMMON', sameLine: false, blockedReason: null },
+      { billNo: 'QA-MV-01', billDate: '2026-12-14T06:30:00Z', taxable: 2000, cgst: 180, sgst: 180, igst: 0, cess: 0, category: 'SERVICES', usage: 'COMMON', sameLine: false, blockedReason: 'MOTOR_VEHICLE' },
+    ]
+    const turnover: any = { withItc: 0, noItc: 7700, exempt: 0, nilExempt: 0, nonGst: 0, taxableWithTax: { taxable: 7700, cgst: 192.5, sgst: 192.5, igst: 0 } }
+    const reg = itcForPeriod(bills, period, turnover)
+    const t = gstr3bTable4(reg, turnover, period) as any
+    expect(t['4(A)(5) All other ITC']).toEqual({ cgst: 1080, sgst: 1080, igst: 0 })
+    expect(t['4(B)(1) Reversal — Rules 38, 42, 43 & s.17(5)']).toBe(2160)
+    expect(t['4(C) Net ITC available']).toBe(reg.net)
+    expect(Object.keys(t).some((k) => k.startsWith('4(D)'))).toBe(false)
+  })
+})

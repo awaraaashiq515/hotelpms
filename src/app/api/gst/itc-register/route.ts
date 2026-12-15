@@ -4,6 +4,7 @@ import { guardSession } from '@/lib/api-guard';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { istPeriod } from '@/lib/hotel/gstr1-export';
 import { collectOutwardDocs, turnoverSplit } from '@/lib/hotel/gst-period';
+import { gstr3bTable4 } from '@/lib/hotel/itc';
 import { itcForPeriod } from '@/lib/hotel/itc';
 import { listBills } from '@/lib/hotel/purchase-gst-store';
 
@@ -29,20 +30,7 @@ export async function GET(request: NextRequest) {
       .filter((b) => new Date(b.billDate) >= period.start || (b.category === 'CAPITAL_GOODS' && b.usage === 'COMMON'));
     const reg = itcForPeriod(bills, { start: period.start, end: period.end }, turnover);
 
-    const sumBy = (pick: (l: any) => number) => Math.round(reg.lines.reduce((a, l) => a + pick(l), 0) * 100) / 100;
-    const gstr3b = {
-      '3.1(a) Outward taxable supplies': turnover.taxableWithTax,
-      '3.1(c) Nil rated / exempt': turnover.nilExempt,
-      '3.1(e) Non-GST supplies': turnover.nonGst,
-      '4(A)(5) All other ITC': {
-        cgst: sumBy((l) => (l.category === 'CAPITAL_GOODS' && l.itc.status === 'COMMON') ? l.itc.cgst / 60 : l.itc.cgst),
-        sgst: sumBy((l) => (l.category === 'CAPITAL_GOODS' && l.itc.status === 'COMMON') ? l.itc.sgst / 60 : l.itc.sgst),
-        igst: sumBy((l) => (l.category === 'CAPITAL_GOODS' && l.itc.status === 'COMMON') ? l.itc.igst / 60 : l.itc.igst),
-      },
-      '4(B)(1) Reversal — Rules 42 & 43': Math.round((reg.reversal42 + reg.reversal43) * 100) / 100,
-      '4(D) Ineligible ITC (not claimed)': reg.ineligible,
-      'Net ITC available': reg.net,
-    };
+    const gstr3b = gstr3bTable4(reg, turnover, period);
     return apiResponse({ period: period.fp, turnover, ...reg, gstr3b,
       note: 'Working data for review by your CA. Reversal ratio = (5%-without-ITC + exempt + non-GST turnover) ÷ total turnover of the month; Rule 42 also needs a yearly true-up.' });
   } catch (error) {

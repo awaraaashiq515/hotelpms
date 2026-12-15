@@ -216,7 +216,7 @@ export default function PurchaseGstPage() {
           <h3 className="font-bold">GSTR-3B working figures</h3>
           <table className="w-full text-sm"><tbody>
             {Object.entries(reg.gstr3b).map(([k, v]: any) => (
-              <tr key={k} className="border-t border-slate-800"><td className="p-2 text-slate-300">{k}</td>
+              <tr key={k} className="border-t border-slate-800"><td className={`p-2 ${k.startsWith(' ') ? 'pl-6 text-xs text-slate-500' : 'text-slate-300'}`}>{k.trim()}</td>
                 <td className="p-2 text-right font-mono">{typeof v === 'number' ? inr(v) : Object.entries(v).map(([a, b]: any) => `${a.toUpperCase()} ${inr(b)}`).join(' · ')}</td></tr>
             ))}
           </tbody></table>
