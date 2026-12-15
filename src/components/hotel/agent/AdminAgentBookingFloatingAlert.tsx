@@ -697,6 +697,32 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
 
   const totalCount = pendingBookings.length + pendingOrders.length + pendingRequests.length + pendingMessages.length + pendingEmailBookings.length;
 
+  // PMS-28: the dismissal lived only in this component, so the popup came back on every page.
+  // Remember it for this browser session for the same set of pending items; anything new
+  // (a different set) shows the popup again.
+  const pendingSig = [
+    ...pendingBookings.map((x: any) => `b:${x.id}`), ...pendingOrders.map((x: any) => `o:${x.id}`),
+    ...pendingRequests.map((x: any) => `r:${x.id}`), ...pendingMessages.map((x: any) => `m:${x.id}`),
+    ...pendingEmailBookings.map((x: any) => `e:${x.id}`),
+  ].sort().join('|');
+  const DISMISS_KEY = 'om_alert_dismissed_sig';
+  useEffect(() => {
+    if (!pendingSig) return;
+    try { if (sessionStorage.getItem(DISMISS_KEY) === pendingSig) setIsDismissed(true); } catch { /* storage unavailable */ }
+  }, [pendingSig]);
+  const dismissAlert = () => {
+    setIsDismissed(true);
+    try { sessionStorage.setItem(DISMISS_KEY, pendingSig); } catch { /* storage unavailable */ }
+  };
+  // Show a tab that has items (it could open on an empty tab: "0 booking awaiting …")
+  useEffect(() => {
+    const counts: Record<string, number> = { orders: pendingOrders.length, requests: pendingRequests.length, messages: pendingMessages.length, agent: pendingBookings.length, email: pendingEmailBookings.length };
+    if (totalCount > 0 && !counts[activeTab]) {
+      const first = (['orders', 'requests', 'messages', 'agent', 'email'] as const).find((k) => counts[k] > 0);
+      if (first) setActiveTab(first);
+    }
+  }, [activeTab, totalCount, pendingOrders.length, pendingRequests.length, pendingMessages.length, pendingBookings.length, pendingEmailBookings.length]);
+
   if (!mounted || totalCount === 0 || isDismissed) {
     return null;
   }
@@ -888,7 +914,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setIsDismissed(true)}
+                onClick={dismissAlert}
                 title="Dismiss alert"
                 className="p-1.5 rounded-lg bg-slate-800/60 border border-slate-700/60 text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors"
               >

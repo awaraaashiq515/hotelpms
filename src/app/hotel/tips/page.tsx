@@ -145,7 +145,7 @@ export default function AdminTipsPage() {
             <button
               onClick={() => {
                 const csv = ['Date,Staff,Role,Guest,Amount,Status,UPI Ref']
-                  .concat(tips.map(t => `${new Date(t.createdAt).toLocaleDateString()},${t.staffMember.name},${t.staffMember.designation},${t.guestName || t.guest?.firstName || 'Anonymous'},${t.amount},${t.status},${t.upiRef || ''}`))
+                  .concat(tips.map(t => `${new Date(t.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })},${t.staffMember.name},${t.staffMember.designation},${t.guestName || t.guest?.firstName || 'Anonymous'},${t.amount},${t.status},${t.upiRef || ''}`))
                   .join('\n');
                 const blob = new Blob([csv], { type: 'text/csv' });
                 const url = URL.createObjectURL(blob);

@@ -370,6 +370,11 @@ export default function GuestsPage() {
   const vipCount = guests.filter((g) => g.segment === 'VIP').length;
   const corporateCount = guests.filter((g) => g.segment === 'CORPORATE').length;
   const totalStays = guests.reduce((sum, g) => sum + (g.reservations?.length || g._count?.checkIns || 0), 0);
+  // HA-04: the card says "Checked-Out Guest Visits", so count only checked-out stays
+  // (it counted every booking, including guests still in-house)
+  const completedStays = guests.reduce((sum, g) => sum + (Array.isArray(g.reservations)
+    ? g.reservations.filter((r: any) => ['CHECKED_OUT', 'COMPLETED'].includes(String(r?.status || '').toUpperCase())).length
+    : 0), 0);
   const totalRevenue = guests.reduce(
     (sum, g) => sum + getGuestPaymentsReceived(g.reservations),
     0
@@ -532,8 +537,8 @@ export default function GuestsPage() {
             <span className="text-[10px] font-black uppercase tracking-wider">Completed Stays</span>
             <Bed size={16} />
           </div>
-          <p className="text-2xl md:text-3xl font-black text-indigo-300">{totalStays}</p>
-          <p className="text-[10px] text-slate-400 mt-0.5 font-medium">Checked-Out Guest Visits</p>
+          <p className="text-2xl md:text-3xl font-black text-indigo-300">{completedStays}</p>
+          <p className="text-[10px] text-slate-400 mt-0.5 font-medium">Checked-Out Guest Visits · {totalStays} bookings in all</p>
         </div>
 
         <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-950/30 via-slate-900/60 to-slate-900/40 border border-emerald-500/30 shadow-sm">

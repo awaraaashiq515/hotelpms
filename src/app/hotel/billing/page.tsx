@@ -995,7 +995,7 @@ function BillingContent() {
                   />
                   {txnType === 'DEBIT' && Number(amount) > 0 && (
                     <div className="flex items-center gap-1 mt-1.5">
-                      {[0, 5, 12, 18].map((r) => (
+                      {[0, 5, 18, 40].map((r) => (
                         <button
                           key={r}
                           type="button"
@@ -1221,7 +1221,7 @@ function BillingContent() {
                   )}
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5">
-                  {[0, 5, 12, 18, 28].map((rate) => (
+                  {[0, 5, 18, 40].map((rate) => (
                     <button
                       key={rate}
                       type="button"

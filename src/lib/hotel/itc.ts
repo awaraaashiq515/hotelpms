@@ -194,3 +194,40 @@ export function matchGstr2b(bills: (RegisterLine & { id?: string; billNo?: strin
   for (const t of twoB) if (!used.has(key(t.ctin, t.inum))) rows.push({ status: 'IN_2B_ONLY', twoB: t, taxDiff: -r2(t.cgst + t.sgst + t.igst + t.cess) });
   return rows;
 }
+
+
+/**
+ * GSTR-3B working figures in the layout used since Notification 14/2022 and
+ * Circular 170/02/2022: Table 4(A)(5) shows the gross credit on the month's bills
+ * (as GSTR-2B carries it), and every permanent reversal (Rules 42/43 and blocked
+ * credit under s.17(5), personal use, exclusive non-ITC use) goes in 4(B)(1).
+ * 4(D) is no longer used for s.17(5). Net 4(C) = 4(A) - 4(B).
+ */
+export function gstr3bTable4(
+  reg: ReturnType<typeof itcForPeriod>,
+  turnover: { taxableWithTax: any; nilExempt: number; nonGst: number },
+  period: { start: Date; end: Date },
+) {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const inPeriod = (d: Date | string) => { const t = new Date(d); return t >= period.start && t <= period.end; };
+  const gross = { cgst: 0, sgst: 0, igst: 0 };
+  for (const l of reg.lines) {
+    const capitalCommon = l.category === 'CAPITAL_GOODS' && l.itc.status === 'COMMON';
+    for (const h of ['cgst', 'sgst', 'igst'] as const) {
+      if (capitalCommon) gross[h] += l.itc[h] / 60;
+      else if (inPeriod(l.billDate)) gross[h] += Number((l as any)[h] || 0);
+    }
+  }
+  const reversal = r2(reg.reversal42 + reg.reversal43 + reg.ineligible);
+  return {
+    '3.1(a) Outward taxable supplies': turnover.taxableWithTax,
+    '3.1(c) Nil rated / exempt': turnover.nilExempt,
+    '3.1(e) Non-GST supplies': turnover.nonGst,
+    '4(A)(5) All other ITC': { cgst: r2(gross.cgst), sgst: r2(gross.sgst), igst: r2(gross.igst) },
+    '4(B)(1) Reversal — Rules 38, 42, 43 & s.17(5)': reversal,
+    '  of which Rules 42 & 43': r2(reg.reversal42 + reg.reversal43),
+    '  of which blocked / ineligible (s.17(5), personal, exclusive non-ITC use)': reg.ineligible,
+    '4(B)(2) Others': 0,
+    '4(C) Net ITC available': r2(gross.cgst + gross.sgst + gross.igst - reversal),
+  };
+}

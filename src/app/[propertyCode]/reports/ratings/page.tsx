@@ -168,7 +168,7 @@ export default function RatingsReportPage() {
                   </div>
                   <div className="text-[10px] font-black text-slate-400 uppercase tracking-tighter flex items-center gap-1 bg-slate-50 dark:bg-slate-800 px-2 py-1 rounded-full">
                     <Calendar size={10} />
-                    {new Date(feedback.createdAt).toLocaleDateString()} {new Date(feedback.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {new Date(feedback.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })} {new Date(feedback.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                   </div>
                 </div>
 

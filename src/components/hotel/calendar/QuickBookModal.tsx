@@ -1154,7 +1154,7 @@ export function QuickBookModal({
                   GST Rate
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5">
-                  {[0, 5, 12, 18, 28].map((rate) => (
+                  {[0, 5, 18, 40].map((rate) => (
                     <button
                       key={rate}
                       type="button"

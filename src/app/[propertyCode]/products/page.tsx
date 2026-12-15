@@ -1393,9 +1393,9 @@ const AiScannerPanel: React.FC<AiScannerPanelProps> = ({ propertyId, properties,
                             >
                               <option value="0">0%</option>
                               <option value="5">5%</option>
-                              <option value="12">12%</option>
                               <option value="18">18%</option>
-                              <option value="28">28%</option>
+                              <option value="40">40%</option>
+                              {(Number(item.taxRate) === 12 || Number(item.taxRate) === 28) && <option value={item.taxRate}>{item.taxRate}% (old)</option>}
                             </select>
                           </div>
 

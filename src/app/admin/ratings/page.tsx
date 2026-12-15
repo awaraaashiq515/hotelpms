@@ -139,7 +139,7 @@ export default function AdminRatingsPage() {
                     <td className="p-5">
                       <div className="flex flex-col">
                         <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                          {new Date(feedback.createdAt).toLocaleDateString()}
+                          {new Date(feedback.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}
                         </span>
                         <span className="text-[10px] text-slate-400">
                           {new Date(feedback.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

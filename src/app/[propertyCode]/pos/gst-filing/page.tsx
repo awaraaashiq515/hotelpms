@@ -274,36 +274,37 @@ export default function GstFilingPage() {
     ];
     addSheet(atadjData, "atadj", []);
 
-    // 9. exemp Sheet
-    const exempData = [
+    // 9. exemp Sheet — from Table 8 of the JSON (non-GST liquor, exempt supplies)
+    const nilInv: any[] = gstJson.nil?.inv || [];
+    const nilSum = (k: string) => nilInv.reduce((a: number, r: any) => a + (r[k] || 0), 0).toFixed(2);
+    const NIL_LABEL: Record<string, string> = { INTRAB2B: "Intra-State supplies to registered persons", INTRAB2C: "Intra-State supplies to unregistered persons", INTRB2B: "Inter-State supplies to registered persons", INTRB2C: "Inter-State supplies to unregistered persons" };
+    const exempData: any[][] = [
       ["Summary For Nil rated, exempted and non GST outward supplies (8)"],
       ["Total Nil Rated Supplies", "Total Exempted Supplies", "Total Non-GST Supplies"],
-      ["0.00", "0.00", "0.00"],
-      ["Description", "Nil Rated Supplies", "Exempted (other than nil rated/non GST supply)", "Non-GST Supplies"]
+      [nilSum("nil_amt"), nilSum("expt_amt"), nilSum("ngsup_amt")],
+      ["Description", "Nil Rated Supplies", "Exempted (other than nil rated/non GST supply)", "Non-GST Supplies"],
+      ...nilInv.map((r: any) => [NIL_LABEL[r.sply_ty] || r.sply_ty, r.nil_amt || 0, r.expt_amt || 0, r.ngsup_amt || 0]),
     ];
     addSheet(exempData, "exemp", []);
 
-    // 10. hsn Sheet
-    const hsnTotalVal = (gstJson.hsn?.data || []).reduce((acc: number, val: any) => acc + ((val.txval || 0) + (val.camt || 0) + (val.samt || 0)), 0).toFixed(2);
-    const hsnTotalTax = (gstJson.hsn?.data || []).reduce((acc: number, val: any) => acc + (val.txval || 0), 0).toFixed(2);
-    const hsnTotalI = (gstJson.hsn?.data || []).reduce((acc: number, val: any) => acc + (val.iamt || 0), 0).toFixed(2);
-    const hsnTotalC = (gstJson.hsn?.data || []).reduce((acc: number, val: any) => acc + (val.camt || 0), 0).toFixed(2);
-    const hsnTotalS = (gstJson.hsn?.data || []).reduce((acc: number, val: any) => acc + (val.samt || 0), 0).toFixed(2);
-    
-    const hsnData = [
-      ["Summary For HSN(12)"],
-      ["No. of HSN", "", "", "", "Total Value", "Total Taxable Value", "Total Integrated Tax", "Total Central Tax", "Total State/UT Tax", "Total Cess"],
-      [(gstJson.hsn?.data || []).length, "", "", "", hsnTotalVal, hsnTotalTax, hsnTotalI, hsnTotalC, hsnTotalS, "0.00"],
-      ["HSN", "Description", "UQC", "Total Quantity", "Total Value", "Taxable Value", "Integrated Tax Amount", "Central Tax Amount", "State/UT Tax Amount", "Cess Amount"]
-    ];
-    (gstJson.hsn?.data || []).forEach((row: any) => {
-      const totVal = (row.txval + row.camt + row.samt).toFixed(2);
-      hsnData.push([row.hsn_sc, row.desc, row.uqc, row.qty, totVal, row.txval, row.iamt || 0, row.camt || 0, row.samt || 0, row.csamt || 0]);
-    });
-    addSheet(hsnData, "hsn", [{ wch: 15 }, { wch: 30 }, { wch: 10 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 15 }]);
+    // 10. hsn Sheets — Table 12 has separate B2B and B2C parts from May 2025
+    const hsnSheet = (rows: any[], title: string, name: string) => {
+      const sum = (f: (r: any) => number) => rows.reduce((a: number, r: any) => a + (f(r) || 0), 0).toFixed(2);
+      const data: any[][] = [
+        [title],
+        ["No. of HSN", "", "", "", "Total Value", "Total Taxable Value", "Total Integrated Tax", "Total Central Tax", "Total State/UT Tax", "Total Cess"],
+        [rows.length, "", "", "", sum((r) => r.val ?? (r.txval + r.iamt + r.camt + r.samt)), sum((r) => r.txval), sum((r) => r.iamt), sum((r) => r.camt), sum((r) => r.samt), sum((r) => r.csamt)],
+        ["HSN", "Description", "UQC", "Total Quantity", "Total Value", "Rate", "Taxable Value", "Integrated Tax Amount", "Central Tax Amount", "State/UT Tax Amount", "Cess Amount"]
+      ];
+      rows.forEach((r: any) => data.push([r.hsn_sc, r.desc, r.uqc, r.qty, (r.val ?? (r.txval + r.iamt + r.camt + r.samt)).toFixed?.(2) ?? r.val, r.rt, r.txval, r.iamt || 0, r.camt || 0, r.samt || 0, r.csamt || 0]));
+      addSheet(data, name, [{ wch: 15 }, { wch: 40 }, { wch: 10 }, { wch: 15 }, { wch: 15 }, { wch: 8 }, { wch: 15 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 15 }]);
+    };
+    hsnSheet(gstJson.hsn?.hsn_b2b || [], "Summary For HSN(12) — B2B", "hsn(b2b)");
+    hsnSheet(gstJson.hsn?.hsn_b2c || gstJson.hsn?.data || [], "Summary For HSN(12) — B2C", "hsn(b2c)");
 
     // 11. docs Sheet
-    const docsArr = gstJson.doc_issue?.doc_det?.[0]?.docs || [];
+    const DOC_NAME: Record<number, string> = { 1: "Invoices for outward supply", 5: "Credit Note", 4: "Debit Note", 2: "Invoices for inward supply from unregistered person", 3: "Revised Invoice" };
+    const docsArr = (gstJson.doc_issue?.doc_det || []).flatMap((d: any) => (d.docs || []).map((row: any) => ({ ...row, kind: DOC_NAME[d.doc_num] || `Document type ${d.doc_num}` })));
     const docTotal = docsArr.reduce((acc: number, val: any) => acc + (val.totnum || 0), 0);
     const docCancel = docsArr.reduce((acc: number, val: any) => acc + (val.cancel || 0), 0);
     const docNet = docsArr.reduce((acc: number, val: any) => acc + (val.net_issue || 0), 0);
@@ -315,7 +316,7 @@ export default function GstFilingPage() {
       ["Nature of Document", "Sr. No. From", "Sr. No. To", "Total Number", "Cancelled", "Net issued"]
     ];
     docsArr.forEach((row: any) => {
-      docsData.push(["Invoices for outward supply", row.from, row.to, row.totnum, row.cancel, row.net_issue]);
+      docsData.push([row.kind, row.from, row.to, row.totnum, row.cancel, row.net_issue]);
     });
     addSheet(docsData, "docs", [{ wch: 35 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }]);
 

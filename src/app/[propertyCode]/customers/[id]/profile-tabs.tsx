@@ -312,7 +312,7 @@ export function CustomerProfileTabs({ customerId }: { customerId: string }) {
                   </div>
                   <div className="flex justify-between border-b border-slate-100 dark:border-white/5 pb-2">
                     <span className="text-xs font-bold text-slate-400">Member Since</span>
-                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">{guest.createdAt ? new Date(guest.createdAt).toLocaleDateString() : 'N/A'}</span>
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">{guest.createdAt ? new Date(guest.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : 'N/A'}</span>
                   </div>
                 </div>
               </div>
@@ -481,7 +481,7 @@ export function CustomerProfileTabs({ customerId }: { customerId: string }) {
                     {referrals.map(ref => (
                       <tr key={ref.id} className="text-xs font-bold">
                         <td className="py-3.5 pl-2 text-slate-800 dark:text-white uppercase">{ref.firstName} {ref.lastName || ''}</td>
-                        <td className="py-3.5 text-slate-500">{new Date(ref.createdAt).toLocaleDateString()}</td>
+                        <td className="py-3.5 text-slate-500">{new Date(ref.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}</td>
                         <td className="py-3.5"><span className="text-[10px] font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-500/10 px-2 py-0.5 rounded-md">{ref.loyaltyPoints} PTS</span></td>
                       </tr>
                     ))}
@@ -510,7 +510,7 @@ export function CustomerProfileTabs({ customerId }: { customerId: string }) {
                         Discount: {coupon.discountType === 'PERCENTAGE' ? `${coupon.discountValue}%` : `₹${coupon.discountValue}`} Off
                       </p>
                       <p className="text-[10px] text-slate-400 font-bold">
-                        Expires: {new Date(coupon.expiryDate).toLocaleDateString()}
+                        Expires: {new Date(coupon.expiryDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}
                       </p>
                     </div>
                   </div>

@@ -582,7 +582,7 @@ export default function SingersTab({ token, propertyId }: { token: string; prope
                                   />
                                   <div>
                                     <h4 className="text-xs font-black text-white">{singer.name}</h4>
-                                    <span className="text-[9px] text-slate-500 block mt-0.5">{new Date(post.createdAt).toLocaleDateString()}</span>
+                                    <span className="text-[9px] text-slate-500 block mt-0.5">{new Date(post.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}</span>
                                   </div>
                                 </div>
                                 
@@ -736,7 +736,7 @@ export default function SingersTab({ token, propertyId }: { token: string; prope
                         <div key={post.id} className="bg-[#050a14] border border-slate-850 rounded-xl p-3 space-y-2 text-xs">
                           <div className="flex justify-between items-center text-[10px] text-slate-500">
                             <span className="font-bold text-slate-300">{post.title}</span>
-                            <span>{new Date(post.createdAt).toLocaleDateString()}</span>
+                            <span>{new Date(post.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}</span>
                           </div>
                           <p className="text-slate-300">{post.content}</p>
                         </div>

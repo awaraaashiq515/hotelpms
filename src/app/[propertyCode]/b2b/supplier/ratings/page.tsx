@@ -204,7 +204,7 @@ export default function SupplierRatingsPage() {
                                 </div>
                              </div>
                           </div>
-                          <p className="text-[9px] text-slate-400 font-bold uppercase">{new Date(review.date).toLocaleDateString()}</p>
+                          <p className="text-[9px] text-slate-400 font-bold uppercase">{new Date(review.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}</p>
                        </div>
                        <p className="text-[10px] text-slate-500 font-medium leading-relaxed pl-12">{review.comment}</p>
                     </div>

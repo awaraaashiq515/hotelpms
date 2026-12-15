@@ -201,7 +201,7 @@ export default function WasteManagementPage() {
       header: 'Date',
       cell: (row: any) => (
         <div className="flex flex-col text-[10px]">
-          <span className="font-medium">{new Date(row.createdAt).toLocaleDateString()}</span>
+          <span className="font-medium">{new Date(row.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}</span>
           <span className="text-gray-400">{new Date(row.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
         </div>
       )

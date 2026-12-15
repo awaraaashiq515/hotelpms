@@ -367,6 +367,17 @@ export default function HotelSetupWizardPage() {
       notify('Property ID not found. Please refresh.', 'err');
       return;
     }
+    // E2E-11: the step said phone and address were required but saved without them
+    const missing = [
+      !propertyName.trim() && 'hotel name',
+      !address.trim() && 'address',
+      !city.trim() && 'city',
+      !/^[+0-9\s-]{10,15}$/.test(phone.trim()) && 'a 10-digit phone number',
+    ].filter(Boolean);
+    if (missing.length) {
+      notify(`Please enter ${missing.join(', ')} before saving.`, 'err');
+      return;
+    }
     if (gstin.trim()) {
       const check = validateGstin(gstin);
       if (!check.valid) {
@@ -994,7 +1005,7 @@ export default function HotelSetupWizardPage() {
           {currentStep === 1 && (
             <div className="space-y-5">
               <div className="border-b border-slate-800 pb-4">
-                <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 1 of 10</span>
+                <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 1 of {STEPS.length}</span>
                 <h2 className="text-xl font-black text-white mt-1">Property Info & Check-in / Check-out Timings</h2>
                 <p className="text-xs text-slate-400 mt-1">
                   This details appear on guest invoices, booking confirmations, and the Guest Portal.
@@ -1267,7 +1278,7 @@ export default function HotelSetupWizardPage() {
           {currentStep === 2 && (
             <div className="space-y-6">
               <div className="border-b border-slate-800 pb-4">
-                <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 2 of 10</span>
+                <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 2 of {STEPS.length}</span>
                 <h2 className="text-xl font-black text-white mt-1">Room Categories & Individual Rooms</h2>
                 <p className="text-xs text-slate-400 mt-1">
                   First create your Room Categories (e.g. Deluxe, Suite) with base rate, then add Rooms (101, 102...).
@@ -1613,7 +1624,7 @@ export default function HotelSetupWizardPage() {
             <div className="space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
                 <div>
-                  <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 3 of 10</span>
+                  <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 3 of {STEPS.length}</span>
                   <h2 className="text-xl font-black text-white mt-1">Staff & Team Members ({staffList.length})</h2>
                   <p className="text-xs text-slate-400 mt-1">
                     Add your Receptionist, Housekeeping, Kitchen/Chef & Bellboy accounts.
@@ -1692,7 +1703,7 @@ export default function HotelSetupWizardPage() {
           {currentStep === 4 && (
             <div className="space-y-6">
               <div className="border-b border-slate-800 pb-4">
-                <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 4 of 10</span>
+                <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 4 of {STEPS.length}</span>
                 <h2 className="text-xl font-black text-white mt-1">Dining Floors &amp; Restaurant Tables</h2>
                 <p className="text-xs text-slate-400 mt-1">
                   First add your Dining Areas / Floors (e.g. Ground Floor, Rooftop, Cafe), then add Tables (T1, T2, T3...).
@@ -1831,7 +1842,7 @@ export default function HotelSetupWizardPage() {
           {currentStep === 5 && (
             <div className="space-y-6">
               <div className="border-b border-slate-800 pb-4">
-                <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 5 of 10</span>
+                <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 5 of {STEPS.length}</span>
                 <h2 className="text-xl font-black text-white mt-1">Restaurant &amp; Room Service Menu</h2>
                 <p className="text-xs text-slate-400 mt-1">
                   Create Menu Categories (Starters, Main Course, Beverages) and add your food/drink items.
@@ -2122,7 +2133,7 @@ export default function HotelSetupWizardPage() {
           {currentStep === 6 && (
             <div className="space-y-6">
               <div className="border-b border-slate-800 pb-4">
-                <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 6 of 10</span>
+                <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 6 of {STEPS.length}</span>
                 <h2 className="text-xl font-black text-white mt-1">Hotel Inventory &amp; Vendors</h2>
                 <p className="text-xs text-slate-400 mt-1">
                   Add your store/kitchen stock items (e.g. Rice, Cooking Oil, Towels, Soap) and your Suppliers/Vendors.
@@ -2476,7 +2487,7 @@ export default function HotelSetupWizardPage() {
           {currentStep === 7 && (
             <div className="space-y-5">
               <div className="border-b border-slate-800 pb-4">
-                <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 7 of 10</span>
+                <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 7 of {STEPS.length}</span>
                 <h2 className="text-xl font-black text-white mt-1">WiFi, Guest Portal & House Rules</h2>
                 <p className="text-xs text-slate-400 mt-1">
                   Automatically displayed on Room QR Standees, In-Room Tablets, and the Guest Portal.
@@ -2680,7 +2691,7 @@ export default function HotelSetupWizardPage() {
             <div className="space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
                 <div>
-                  <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 8 of 10</span>
+                  <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 8 of {STEPS.length}</span>
                   <h2 className="text-xl font-black text-white mt-1">OTA &amp; Gmail Booking Auto-Sync</h2>
                   <p className="text-xs text-slate-400 mt-1">
                     Add as many Gmail accounts as you want — bookings from Booking.com, MakeMyTrip, Agoda &amp; Goibibo import from all of them.
@@ -2810,7 +2821,7 @@ export default function HotelSetupWizardPage() {
             <div className="space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
                 <div>
-                  <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 9 of 10</span>
+                  <span className="text-xs font-bold text-indigo-400 uppercase tracking-wider">Step 9 of {STEPS.length}</span>
                   <h2 className="text-xl font-black text-white mt-1">Travel Agents & B2B Partners ({agents.length})</h2>
                   <p className="text-xs text-slate-400 mt-1">
                     Add travel agents who send bookings. They get their own portal & commission tracking.

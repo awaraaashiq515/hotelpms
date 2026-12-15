@@ -46,13 +46,16 @@ const STATE_CODES = [
   { code: '37', name: 'Andhra Pradesh (New)' },
 ];
 
+// Rates in force from 22 Sep 2025 (GST 2.0: 5% / 18% / 40%; the 12% and 28% slabs were removed).
+// Liquor for human consumption is outside GST (State excise / VAT) — mark such menu items "Non-GST".
 const HSN_PRESETS = [
   { label: 'Restaurant (AC) — 5% GST', hsn: '996331', rate: 5 },
   { label: 'Restaurant (Non-AC) — 5% GST', hsn: '996331', rate: 5 },
+  { label: 'Restaurant in a hotel with a room above ₹7,500 — 18% GST', hsn: '996331', rate: 18 },
   { label: 'Bakery / Sweets — 5% GST', hsn: '1905', rate: 5 },
-  { label: 'Packaged Food — 12% GST', hsn: '2106', rate: 12 },
-  { label: 'Soft Drinks / Juice — 12% GST', hsn: '2202', rate: 12 },
-  { label: 'Alcohol (Beer/Wine) — 18% GST', hsn: '2203', rate: 18 },
+  { label: 'Packaged Food / Namkeen — 5% GST', hsn: '2106', rate: 5 },
+  { label: 'Fruit Juice (non-carbonated) — 5% GST', hsn: '220299', rate: 5 },
+  { label: 'Aerated / Caffeinated Drinks — 40% GST', hsn: '220210', rate: 40 },
   { label: 'Catering Services — 18% GST', hsn: '996334', rate: 18 },
 ];
 
@@ -341,9 +344,11 @@ export default function GstSettingsPage() {
             >
               <option value="0">0% (Exempt)</option>
               <option value="5">5% (Restaurant)</option>
-              <option value="12">12%</option>
               <option value="18">18%</option>
-              <option value="28">28%</option>
+              <option value="40">40%</option>
+              {(defaultRate === '12' || defaultRate === '28') && (
+                <option value={defaultRate}>{defaultRate}% (old rate, before 22 Sep 2025)</option>
+              )}
             </select>
           </div>
         </div>

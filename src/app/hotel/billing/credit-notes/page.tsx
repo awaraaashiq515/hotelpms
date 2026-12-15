@@ -142,7 +142,10 @@ export default function CreditNotesPage() {
           <p><b>{printing.supplier.name}</b><br />{printing.supplier.address}<br />GSTIN: {printing.supplier.gstin || 'Not registered'}</p>
           <p>Credit note no.: <b>{printing.note.creditNoteNo}</b> · Date: {day(printing.note.createdAt)}<br />
             Against tax invoice {printing.invoice?.invoiceNo} dated {printing.invoice ? day(printing.invoice.invoiceDate) : '—'}</p>
-          <p>Recipient: {printing.recipient.name}{printing.recipient.gstin ? ` · GSTIN ${printing.recipient.gstin}` : ''}</p>
+          <p>Recipient: <b>{printing.recipient.name}</b>{printing.recipient.attention ? ` (Attn: ${printing.recipient.attention})` : ''}<br />
+            Address: {printing.recipient.address || '—'}<br />
+            GSTIN: {printing.recipient.gstin || 'Unregistered'}</p>
+          <p>Place of supply: {printing.supplier.stateCode ? `State code ${printing.supplier.stateCode}` : (printing.supplier.gstin ? `State code ${String(printing.supplier.gstin).slice(0, 2)}` : '—')} (location of the hotel)</p>
           <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 12 }}>
             <thead><tr>{['SAC', 'Rate', 'Taxable value', 'CGST', 'SGST', 'Total'].map((h) => <th key={h} style={{ border: '1px solid #000', padding: 4, textAlign: 'left' }}>{h}</th>)}</tr></thead>
             <tbody>

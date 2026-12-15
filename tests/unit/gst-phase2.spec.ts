@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { creditNoteDeadline, creditNoteLines, checkCreditNote } from '@/lib/hotel/credit-note'
 import { buildGstr1, hotelInvoiceLines, ExportDoc } from '@/lib/hotel/gstr1-export'
 import { computeItc, itcForPeriod, reversalRatio, matchGstr2b, parseGstr2b, monthsSince } from '@/lib/hotel/itc'
@@ -138,5 +138,64 @@ describe('Turnover split for Rule 42 and GSTR-3B', () => {
     ])
     expect(t).toMatchObject({ withItc: 10000, noItc: 2000, exempt: 900, nonGst: 900 })
     expect(t.taxableWithTax).toMatchObject({ taxable: 12000, cgst: 950, sgst: 950 })
+  })
+})
+
+describe('G-32 purchase bill dated today', () => {
+  it('is accepted at any time of day; tomorrow is refused', async () => {
+    const { normaliseBill } = await import('@/lib/hotel/purchase-gst-store')
+    const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)
+    const tomorrow = new Date(Date.now() + 330 * 60_000 + 86_400_000).toISOString().slice(0, 10)
+    const b = { supplierName: 'S', billNo: '1', taxable: 100, cgst: 9, sgst: 9 }
+    expect(normaliseBill({ ...b, billDate: today } as any).error).toBeUndefined()
+    expect(normaliseBill({ ...b, billDate: tomorrow } as any).error).toMatch(/future/)
+  })
+})
+
+describe('G-33 duplicate purchase bill message', () => {
+  it('a Postgres unique violation (23505) on INSERT becomes "already entered"', async () => {
+    const pg = await import('@/lib/pg-raw')
+    const spy = vi.spyOn(pg, 'pgExecute').mockImplementation(async (sql: string) => {
+      if (/INSERT INTO "GstPurchaseBill"/.test(sql)) throw Object.assign(new Error('Raw query failed. Code: `23505`. Message: `Key (...) already exists.`'), { meta: { code: '23505' } })
+      return 0
+    })
+    const mod = await import('@/lib/hotel/purchase-gst-store')
+    await expect(mod.createBill('p', { billNo: 'LC-0045', fy: '2026-27' }, null)).rejects.toThrow(/already entered for FY 2026-27/)
+    spy.mockRestore()
+  })
+})
+
+describe('G-34 GSTR-3B Table 4 follows Circular 170/02/2022', () => {
+  it('blocked credit sits in 4(A)(5) gross and 4(B)(1), never 4(D)', async () => {
+    const { itcForPeriod, gstr3bTable4 } = await import('@/lib/hotel/itc')
+    const period = { start: new Date('2026-11-30T18:30:00Z'), end: new Date('2026-12-31T18:29:59Z') }
+    const bills: any[] = [
+      { billNo: 'LC/0045', billDate: '2026-12-14T06:30:00Z', taxable: 10000, cgst: 900, sgst: 900, igst: 0, cess: 0, category: 'GOODS', usage: 'COMMON', sameLine: false, blockedReason: null },
+      { billNo: 'QA-MV-01', billDate: '2026-12-14T06:30:00Z', taxable: 2000, cgst: 180, sgst: 180, igst: 0, cess: 0, category: 'SERVICES', usage: 'COMMON', sameLine: false, blockedReason: 'MOTOR_VEHICLE' },
+    ]
+    const turnover: any = { withItc: 0, noItc: 7700, exempt: 0, nilExempt: 0, nonGst: 0, taxableWithTax: { taxable: 7700, cgst: 192.5, sgst: 192.5, igst: 0 } }
+    const reg = itcForPeriod(bills, period, turnover)
+    const t = gstr3bTable4(reg, turnover, period) as any
+    expect(t['4(A)(5) All other ITC']).toEqual({ cgst: 1080, sgst: 1080, igst: 0 })
+    expect(t['4(B)(1) Reversal — Rules 38, 42, 43 & s.17(5)']).toBe(2160)
+    expect(t['4(C) Net ITC available']).toBe(reg.net)
+    expect(Object.keys(t).some((k) => k.startsWith('4(D)'))).toBe(false)
+  })
+})
+
+describe('G-37 GSTR-1 Table 12 split into B2B and B2C', () => {
+  it('a registered guest goes to hsn_b2b, a walk-in to hsn_b2c, each numbered from 1', async () => {
+    const { buildGstr1 } = await import('@/lib/hotel/gstr1-export')
+    const line = (taxable: number) => ({ rate: 5, taxable, tax: taxable * 0.05, sac: '996311', desc: 'Room Rent (102)', qty: 1 })
+    const docs: any[] = [
+      { docNo: 'INV/1', date: '2026-12-10', total: 1050, recipientGstin: '07AAACB1234C1ZH', pos: '02', lines: [line(1000)] },
+      { docNo: 'INV/2', date: '2026-12-11', total: 2100, recipientGstin: '', lines: [line(2000)] },
+    ]
+    const { json } = buildGstr1(docs, { gstin: '02AAACH7409R1ZD', stateCode: '02', fp: '122026' }) as any
+    expect(json.hsn.data).toBeUndefined()
+    expect(json.hsn.hsn_b2b).toHaveLength(1)
+    expect(json.hsn.hsn_b2c).toHaveLength(1)
+    expect(json.hsn.hsn_b2b[0]).toMatchObject({ num: 1, hsn_sc: '996311', txval: 1000, desc: 'Room or unit accommodation services' })
+    expect(json.hsn.hsn_b2c[0]).toMatchObject({ num: 1, txval: 2000 })
   })
 })

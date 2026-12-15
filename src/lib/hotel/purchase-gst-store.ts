@@ -62,7 +62,10 @@ export function normaliseBill(b: BillInput, hotelStateCode?: string | null): { b
   if (billNo.length > 16) warnings.push('Bill numbers on tax invoices are at most 16 characters (Rule 46) — check it.');
   const date = new Date(`${String(b.billDate).slice(0, 10)}T12:00:00+05:30`);
   if (isNaN(date.getTime())) return { error: 'Bill date is not valid', warnings };
-  if (date > new Date()) return { error: 'Bill date is in the future', warnings };
+  // G-32: compare calendar days in IST (a bill dated today is stored at 12:00 IST and was
+  // rejected as "in the future" before noon)
+  const todayIst = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+  if (String(b.billDate).slice(0, 10) > todayIst) return { error: 'Bill date is in the future', warnings };
   let gstin: string | null = null;
   if (String(b.supplierGstin || '').trim()) {
     const v = validateGstin(String(b.supplierGstin));
@@ -112,7 +115,7 @@ export async function createBill(propertyId: string, bill: any, user?: string | 
       bill.category, bill.usage, bill.sameLine, bill.blockedReason, bill.notes, user || null,
     );
   } catch (e: any) {
-    if (/GstPurchaseBill_dup_key|duplicate key/i.test(String(e?.message))) throw new Error(`Bill ${bill.billNo} from this supplier is already entered for FY ${bill.fy}.`);
+    if (/GstPurchaseBill_dup_key|duplicate key|23505|already exists|unique constraint/i.test(String(e?.message) + " " + JSON.stringify(e?.meta || {}))) throw new Error(`Bill ${bill.billNo} from this supplier is already entered for FY ${bill.fy}.`);
     throw e;
   }
   return id;
@@ -129,7 +132,7 @@ export async function updateBill(propertyId: string, id: string, bill: any) {
       bill.category, bill.usage, bill.sameLine, bill.blockedReason, bill.notes,
     );
   } catch (e: any) {
-    if (/GstPurchaseBill_dup_key|duplicate key/i.test(String(e?.message))) throw new Error(`Bill ${bill.billNo} from this supplier is already entered for FY ${bill.fy}.`);
+    if (/GstPurchaseBill_dup_key|duplicate key|23505|already exists|unique constraint/i.test(String(e?.message) + " " + JSON.stringify(e?.meta || {}))) throw new Error(`Bill ${bill.billNo} from this supplier is already entered for FY ${bill.fy}.`);
     throw e;
   }
 }

@@ -28,10 +28,18 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         name: (property as any)?.organization?.legalName || property?.name, address: [property?.address, property?.city, property?.state].filter(Boolean).join(', '),
         gstin: extractSupplierGstin(property as any), stateCode: property?.stateCode,
       },
-      recipient: {
-        name: [invoice?.guest?.firstName, invoice?.guest?.lastName].filter(Boolean).join(' ') || (invoice as any)?.folio?.reservation?.companyName || 'Guest',
-        gstin: (invoice as any)?.folio?.reservation?.gstNumber || invoice?.guest?.gstNumber || null,
-      },
+      recipient: (() => {
+        // Rule 53(1A)(c): name, address and GSTIN (if registered) of the recipient.
+        const gstin = (invoice as any)?.folio?.reservation?.gstNumber || invoice?.guest?.gstNumber || null;
+        const person = [invoice?.guest?.firstName, invoice?.guest?.lastName].filter(Boolean).join(' ');
+        const company = (invoice as any)?.folio?.reservation?.companyName || null;
+        return {
+          name: (gstin && company) ? company : (person || company || 'Guest'),
+          attention: (gstin && company && person) ? person : null,
+          address: invoice?.guest?.address || null,
+          gstin,
+        };
+      })(),
       invoice: invoice ? { invoiceNo: invoice.invoiceNo, invoiceDate: invoice.invoiceDate, totalAmount: invoice.totalAmount } : null,
       lines: lines.map((l) => ({ ...l, ...(l.rate > 0 ? splitIntraState(l.tax) : { camt: 0, samt: 0 }) })),
     });

@@ -1023,7 +1023,7 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = fal
         {/* Modal Content / Preview */}
         <div className="flex-1 overflow-y-auto p-6 bg-slate-950/40" style={{ maxHeight: 'calc(92vh - 80px)' }}>
           {/* Print Preview Canvas: styled to resemble a clean white sheet of paper */}
-          <div className="bg-white text-slate-800 rounded-2xl p-8 md:p-10 max-w-3xl mx-auto shadow-2xl border border-slate-200 mb-8">
+          <div className="bg-white text-slate-800 rounded-2xl p-4 md:p-6 max-w-3xl mx-auto shadow-2xl border border-slate-200 mb-8">
             <div ref={printRef}>
               <div className="invoice-container">
                 {/* Header Section */}
@@ -1214,7 +1214,7 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = fal
                   {isRestaurantOrder ? 'Order Items & Services Ledger' : 'Room Charges & Services Ledger'}
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="items-table min-w-[720px]">
+                  <table className="items-table w-full min-w-[640px] md:min-w-0">
                     <thead>
                       <tr>
                         <th style={{ width: '13%' }}>Date</th>

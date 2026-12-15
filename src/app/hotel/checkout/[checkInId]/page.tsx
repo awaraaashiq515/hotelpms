@@ -44,7 +44,7 @@ const paymentModes = [
   { value: 'SPLIT', label: 'Split (Cash + Online)', icon: <Wallet size={14} /> },
 ];
 
-const GST_RATES = [0, 5, 12, 18, 28];
+const GST_RATES = [0, 5, 18, 40]; // slabs in force from 22 Sep 2025
 
 // ─── Main Checkout Detail Page ────────────────────────────────────────────────
 
@@ -846,8 +846,11 @@ function CheckoutDetailContent() {
   const posOrdersList = folio?.posOrders || [];
   const laundryList = folio?.laundryRequests || [];
   const spaList = folio?.spaBookings || [];
+  // E2E-09: only charges belong here. Payments and advances (credit lines, e.g. sourceModule HMS)
+  // were listed as "₹0 Folio Debit"; room rent and POS lines are shown in their own sections.
   const otherTxns = folio?.transactions?.filter(
-    (t: any) => !['ROOM_CHARGES', 'GST', 'PAYMENT', 'CASH', 'UPI', 'CARD', 'ONLINE', 'BANK_TRANSFER', 'SPLIT', 'DISCOUNT'].includes(t.sourceModule)
+    (t: any) => (t.txnType === 'DEBIT' || Number(t.debitAmount) > 0)
+      && !['ROOM_CHARGES', 'ROOM_RENT', 'NIGHT_AUDIT', 'ROOM', 'POS', 'POS_ORDER', 'ROOM_SERVICE', 'GST', 'PAYMENT', 'CASH', 'UPI', 'CARD', 'ONLINE', 'BANK_TRANSFER', 'SPLIT', 'DISCOUNT', 'INVOICE_REFUND'].includes(t.sourceModule)
   ) || [];
 
   const totalPosSpend = posOrdersList.reduce((s: number, o: any) => s + (Number(o.grandTotal) || 0), 0);
@@ -2121,7 +2124,7 @@ function CheckoutDetailContent() {
                 .map((t) => (
                   <div key={t.id} className="flex items-center justify-between py-1 px-2 rounded-lg bg-amber-500/5 border border-amber-500/10">
                     <div className="flex items-center gap-1.5 text-xs text-amber-400">
-                      <Percent size={10} /> GST Tax (incl.)
+                      <Percent size={10} /> GST (added to the bill)
                     </div>
                     <span className="text-xs font-bold text-amber-400">{fmt(t.debitAmount)}</span>
                   </div>

@@ -345,7 +345,7 @@ export default function TallySettingsPage() {
                   type="text"
                   value={setting.companyName}
                   onChange={(e) => setSetting({ ...setting, companyName: e.target.value })}
-                  placeholder="GuestFlow Test Hotel"
+                  placeholder="Company name exactly as in TallyPrime"
                   className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-sm text-white"
                 />
               </div>
@@ -407,7 +407,7 @@ export default function TallySettingsPage() {
               <table className="w-full text-sm text-left">
                 <thead className="text-xs text-slate-400 border-b border-slate-800">
                   <tr>
-                    <th className="py-2 pr-4">GuestFlow Key</th>
+                    <th className="py-2 pr-4">OrderMint Key</th>
                     <th className="py-2 pr-4">Tally Ledger Name</th>
                     <th className="py-2 pr-4">Tally Parent Group</th>
                     <th className="py-2">SAC / Tax</th>
@@ -514,7 +514,7 @@ export default function TallySettingsPage() {
                         <td className="py-3 px-4 font-mono text-xs text-white">{p.voucherNumber}</td>
                         <td className="py-3 px-4 text-xs text-slate-300">{p.voucherType}</td>
                         <td className="py-3 px-4 text-xs text-slate-300">
-                          {new Date(p.voucherDate).toLocaleDateString()}
+                          {new Date(p.voucherDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}
                         </td>
                         <td className="py-3 px-4">
                           <span

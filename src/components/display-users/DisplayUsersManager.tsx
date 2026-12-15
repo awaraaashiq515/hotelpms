@@ -654,7 +654,7 @@ export default function DisplayUsersManager() {
                     <span className="flex items-center gap-1.5">
                       <Clock className="h-3 w-3" />
                       {user.lastLoginAt
-                        ? `Last login: ${new Date(user.lastLoginAt).toLocaleDateString()}`
+                        ? `Last login: ${new Date(user.lastLoginAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}`
                         : 'Never logged in'}
                     </span>
                     <button

@@ -23,7 +23,7 @@ const SECTIONS: SettingSection[] = [
   { id: 'gmailsync',     emoji: '📧', title: 'Gmail & OTA Booking Sync', desc: 'Auto-import bookings from Booking.com, Agoda, MakeMyTrip via Gmail', color: 'text-indigo-400' },
   { id: 'timing',        emoji: '⏰', title: 'Check-in / Check-out', desc: 'Standard times, early/late policy',         color: 'text-sky-400' },
   { id: 'rates',         emoji: '💰', title: 'Rate Settings',        desc: 'Base rates, seasonal pricing, weekend',     color: 'text-emerald-400' },
-  { id: 'taxes',         emoji: '📋', title: 'Tax Configuration',    desc: 'GST %, service charge, inclusive/exclusive',color: 'text-amber-400' },
+  { id: 'taxes',         emoji: '📋', title: 'Tax Configuration',    desc: 'Room GST rule, service charge, inclusive/exclusive',color: 'text-amber-400' },
   { id: 'meals',         emoji: '🍽️', title: 'Meal Plans',           desc: 'EP, CP, MAP, AP — rates per person',        color: 'text-orange-400' },
   { id: 'cancellation',  emoji: '❌', title: 'Cancellation Policy',  desc: 'Refund rules based on days before arrival', color: 'text-rose-400' },
   { id: 'communication', emoji: '💬', title: 'Communication',        desc: 'SMS, Email, WhatsApp templates',            color: 'text-violet-400' },
@@ -1001,8 +1001,13 @@ export default function HotelSettingsPage() {
         {/* Tax Configuration */}
         <SectionCard section={getSection('taxes')}>
           <div className="grid grid-cols-2 gap-4 mb-4">
-            <Field label="GST %" hint="Applicable GST percentage on room tariff">
-              <input type="number" value={gstPercent} onChange={e => setGstPercent(e.target.value)} placeholder="12" className={inputClass} />
+            {/* E2E-10: this "GST %" (default 12) was saved but never used — room GST is set by law
+                per room and date, and the 12% slab ended on 21 Sep 2025. Show the rule instead. */}
+            <Field label="Room GST" hint="Set automatically for each room and night">
+              <div className="text-[11px] text-slate-300 leading-relaxed p-2.5 rounded-xl bg-white/[0.02] border border-white/8">
+                5% (no ITC) up to ₹7,500 per room per night · 18% above. GSTIN and restaurant GST:{' '}
+                <a href="/hotel/setup" className="text-amber-400 underline">Setup Wizard → GST</a>
+              </div>
             </Field>
             <Field label="Service Charge %" hint="0% if not applicable">
               <input type="number" value={serviceCharge} onChange={e => setServiceCharge(e.target.value)} placeholder="0" className={inputClass} />

@@ -154,6 +154,26 @@ export async function GET(request: NextRequest) {
     const occupancyPct = Math.round((occupiedRooms / totalRooms) * 100);
 
     // ── Payment Aggregations ──────────────────────────────────────────
+    // PMS-11: room money (advances, check-out and folio payments) is recorded as folio credit
+    // lines, not Payment rows, so this screen showed ₹0 for rooms while Analytics and the
+    // daily report showed the stays. Add folio payments in the Payment shape.
+    if (propertyId) {
+      const folioPayments = await prisma.folioTransaction.findMany({
+        where: {
+          txnType: 'CREDIT',
+          creditAmount: { gt: 0 },
+          sourceModule: { notIn: ['DISCOUNT', 'INVOICE_REFUND'] },
+          folio: { deletedAt: null, reservation: { propertyId } },
+        },
+        select: { creditAmount: true, txnDate: true, description: true },
+      }).catch(() => [] as any[]);
+      for (const t of folioPayments as any[]) {
+        const d = String(t.description || '').toUpperCase();
+        const type = /\bUPI\b|QR/.test(d) ? 'UPI' : /\bCARD\b/.test(d) ? 'CARD' : /\bCASH\b/.test(d) ? 'CASH' : 'OTHER';
+        (allPayments as any[]).push({ amount: t.creditAmount, paymentDate: t.txnDate, paymentMode: { type }, source: 'FOLIO' });
+      }
+    }
+
     const revenueToday = allPayments
       .filter((p) => {
         const pd = new Date(p.paymentDate);
