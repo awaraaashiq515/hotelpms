@@ -42,7 +42,8 @@ jobs:
           NEXT_PUBLIC_DISABLE_LINT: true
 
       - name: Build Electron App
-        run: npm run electron-build
+        # The Next.js build ran in the step above; package it without building twice
+        run: npm run electron-package
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -81,7 +82,8 @@ jobs:
           NEXT_PUBLIC_DISABLE_LINT: true
 
       - name: Build Electron App
-        run: npm run electron-build
+        # The Next.js build ran in the step above; package it without building twice
+        run: npm run electron-package
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
