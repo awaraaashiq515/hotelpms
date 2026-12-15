@@ -4,6 +4,13 @@ on:
   push:
     branches:
       - main
+  # REL-01: also check desktop builds on pull requests that change the build setup
+  pull_request:
+    paths:
+      - 'package.json'
+      - 'next.config.ts'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
 
 jobs:
   build-windows:
@@ -26,7 +33,9 @@ jobs:
         run: npx prisma generate
 
       - name: Build Next.js
-        run: npm run build
+        # REL-01: webpack build for the desktop app. Turbopack names a server chunk
+        # "[externals]_node:inspector…", and ":" is not allowed in Windows file names.
+        run: npm run build:desktop
         env:
           NEXT_TELEMETRY_DISABLED: 1
           NODE_ENV: production
@@ -63,7 +72,9 @@ jobs:
         run: npx prisma generate
 
       - name: Build Next.js
-        run: npm run build
+        # REL-01: webpack build for the desktop app. Turbopack names a server chunk
+        # "[externals]_node:inspector…", and ":" is not allowed in Windows file names.
+        run: npm run build:desktop
         env:
           NEXT_TELEMETRY_DISABLED: 1
           NODE_ENV: production

@@ -5,6 +5,7 @@ import { getSession } from '@/lib/session';
 import { prisma } from '@/lib/prisma';
 import { resolveAuthorizedPropertyId, PropertyAccessError } from '@/lib/property-access';
 import { backupDataPath, isValidBackupName, safeCode } from '@/lib/property-backup';
+import { readBackupCopy } from '@/lib/backup-db-copy';
 
 // Download one backup file. Hotel admins and receptionists, own property only.
 const BACKUP_ROLES = ['SUPER_ADMIN', 'HOTEL_ADMIN', 'RESTAURANTS_ADMIN', 'ADMIN', 'OWNER', 'HOTEL_RECEPTIONIST'];
@@ -29,7 +30,19 @@ export async function GET(req: NextRequest) {
   if (!property) return new NextResponse('Property not found', { status: 404 });
 
   const file = backupDataPath(property.code, name);
-  if (!file) return new NextResponse('Backup not found', { status: 404 });
+  if (!file || !fs.existsSync(file)) {
+    // QA-09: the file is gone after a redeploy — serve the database copy
+    const text = await readBackupCopy(safeCode(property.code), name);
+    if (!text) return new NextResponse('Backup not found', { status: 404 });
+    return new NextResponse(text, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Disposition': `attachment; filename="${safeCode(property.code)}-${name}.json"`,
+        'Cache-Control': 'private, no-store',
+      },
+    });
+  }
 
   const stat = fs.statSync(file);
   const stream = Readable.toWeb(fs.createReadStream(file)) as unknown as ReadableStream;

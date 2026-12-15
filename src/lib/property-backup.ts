@@ -19,6 +19,7 @@ import { prisma } from '@/lib/prisma';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
+import { saveBackupCopy, listBackupCopies, readBackupCopy } from '@/lib/backup-db-copy';
 
 export const BACKUP_ROOT = path.resolve(process.env.BACKUP_DIR || path.join(process.cwd(), 'backups'));
 export const BACKUP_KEEP = Math.max(3, parseInt(process.env.BACKUP_KEEP || '30', 10) || 30);
@@ -266,6 +267,8 @@ export async function createPropertyBackup(
       };
       fs.writeFileSync(path.join(dir, INFO_FILE), JSON.stringify(info, null, 2));
       pruneOldBackups(code);
+      // QA-09: also keep a copy in the database, which survives redeploys
+      await saveBackupCopy(code, name, info, json).catch((e) => console.error('[backup] database copy failed', e));
     }
 
     await prisma.backupRun.create({
@@ -312,6 +315,28 @@ export function listPropertyBackups(code: string) {
         hasJson: true, hasGoogleDrive: false, status: 'COMPLETED',
       };
     });
+}
+
+/** Server backups on disk plus database copies whose file is gone (QA-09), newest first. */
+export async function listAllPropertyBackups(code: string) {
+  const onDisk = listPropertyBackups(code);
+  const names = new Set(onDisk.map((b) => b.name));
+  const copies = (await listBackupCopies(code)).filter((c) => isValidBackupName(c.name) && !names.has(c.name)).map(({ name: n, info }) => ({
+    name: n, propertyCode: code, format: 'JSON', fileType: 'json', location: 'database',
+    backupType: info.backupType || (n.endsWith('-auto') ? 'AUTO' : 'MANUAL'),
+    modules: Array.isArray(info.modules) ? info.modules : ['all'],
+    timestamp: info.timestamp || n, dateStr: info.backupDate || '—', timeStr: info.backupTime || '—',
+    jsonSize: info.jsonSizeKB || '—', dbSizeMB: info.jsonSizeKB || '—', recordsCount: info.recordsCount ?? null, tablesCount: info.tablesCount ?? null,
+    hasJson: true, hasGoogleDrive: false, status: 'COMPLETED',
+  }));
+  return [...onDisk, ...copies].sort((a, b) => String(b.name).localeCompare(String(a.name)));
+}
+
+/** The backup JSON from disk, or from the database copy when the file is gone. */
+export async function readPropertyBackupJson(code: string, name: string): Promise<string | null> {
+  const file = backupDataPath(code, name);
+  if (file && fs.existsSync(file)) return fs.readFileSync(file, 'utf-8');
+  return readBackupCopy(code, name);
 }
 
 export function deletePropertyBackup(code: string, name: string) {
@@ -368,12 +393,12 @@ export async function restorePropertyBackup(
 
   let payload = source.payload;
   if (!payload && source.backupName) {
-    const file = backupDataPath(property.code, source.backupName);
-    if (!file || !fs.existsSync(file)) {
+    const text = await readPropertyBackupJson(safeCode(property.code), source.backupName);
+    if (!text) {
       return { success: false, restoredTables: 0, restoredRecords: 0, skipped: {}, error: 'Backup file not found' };
     }
     try {
-      payload = JSON.parse(fs.readFileSync(file, 'utf-8'));
+      payload = JSON.parse(text);
     } catch {
       return { success: false, restoredTables: 0, restoredRecords: 0, skipped: {}, error: 'Backup file is corrupted or invalid JSON' };
     }

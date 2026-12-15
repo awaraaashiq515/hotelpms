@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { deleteBackupCopy } from '@/lib/backup-db-copy';
 import { getSession } from '@/lib/session';
 import { prisma } from '@/lib/prisma';
 import { resolveAuthorizedPropertyId, PropertyAccessError } from '@/lib/property-access';
 import { actionApprovalRequest } from '@/server/services/discount.service';
 import {
-  BACKUP_KEEP, BACKUP_MODULES, createPropertyBackup, deletePropertyBackup, listPropertyBackups, isValidBackupName, restorePropertyBackup,
+  BACKUP_KEEP, BACKUP_MODULES, createPropertyBackup, deletePropertyBackup, listAllPropertyBackups, isValidBackupName, safeCode, restorePropertyBackup,
 } from '@/lib/property-backup';
 
 /**
@@ -90,7 +91,7 @@ export async function GET(req: NextRequest) {
   const { property, session } = auth;
   const canManage = BACKUP_ROLES.includes(session.role);
 
-  const backups = listPropertyBackups(property.code);
+  const backups = await listAllPropertyBackups(property.code);
   const latest = backups[0] || null;
   const lastRun = await prisma.backupRun.findFirst({ where: { propertyId: property.id }, orderBy: { startedAt: 'desc' } }) as any;
   const lastOk = await prisma.backupRun.findFirst({ where: { propertyId: property.id, status: 'COMPLETED' }, orderBy: { startedAt: 'desc' } }) as any;
@@ -165,7 +166,7 @@ export async function POST(req: NextRequest) {
     if (!isValidBackupName(backupName)) {
       return NextResponse.json({ success: false, error: 'A valid backup must be selected' }, { status: 400 });
     }
-    if (!listPropertyBackups(auth.property.code).some((b) => b.name === backupName)) {
+    if (!(await listAllPropertyBackups(auth.property.code)).some((b) => b.name === backupName)) {
       return NextResponse.json({ success: false, error: 'Backup not found' }, { status: 404 });
     }
     const reason = String(body.reason || '').trim().slice(0, 500);
@@ -228,7 +229,13 @@ export async function POST(req: NextRequest) {
     if (!backupName && !payload) {
       return NextResponse.json({ success: false, error: 'Select a backup or upload a backup JSON file to restore' }, { status: 400 });
     }
+    // QA-10: take a safety backup of the current data first, so a wrong restore can be undone
+    const safety = await createPropertyBackup(restoreAuth.property.id, 'MANUAL', { storageLocation: 'server' });
+    if (!safety.success) {
+      return NextResponse.json({ success: false, error: `Could not take a safety backup before restoring: ${safety.error}` }, { status: 500 });
+    }
     const restored = await restorePropertyBackup(restoreAuth.property.id, { backupName, payload });
+    (restored as any).safetyBackup = safety.backupName;
     return NextResponse.json(restored, { status: restored.success ? 200 : 400 });
   }
 
@@ -278,7 +285,9 @@ export async function DELETE(req: NextRequest) {
   if ('error' in auth) return auth.error;
   const name = req.nextUrl.searchParams.get('name') || '';
   if (!name) return NextResponse.json({ success: false, error: 'name required' }, { status: 400 });
-  const ok = deletePropertyBackup(auth.property.code, name);
+  const onDisk = deletePropertyBackup(auth.property.code, name);
+  const inDb = await deleteBackupCopy(safeCode(auth.property.code), name);
+  const ok = onDisk || inDb;
   if (!ok) return NextResponse.json({ success: false, error: 'Backup not found' }, { status: 404 });
   return NextResponse.json({ success: true });
 }
