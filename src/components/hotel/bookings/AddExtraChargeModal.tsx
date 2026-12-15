@@ -214,14 +214,15 @@ export function AddExtraChargeModal({ booking, onClose, onSaved }: AddExtraCharg
           <div className="p-3.5 rounded-2xl bg-slate-900/80 border border-slate-800 flex items-center justify-between text-xs">
             <div className="space-y-0.5">
               <p className="text-slate-400">
-                Current Total: <span className="font-bold text-slate-200">₹{currentTotal.toLocaleString('en-IN')}</span>
+                {/* E2E-05: booking values are before GST; GST is added on the bill */}
+                Current Total (before GST): <span className="font-bold text-slate-200">₹{currentTotal.toLocaleString('en-IN')}</span>
               </p>
               <p className="text-emerald-400 font-bold">
                 Extra Being Added: +₹{addedTotal.toLocaleString('en-IN')}
               </p>
             </div>
             <div className="text-right">
-              <p className="text-[10px] uppercase text-slate-400 font-bold">New Booking Total</p>
+              <p className="text-[10px] uppercase text-slate-400 font-bold">New Booking Total (before GST)</p>
               <p className="text-lg font-black text-white flex items-center justify-end gap-0.5">
                 <IndianRupee size={15} />
                 {newTotal.toLocaleString('en-IN')}

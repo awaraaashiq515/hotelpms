@@ -164,7 +164,7 @@ export default function CouponsPage() {
       header: 'Expires On',
       cell: (row: Coupon) => (
         <span className="text-xs text-slate-500 font-bold">
-          {new Date(row.expiryDate).toLocaleDateString()}
+          {new Date(row.expiryDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}
         </span>
       ),
       width: '140px'

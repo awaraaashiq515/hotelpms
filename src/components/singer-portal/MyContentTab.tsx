@@ -435,7 +435,7 @@ export const MyContentTab = ({
                             />
                             <div>
                               <h4 className="text-xs font-black text-white">{singer?.name}</h4>
-                              <span className="text-[9px] text-slate-500 block mt-0.5">{new Date(item.createdAt).toLocaleDateString()}</span>
+                              <span className="text-[9px] text-slate-500 block mt-0.5">{new Date(item.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}</span>
                             </div>
                           </div>
                           <button onClick={() => handleDeletePost(item.id)} className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-rose-500 hover:text-rose-455 transition-colors">
@@ -537,7 +537,7 @@ export const MyContentTab = ({
                                 <h4 className="text-xs font-black text-white">{singer?.name}</h4>
                                 <span className="text-[8px] font-black uppercase bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 px-1 py-0.2 rounded-md">Reel</span>
                               </div>
-                              <span className="text-[9px] text-slate-500 block mt-0.5">{new Date(item.createdAt).toLocaleDateString()}</span>
+                              <span className="text-[9px] text-slate-500 block mt-0.5">{new Date(item.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}</span>
                             </div>
                           </div>
                           <button onClick={() => handleDeleteVideo(item.id)} className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-rose-500 hover:text-rose-455 transition-colors">
@@ -674,7 +674,7 @@ export const MyContentTab = ({
                     />
                     <div>
                       <h4 className="text-xs font-black text-white">{singer?.name}</h4>
-                      <span className="text-[9px] text-slate-500 block mt-0.5">{new Date(post.createdAt).toLocaleDateString()}</span>
+                      <span className="text-[9px] text-slate-500 block mt-0.5">{new Date(post.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}</span>
                     </div>
                   </div>
                   <button onClick={() => handleDeletePost(post.id)} className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-rose-500 hover:text-rose-455 transition-colors">

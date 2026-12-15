@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { businessDate } from '@/lib/time';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 
@@ -33,16 +34,14 @@ export async function GET(request: NextRequest) {
     }
 
     // ── Date helpers ────────────────────────────────────────────────────────
+    // HA-01: "today", "this month" and "this year" are IST calendar periods. The server runs
+    // in UTC, so local-time boundaries split the hotel's day at 05:30 IST.
     const now = new Date();
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
-
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    monthStart.setHours(0, 0, 0, 0);
-    const yearStart = new Date(now.getFullYear(), 0, 1);
-    yearStart.setHours(0, 0, 0, 0);
+    const todayIst = businessDate();
+    const todayStart = new Date(`${todayIst}T00:00:00+05:30`);
+    const todayEnd = new Date(`${todayIst}T23:59:59.999+05:30`);
+    const monthStart = new Date(`${todayIst.slice(0, 7)}-01T00:00:00+05:30`);
+    const yearStart = new Date(`${todayIst.slice(0, 4)}-01-01T00:00:00+05:30`);
 
     // ── Run all queries in parallel for speed ───────────────────────────────
     const [
@@ -372,13 +371,19 @@ export async function GET(request: NextRequest) {
         },
       }),
 
-      // 22. Hotel folios / room revenue today
-      prisma.folio.aggregate({
+      // 22. Room revenue today (HA-01): room-rent lines posted today. This used to add up the
+      // total charges of every folio ever, so "Today's Room Revenue" was really all-time billing.
+      prisma.folioTransaction.aggregate({
         where: {
-          deletedAt: null,
-          reservation: { propertyId },
+          txnType: 'DEBIT',
+          txnDate: { gte: todayStart, lte: todayEnd },
+          folio: { deletedAt: null, reservation: { propertyId } },
+          OR: [
+            { sourceModule: { in: ['ROOM_RENT', 'NIGHT_AUDIT', 'ROOM'] } },
+            { description: { contains: 'Room Rent' } },
+          ],
         },
-        _sum: { totalCharges: true },
+        _sum: { debitAmount: true },
       }),
     ]);
 
@@ -476,7 +481,10 @@ export async function GET(request: NextRequest) {
       .map((s: any) => ({ id: s.id, name: s.name, designation: s.designation, type: 'STAFF' }));
     const notArrivedToday = [...notArrivedUsers, ...notArrivedStaff];
 
-    const presentNow = attendanceToday.filter((r) => r.stillPresent).length;
+    // HA-01: on duty = an open clock-in, whatever day it started (night shifts), as the Staff page counts
+    const presentNow = await prisma.attendance.count({
+      where: { propertyId, clockOut: null, clockIn: { gte: new Date(now.getTime() - 36 * 3600_000) } },
+    });
     const totalActiveStaff = activeUsers.length + activeStaffMembers.length;
 
     // ── Staff location ───────────────────────────────────────────────────────
@@ -523,7 +531,7 @@ export async function GET(request: NextRequest) {
     const availableRooms = hotelRooms.filter((r: any) => r.status === 'AVAILABLE' || r.status === 'VACANT').length;
     const dirtyRooms = hotelRooms.filter((r: any) => r.housekeepingStatus === 'DIRTY').length;
     const maintenanceRooms = hotelRooms.filter((r: any) => r.status === 'MAINTENANCE').length;
-    const todayRoomRevenue = hotelFoliosToday._sum?.totalCharges || 0;
+    const todayRoomRevenue = Math.round(((hotelFoliosToday as any)._sum?.debitAmount || 0) * 100) / 100;
 
     const enrichedRooms = hotelRooms.map((r: any) => {
       const activeCheckIn = r.checkIns?.[0];

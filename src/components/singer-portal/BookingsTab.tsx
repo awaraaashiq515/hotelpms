@@ -62,7 +62,7 @@ export const BookingsTab = ({
                   <h4 className="font-black text-sm text-white">{req.property.name}</h4>
                   <div className="space-y-1 text-xs text-slate-400">
                     <p className="flex items-center gap-1.5"><MapPin size={12} className="text-slate-550" /> {req.venueName} {req.property.city && `(${req.property.city})`}</p>
-                    <p className="flex items-center gap-1.5"><Calendar size={12} className="text-slate-550" /> {new Date(req.date).toLocaleDateString()} @ {new Date(req.startTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})} - {new Date(req.endTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</p>
+                    <p className="flex items-center gap-1.5"><Calendar size={12} className="text-slate-550" /> {new Date(req.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })} @ {new Date(req.startTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})} - {new Date(req.endTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</p>
                     {req.proposedFee && <p className="flex items-center gap-1.5 font-bold text-indigo-400"><DollarSign size={12} /> Fee Proposed: ₹{req.proposedFee}</p>}
                     {req.notes && <p className="text-[11px] text-slate-500 mt-1 italic">"{req.notes}"</p>}
                   </div>

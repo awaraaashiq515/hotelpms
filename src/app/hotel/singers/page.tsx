@@ -737,7 +737,7 @@ export default function AdminSingersPage() {
                       </div>
                       <div className="flex items-center gap-2 text-xs text-slate-300">
                         <Calendar size={12} className="text-slate-500" />
-                        <span>{new Date(req.date).toLocaleDateString()}</span>
+                        <span>{new Date(req.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}</span>
                       </div>
                       <div className="flex items-center gap-2 text-xs text-slate-300">
                         <Play size={12} className="text-slate-500" />

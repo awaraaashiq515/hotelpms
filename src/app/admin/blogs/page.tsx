@@ -235,7 +235,7 @@ export default function BlogAdminPage() {
               <div className="p-8 flex-1 flex flex-col">
                 <div className="flex items-center gap-3 mb-3">
                    <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-pos-primary bg-pos-primary/10 px-3 py-1 rounded-full">{blog.category}</span>
-                   <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">{new Date(blog.publishedAt).toLocaleDateString()}</span>
+                   <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">{new Date(blog.publishedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}</span>
                 </div>
                 <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2 line-clamp-2 leading-tight transition-colors">{blog.title}</h3>
                 <p className="text-slate-500 dark:text-slate-400 text-sm mb-6 line-clamp-2 font-medium opacity-80 transition-colors">{blog.excerpt || 'No excerpt provided...'}</p>

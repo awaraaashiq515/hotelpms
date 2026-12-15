@@ -625,8 +625,9 @@ export default function InventoryPage() {
           <LowStockAlert items={stock} />
 
           {/* Search + Filter */}
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="relative flex-1">
+          {/* PMS-20: with many category buttons the search box was squeezed to a sliver */}
+          <div className="flex flex-col lg:flex-row gap-3">
+            <div className="relative w-full lg:w-80 lg:flex-none">
               <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
               <input
                 value={search}
@@ -635,7 +636,7 @@ export default function InventoryPage() {
                 className="w-full h-9 pl-9 pr-4 bg-slate-800/60 border border-slate-700 rounded-xl text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-orange-500"
               />
             </div>
-            <div className="flex gap-1.5 flex-wrap items-center">
+            <div className="flex gap-1.5 flex-wrap items-center min-w-0 flex-1">
               {categories.map(c => (
                 <button
                   key={c}

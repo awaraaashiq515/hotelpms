@@ -265,7 +265,7 @@ function HotelAdminBillingContent() {
                     </td>
 
                     <td className="py-3 px-4 text-slate-500">
-                      {inv.createdAt ? new Date(inv.createdAt).toLocaleDateString() : '—'}
+                      {inv.createdAt ? new Date(inv.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '—'}
                     </td>
 
                     <td className="py-3 px-4 text-slate-600 dark:text-slate-300">

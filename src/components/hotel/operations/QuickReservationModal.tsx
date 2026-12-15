@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { accommodationGstRate } from '@/lib/hotel/gst-service';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -3435,9 +3436,21 @@ export function QuickReservationModal({
               )}
 
               <div className="pt-2 border-t border-slate-700 flex items-center justify-between text-sm">
-                <span className="font-bold text-white">Grand Total Booking Tariff:</span>
+                <span className="font-bold text-white">Grand Total Booking Tariff (before GST):</span>
                 <span className="font-extrabold text-white text-base">₹{computedGrandTotal.toLocaleString('en-IN')}</span>
               </div>
+              {/* E2E-05: the tariff above is before GST; GST is added on the bill at check-out */}
+              {(() => {
+                const rate = accommodationGstRate(Number(ratePerNight) || 0, arrivalDate || undefined);
+                if (!(rate > 0) || !(computedGrandTotal > 0)) return null;
+                const gst = Math.round(computedGrandTotal * rate) / 100;
+                return (
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>GST on room ≈ {rate}% (worked out on the bill) · estimated total</span>
+                    <span className="font-bold text-slate-200">₹{(computedGrandTotal + gst).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Advance Deposit & Payment Mode Grid */}
@@ -3870,7 +3883,7 @@ export function QuickReservationModal({
                   </div>
                 )}
                 <div className="pt-2 border-t border-slate-700 flex justify-between font-bold text-sm text-white">
-                  <span>Grand Total</span>
+                  <span>Grand Total (before GST)</span>
                   <span className="font-mono">₹{computedGrandTotal.toLocaleString('en-IN')}</span>
                 </div>
                 <div className="flex justify-between text-emerald-400">

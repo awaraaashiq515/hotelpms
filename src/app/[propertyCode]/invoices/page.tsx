@@ -315,7 +315,7 @@ export default function InvoicesPage() {
       header: 'Date', 
       cell: (row: Invoice) => (
         <span className="text-xs text-gray-500 dark:text-slate-400 font-bold">
-          {new Date(row.invoiceDate).toLocaleDateString()}
+          {new Date(row.invoiceDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}
         </span>
       ),
       width: '100px'

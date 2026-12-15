@@ -61,7 +61,8 @@ export default function DailyReportPage() {
   const [loading, setLoading]   = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [error, setError]       = useState('');
-  const [date, setDate]         = useState(() => new Date().toISOString().split('T')[0]);
+  // PMS-09: today in IST (toISOString gives the UTC date, i.e. yesterday before 05:30 IST)
+  const [date, setDate]         = useState(() => new Date(Date.now() + 330 * 60_000).toISOString().split('T')[0]);
   const printRef = useRef<HTMLDivElement>(null);
 
   async function fetchReport(d: string) {
@@ -147,9 +148,10 @@ export default function DailyReportPage() {
 
   /* ── derived dates ── */
   const reportDt   = data ? new Date(data.reportDate) : new Date();
-  const asOfDate   = new Date(reportDt); asOfDate.setDate(asOfDate.getDate() - 1);
-  const reportDateStr = reportDt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-  const asOfStr    = asOfDate.toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: '2-digit', year: '2-digit' });
+  // PMS-09: the report is as of its own date (it said the day before)
+  const asOfDate   = new Date(reportDt);
+  const reportDateStr = reportDt.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  const asOfStr    = asOfDate.toLocaleDateString('en-IN', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
   const genTime    = data ? new Date(data.generatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '';
 
   /* ── occupied rooms today for ADR display ── */

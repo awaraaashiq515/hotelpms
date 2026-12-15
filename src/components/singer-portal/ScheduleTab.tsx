@@ -36,7 +36,7 @@ export const ScheduleTab = ({ schedules }: ScheduleTabProps) => {
               </div>
               <p className="text-xs text-slate-400">{perf.property.name}</p>
               <div className="flex gap-3 text-[10px] text-slate-500 pt-1.5 font-bold uppercase">
-                <span>{new Date(perf.date).toLocaleDateString()}</span>
+                <span>{new Date(perf.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}</span>
                 <span>{new Date(perf.startTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})} - {new Date(perf.endTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
               </div>
             </div>

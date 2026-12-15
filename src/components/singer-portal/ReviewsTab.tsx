@@ -32,7 +32,7 @@ export const ReviewsTab = ({ feedbacks }: ReviewsTabProps) => {
               </div>
             </div>
             {f.comment && <p className="text-xs text-slate-350 leading-relaxed italic">"{f.comment}"</p>}
-            <span className="text-[9px] text-slate-600 block">{new Date(f.createdAt).toLocaleDateString()}</span>
+            <span className="text-[9px] text-slate-600 block">{new Date(f.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}</span>
           </div>
         ))
       )}
