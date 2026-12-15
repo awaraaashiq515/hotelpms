@@ -146,6 +146,7 @@ export function SummaryPreviewCard({
 
         <Button
           id="refresh-gst-btn"
+          variant="secondary"
           onClick={handleGenerate}
           disabled={generating}
           className="border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800 text-gray-600 dark:text-slate-400 font-black tracking-widest px-6 py-3 rounded-xl flex items-center gap-2 text-sm bg-white dark:bg-slate-900"
