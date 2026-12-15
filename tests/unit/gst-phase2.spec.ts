@@ -140,3 +140,14 @@ describe('Turnover split for Rule 42 and GSTR-3B', () => {
     expect(t.taxableWithTax).toMatchObject({ taxable: 12000, cgst: 950, sgst: 950 })
   })
 })
+
+describe('G-32 purchase bill dated today', () => {
+  it('is accepted at any time of day; tomorrow is refused', async () => {
+    const { normaliseBill } = await import('@/lib/hotel/purchase-gst-store')
+    const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)
+    const tomorrow = new Date(Date.now() + 330 * 60_000 + 86_400_000).toISOString().slice(0, 10)
+    const b = { supplierName: 'S', billNo: '1', taxable: 100, cgst: 9, sgst: 9 }
+    expect(normaliseBill({ ...b, billDate: today } as any).error).toBeUndefined()
+    expect(normaliseBill({ ...b, billDate: tomorrow } as any).error).toMatch(/future/)
+  })
+})
