@@ -44,7 +44,7 @@ const paymentModes = [
   { value: 'SPLIT', label: 'Split (Cash + Online)', icon: <Wallet size={14} /> },
 ];
 
-const GST_RATES = [0, 5, 12, 18, 28];
+const GST_RATES = [0, 5, 18, 40]; // slabs in force from 22 Sep 2025
 
 // ─── Main Checkout Detail Page ────────────────────────────────────────────────
 

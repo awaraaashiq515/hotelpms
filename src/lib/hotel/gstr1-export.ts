@@ -172,8 +172,8 @@ export function buildGstr1(docs: ExportDoc[], supplier: { gstin: string; stateCo
       const amt = inter ? { iamt: r2(l.tax), camt: 0, samt: 0 } : { iamt: 0, ...splitIntraState(l.tax) };
       taxable = r2(taxable - l.taxable); cgst = r2(cgst - amt.camt); sgst = r2(sgst - amt.samt); igst = r2(igst - amt.iamt);
       itms.push({ num: idx + 1, itm_det: { rt: l.rate, txval: r2(l.taxable), ...amt, csamt: 0 } });
-      const hk = `${l.sac}|${l.rate}`;
-      const h = hsn.get(hk) || { hsn_sc: l.sac, desc: l.desc || '', uqc: 'OTH', qty: 0, rt: l.rate, txval: 0, iamt: 0, camt: 0, samt: 0, csamt: 0 };
+      const hk = `${registered ? 'B2B' : 'B2C'}|${l.sac}|${l.rate}`;
+      const h = hsn.get(hk) || { hsn_sc: l.sac, desc: sacDescription(l.sac, l.desc), uqc: 'OTH', qty: 0, rt: l.rate, txval: 0, iamt: 0, camt: 0, samt: 0, csamt: 0 };
       h.txval = r2(h.txval - l.taxable); h.iamt = r2(h.iamt - amt.iamt); h.camt = r2(h.camt - amt.camt); h.samt = r2(h.samt - amt.samt);
       hsn.set(hk, h);
       const largeInter = inter && (d.noteOf?.invoiceTotal || 0) > B2CL_LIMIT;
@@ -213,8 +213,8 @@ export function buildGstr1(docs: ExportDoc[], supplier: { gstin: string; stateCo
       const amt = inter ? { iamt: r2(l.tax), camt: 0, samt: 0 } : { iamt: 0, ...splitIntraState(l.tax) };
       taxable = r2(taxable + l.taxable); cgst = r2(cgst + amt.camt); sgst = r2(sgst + amt.samt); igst = r2(igst + amt.iamt);
       itms.push({ num: idx + 1, itm_det: { rt: l.rate, txval: r2(l.taxable), ...amt, csamt: 0 } });
-      const hk = `${l.sac}|${l.rate}`;
-      const h = hsn.get(hk) || { hsn_sc: l.sac, desc: l.desc || '', uqc: 'OTH', qty: 0, rt: l.rate, txval: 0, iamt: 0, camt: 0, samt: 0, csamt: 0 };
+      const hk = `${registered ? 'B2B' : 'B2C'}|${l.sac}|${l.rate}`;
+      const h = hsn.get(hk) || { hsn_sc: l.sac, desc: sacDescription(l.sac, l.desc), uqc: 'OTH', qty: 0, rt: l.rate, txval: 0, iamt: 0, camt: 0, samt: 0, csamt: 0 };
       h.qty += l.qty || 0; h.txval = r2(h.txval + l.taxable); h.iamt = r2(h.iamt + amt.iamt); h.camt = r2(h.camt + amt.camt); h.samt = r2(h.samt + amt.samt);
       hsn.set(hk, h);
       if (!registered && !(inter && d.total > B2CL_LIMIT)) {
@@ -256,11 +256,41 @@ export function buildGstr1(docs: ExportDoc[], supplier: { gstin: string; stateCo
     ...(cdnrMap.size && { cdnr: [...cdnrMap.values()] }),
     ...(cdnur.length && { cdnur }),
     ...(nilInv.length && { nil: { inv: nilInv } }),
-    ...(hsn.size && { hsn: { data: [...hsn.values()].map((h, i) => ({ num: i + 1, ...h, val: r2(h.txval + h.iamt + h.camt + h.samt) })) } }),
+    ...(hsn.size && { hsn: hsnTables(hsn) }),
     doc_issue: { doc_det: [
       { doc_num: 1, docs: [{ num: 1, from: docNos[0] || '', to: docNos[docNos.length - 1] || '', totnum: docNos.length, cancel: 0, net_issue: docNos.length }] },
       ...(noteNos.length ? [{ doc_num: 5, docs: [{ num: 1, from: noteNos[0], to: noteNos[noteNos.length - 1], totnum: noteNos.length, cancel: 0, net_issue: noteNos.length }] }] : []),
     ] },
   };
   return { json, totals: { taxable, cgst, sgst, igst, total, nil: r2(nil.intra_reg + nil.intra_unreg + nil.inter_reg + nil.inter_unreg + expt.intra_reg + expt.intra_unreg + expt.inter_reg + expt.inter_unreg), b2bCount: [...b2bMap.values()].reduce((s, e) => s + e.inv.length, 0), creditNotes: noteNos.length } };
+}
+
+
+/** Plain service names for the SAC codes a hotel uses; the line's own text is kept for anything else. */
+const SAC_NAMES: Record<string, string> = {
+  '996311': 'Room or unit accommodation services',
+  '996312': 'Camp site services',
+  '996313': 'Recreational and vacation camp services',
+  '996321': 'Room or unit accommodation services for students',
+  '996322': 'Room or unit accommodation services provided by Hostels, Camps, Paying Guest etc.',
+  '996331': 'Services provided by Restaurants, Cafes and similar eating facilities',
+  '996332': 'Services provided by Restaurants, Cafes and similar eating facilities including takeaway',
+  '996334': 'Catering services in exhibition halls, events, marriage halls and other outdoor / indoor functions',
+  '996337': 'Other contract food services',
+  '997212': 'Rental or leasing services involving own or leased non-residential property',
+}
+export function sacDescription(sac: string, fallback?: string | null): string {
+  return SAC_NAMES[String(sac).trim()] || String(fallback || '').slice(0, 30)
+}
+
+/**
+ * GSTR-1 Table 12 is split into B2B and B2C parts from the May 2025 tax period.
+ * Rows are keyed "B2B|sac|rate" / "B2C|sac|rate"; each part is numbered from 1.
+ */
+export function hsnTables(hsn: Map<string, any>) {
+  const part = (p: 'B2B' | 'B2C') => [...hsn.entries()]
+    .filter(([k]) => k.startsWith(p + '|'))
+    .map(([, h], i) => ({ num: i + 1, ...h, val: Math.round((h.txval + h.iamt + h.camt + h.samt + h.csamt) * 100) / 100 }))
+  const hsn_b2b = part('B2B'), hsn_b2c = part('B2C')
+  return { ...(hsn_b2b.length && { hsn_b2b }), ...(hsn_b2c.length && { hsn_b2c }) }
 }

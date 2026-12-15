@@ -317,17 +317,10 @@ export default function RoomAddModal({ roomTypes, initialRoom, onClose, onSave }
                   <label className="flex items-center gap-1 text-[10px] font-black text-slate-200 uppercase tracking-wider mb-2">
                     <Percent size={12} className="text-slate-500" /> Room GST Rate (%)
                   </label>
-                  <select
-                    value={gstRate}
-                    onChange={(e) => setGstRate(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl border border-slate-800 bg-slate-950 text-indigo-400 font-extrabold text-xs focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="0">0% - No GST Tax</option>
-                    <option value="12">12% - Standard GST</option>
-                    <option value="18">18% - Premium GST</option>
-                    <option value="28">28% - Luxury GST</option>
-                  </select>
-                  <p className="text-[9px] text-slate-500 mt-1">Applies standard tax calculations during guest reservation billing.</p>
+                  <div className="w-full px-4 py-3 rounded-xl border border-slate-800 bg-slate-950 text-indigo-300 text-xs font-bold">
+                    Set automatically from the room price
+                  </div>
+                  <p className="text-[9px] text-slate-500 mt-1">Room GST follows the law, per room per night: 5% (no ITC) up to ₹7,500, 18% above ₹7,500. It is worked out on the bill, so there is nothing to choose here.</p>
                 </div>
                 
                 {/* VIP Toggle switch */}

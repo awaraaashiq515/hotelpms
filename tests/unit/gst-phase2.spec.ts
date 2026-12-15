@@ -182,3 +182,20 @@ describe('G-34 GSTR-3B Table 4 follows Circular 170/02/2022', () => {
     expect(Object.keys(t).some((k) => k.startsWith('4(D)'))).toBe(false)
   })
 })
+
+describe('G-37 GSTR-1 Table 12 split into B2B and B2C', () => {
+  it('a registered guest goes to hsn_b2b, a walk-in to hsn_b2c, each numbered from 1', async () => {
+    const { buildGstr1 } = await import('@/lib/hotel/gstr1-export')
+    const line = (taxable: number) => ({ rate: 5, taxable, tax: taxable * 0.05, sac: '996311', desc: 'Room Rent (102)', qty: 1 })
+    const docs: any[] = [
+      { docNo: 'INV/1', date: '2026-12-10', total: 1050, recipientGstin: '07AAACB1234C1ZH', pos: '02', lines: [line(1000)] },
+      { docNo: 'INV/2', date: '2026-12-11', total: 2100, recipientGstin: '', lines: [line(2000)] },
+    ]
+    const { json } = buildGstr1(docs, { gstin: '02AAACH7409R1ZD', stateCode: '02', fp: '122026' }) as any
+    expect(json.hsn.data).toBeUndefined()
+    expect(json.hsn.hsn_b2b).toHaveLength(1)
+    expect(json.hsn.hsn_b2c).toHaveLength(1)
+    expect(json.hsn.hsn_b2b[0]).toMatchObject({ num: 1, hsn_sc: '996311', txval: 1000, desc: 'Room or unit accommodation services' })
+    expect(json.hsn.hsn_b2c[0]).toMatchObject({ num: 1, txval: 2000 })
+  })
+})

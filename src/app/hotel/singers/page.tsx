@@ -922,7 +922,7 @@ export default function AdminSingersPage() {
                       onChange={e => handleGstPercentChange(e.target.value)}
                     >
                       <option value="18" className="bg-[#090f1e] text-white">18% (Standard GST)</option>
-                      <option value="12" className="bg-[#090f1e] text-white">12% GST</option>
+                      {String(singerForm.gstPercent) === '12' && <option value="12" className="bg-[#090f1e] text-white">12% (old rate)</option>}
                       <option value="5" className="bg-[#090f1e] text-white">5% GST</option>
                       <option value="0" className="bg-[#090f1e] text-white">0% (GST Exempt / Unregistered)</option>
                     </select>
