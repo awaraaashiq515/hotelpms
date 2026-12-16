@@ -1,5 +1,6 @@
 import { prisma } from './prisma';
 import { toWhatsAppNumber } from './phone';
+import { checkAndConsumeMessageQuota } from './message-quota';
 
 export async function sendWhatsAppMessage({ 
   mobile, 
@@ -45,6 +46,23 @@ export async function sendWhatsAppMessage({
     }
 
     const provider = property?.whatsAppProvider || masterMap['WHATSAPP_PROVIDER'] || 'META';
+
+    // Check & consume organization message quota before dispatching via API
+    const quota = await checkAndConsumeMessageQuota({
+      propertyId,
+      organizationId: property?.organizationId,
+      channel: 'WHATSAPP',
+      recipient: waMobile,
+    });
+    if (!quota.allowed) {
+      return {
+        success: false,
+        quotaExhausted: true,
+        code: quota.code,
+        error: quota.message,
+        mode: 'BLOCKED',
+      };
+    }
 
     if (provider === 'ULTRAMSG') {
       const apiKey = property?.whatsAppApiKey || masterMap['WHATSAPP_API_KEY'];
@@ -190,6 +208,21 @@ export async function sendMetaWhatsAppTemplate({
       return { success: false, error: 'Meta credentials not configured' };
     }
 
+    const quota = await checkAndConsumeMessageQuota({
+      propertyId,
+      organizationId: property?.organizationId,
+      channel: 'WHATSAPP',
+      recipient: mobile,
+    });
+    if (!quota.allowed) {
+      return {
+        success: false,
+        quotaExhausted: true,
+        code: quota.code,
+        error: quota.message,
+      };
+    }
+
     let cleanMobile = mobile.replace(/[^0-9]/g, '');
     if (cleanMobile.length === 10) {
       cleanMobile = `91${cleanMobile}`;
@@ -273,6 +306,7 @@ export async function sendAuthKeyWhatsAppTemplate({
   roomNumber,
   floor,
   roomPrice,
+  propertyId,
 }: {
   mobile: string;
   templateId?: string;   // wid - the numeric ID shown in authkey template list
@@ -285,7 +319,23 @@ export async function sendAuthKeyWhatsAppTemplate({
   roomNumber?: string;
   floor?: string;
   roomPrice?: string;
+  propertyId?: string;
 }) {
+  if (propertyId) {
+    const quota = await checkAndConsumeMessageQuota({
+      propertyId,
+      channel: 'WHATSAPP',
+      recipient: mobile,
+    });
+    if (!quota.allowed) {
+      return {
+        success: false,
+        quotaExhausted: true,
+        code: quota.code,
+        error: quota.message,
+      };
+    }
+  }
   const key = authKey || process.env.AUTHKEY_API_KEY || '';
   const cleanMobile = mobile.replace(/[^0-9]/g, '').slice(-10);
 

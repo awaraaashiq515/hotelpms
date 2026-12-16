@@ -362,7 +362,9 @@ export default function HotelSettingsPage() {
           checkOutTime: checkOut,
           guestPortalEnabled,
           guestPortalPasswordMode,
-          guestPortalDefaultPassword,
+          ...(guestPortalPasswordMode === 'CUSTOM'
+            ? { guestPortalDefaultPassword: guestPortalDefaultPassword.trim() }
+            : {}),
           hotelWifiName,
           hotelWifiPassword,
           breakfastTimings,

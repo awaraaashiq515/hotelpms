@@ -1,6 +1,12 @@
 import { prisma } from '@/lib/prisma';
+import { checkAndConsumeMessageQuota } from '@/lib/message-quota';
 
-export const sendSMS = async (phone: string, templateKey: 'TEMPLATE_BILL_PAID' | 'TEMPLATE_WELCOME', variables: Record<string, string>) => {
+export const sendSMS = async (
+  phone: string,
+  templateKey: 'TEMPLATE_BILL_PAID' | 'TEMPLATE_WELCOME',
+  variables: Record<string, string>,
+  options?: { propertyId?: string; organizationId?: string }
+) => {
   try {
     if (!phone || phone.trim() === '') {
       console.log('No phone number provided, skipping SMS.');
@@ -35,6 +41,23 @@ export const sendSMS = async (phone: string, templateKey: 'TEMPLATE_BILL_PAID' |
 
     // Determine default provider if not set
     const provider = config.SMS_PROVIDER || 'FAST2SMS';
+
+    if (options?.propertyId || options?.organizationId) {
+      const quota = await checkAndConsumeMessageQuota({
+        propertyId: options.propertyId,
+        organizationId: options.organizationId,
+        channel: 'SMS',
+        recipient: phone,
+      });
+      if (!quota.allowed) {
+        return {
+          success: false,
+          quotaExhausted: true,
+          code: quota.code,
+          error: quota.message,
+        };
+      }
+    }
 
     if (provider === 'FAST2SMS') {
       console.log(`[Fast2SMS] Sending SMS to ${phone}... Text: ${messageText}`);

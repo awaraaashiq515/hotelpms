@@ -7,8 +7,9 @@ import {
   Users, Wifi, Mail, Handshake, Sparkles, Plus, Save, BookOpen,
   ArrowRight, Clock, Shield, Printer, UtensilsCrossed, QrCode,
   Loader2, AlertCircle, ExternalLink, RefreshCw, Star, Globe, X, Pencil, Trash2,
-  LayoutGrid, Package, Building, Search, ReceiptText
+  LayoutGrid, Package, Building, Search, ReceiptText, MessageSquare
 } from 'lucide-react';
+import { MessageCreditsPanel } from '@/components/hotel/MessageCreditsPanel';
 import CategoryAddModal from '@/components/hotel/CategoryAddModal';
 import RoomAddModal from '@/components/hotel/RoomAddModal';
 import { EmailBookingConfigModal } from '@/components/hotel/EmailBookingConfigModal';
@@ -38,7 +39,8 @@ const STEPS: StepDef[] = [
   { id: 8, title: 'OTA & Gmail Sync', subtitle: 'Connect multiple Gmails for Booking.com, MMT, Agoda', icon: Mail },
   { id: 9, title: 'Travel Agents', subtitle: 'Add B2B travel agents & commission rates', icon: Handshake },
   { id: 10, title: 'Bill & Receipt Control', subtitle: 'Hide bills from Email, WhatsApp & all portals', icon: ReceiptText },
-  { id: 11, title: 'Review & Launch', subtitle: 'Check readiness, printers/QR links & User Guide', icon: Sparkles },
+  { id: 11, title: 'Messages & Credits', subtitle: 'Free message limit, paid balance & UPI recharge', icon: MessageSquare },
+  { id: 12, title: 'Review & Launch', subtitle: 'Check readiness, printers/QR links & User Guide', icon: Sparkles },
 ];
 
 const inputClass =
@@ -419,8 +421,6 @@ export default function HotelSetupWizardPage() {
           upiId: upiId.trim() || null,
           upiName: upiName.trim() || null,
           guestPortalEnabled,
-          guestPortalPasswordMode,
-          guestPortalDefaultPassword,
           hotelWifiName,
           hotelWifiPassword,
           breakfastTimings,
@@ -480,7 +480,7 @@ export default function HotelSetupWizardPage() {
       const data = await res.json();
       if (data.success) {
         notify('Saved successfully!');
-        if (goNext) goToStep(Math.min(11, currentStep + 1));
+        if (goNext) goToStep(Math.min(12, currentStep + 1));
       } else {
         notify(data.message || 'Failed to save settings', 'err');
       }
@@ -883,11 +883,12 @@ export default function HotelSetupWizardPage() {
     8: Boolean(gmailAccounts.length > 0 || (bookingEmail.trim() && hasGmailPassword)),
     9: agents.length > 0,
     10: true,
-    11: Boolean(propertyName.trim() && roomTypes.length > 0 && rooms.length > 0 && staffList.length > 0),
+    11: true,
+    12: Boolean(propertyName.trim() && roomTypes.length > 0 && rooms.length > 0 && staffList.length > 0),
   };
 
-  const completedCount = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(id => stepDone[id]).length;
-  const progressPct = Math.round((completedCount / 10) * 100);
+  const completedCount = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].filter(id => stepDone[id]).length;
+  const progressPct = Math.round((completedCount / 11) * 100);
 
   if (loading) {
     return (
@@ -3105,11 +3106,34 @@ export default function HotelSetupWizardPage() {
             </div>
           )}
 
-          {/* STEP 11: Review, Quick Extras & User Guide */}
+          {/* STEP 11: Messages & Credits */}
           {currentStep === 11 && (
             <div className="space-y-6">
+              <div className="border-b border-slate-800 pb-4 flex items-center justify-between flex-wrap gap-3">
+                <div>
+                  <span className="text-xs font-bold text-cyan-400 uppercase tracking-wider">Step 11 of {STEPS.length}</span>
+                  <h2 className="text-xl font-black text-white mt-1">Messages &amp; Credit Recharge</h2>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Check your free WhatsApp/SMS limit, remaining paid credits, and pay via UPI/Bank to recharge when your limit runs out.
+                  </p>
+                </div>
+                <Link
+                  href="/hotel/messages"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-bold"
+                >
+                  Open Full Page <ExternalLink size={13} />
+                </Link>
+              </div>
+
+              <MessageCreditsPanel />
+            </div>
+          )}
+
+          {/* STEP 12: Review, Quick Extras & User Guide */}
+          {currentStep === 12 && (
+            <div className="space-y-6">
               <div className="border-b border-slate-800 pb-4">
-                <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Step 11 of 11</span>
+                <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">Step 12 of {STEPS.length}</span>
                 <h2 className="text-xl font-black text-white mt-1">Your PMS Setup Summary &amp; Next Steps</h2>
                 <p className="text-xs text-slate-400 mt-1">
                   Review what&apos;s ready, configure optional extras (Printers, QR Standees), and read the full User Guide.
@@ -3221,9 +3245,9 @@ export default function HotelSetupWizardPage() {
               Step {currentStep} of {STEPS.length}
             </span>
 
-            {currentStep < 11 ? (
+            {currentStep < 12 ? (
               <button
-                onClick={() => goToStep(Math.min(11, currentStep + 1))}
+                onClick={() => goToStep(Math.min(12, currentStep + 1))}
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/20 transition-colors cursor-pointer"
               >
                 Next: {STEPS[currentStep]?.title} <ChevronRight size={15} />

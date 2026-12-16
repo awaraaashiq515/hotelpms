@@ -27,6 +27,11 @@ model Organization {
   paymentAmount       Float?
   paymentDate         DateTime?
   pendingPackageId    String?
+  freeMessageLimit    Int?
+  freeMessagesUsed    Int            @default(0)
+  paidMessageBalance  Int            @default(0)
+  totalMessagesSent   Int            @default(0)
+  messageQuotaAlertSent Boolean      @default(false)
   accounts            Account[]
   accountGroups       AccountGroup[]
   guests              Guest[]
@@ -35,6 +40,8 @@ model Organization {
   users               User[]
   displayUsers        DisplayUser[]
   vendors             Vendor[]
+  messageRecharges    MessageRechargeRequest[]
+  messageLogs         MessageLog[]
 }
 
 model Property {
@@ -3910,4 +3917,42 @@ model TallyPosting {
 
   @@unique([propertyId, sourceType, sourceId])
   @@index([propertyId, status, voucherDate])
+}
+
+model MessageRechargeRequest {
+  id                String       @id @default(cuid())
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId        String?
+  requestedByUserId String?
+  messageCount      Int
+  amount            Float
+  packName          String?
+  paymentReference  String?
+  paymentMode       String       @default("UPI") // UPI | BANK | ADMIN_GRANT
+  status            String       @default("PENDING_APPROVAL") // PENDING_APPROVAL | APPROVED | REJECTED
+  adminNotes        String?
+  approvedBy        String?
+  approvedAt        DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@index([organizationId, status])
+  @@index([status, createdAt])
+}
+
+model MessageLog {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String?
+  channel        String       // WHATSAPP | SMS
+  recipient      String
+  status         String       // SENT | BLOCKED_QUOTA | FAILED
+  creditType     String?      // FREE | PAID | UNLIMITED | NONE
+  errorMessage   String?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([propertyId, createdAt])
 }

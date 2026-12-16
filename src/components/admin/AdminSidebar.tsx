@@ -81,6 +81,7 @@ export const AdminSidebar = () => {
     { name: 'Website Settings', path: '/admin/settings', icon: Settings },
     { name: 'Notifications (SMS)', path: '/admin/settings/notifications', icon: MessageSquare },
     { name: 'WhatsApp Settings', path: '/admin/settings/whatsapp', icon: MessageCircle },
+    { name: 'Message Credits & Limits', path: '/admin/message-credits', icon: MessageSquare },
     { name: 'Blog', path: '/admin/blogs', icon: MessageSquare },
     { name: 'Contact Enquiries', path: '/admin/enquiries', icon: Mail },
     { name: 'Security Monitor', path: '/admin/security-monitor', icon: ShieldAlert },

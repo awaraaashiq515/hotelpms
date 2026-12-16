@@ -982,7 +982,7 @@ function CheckoutDetailContent() {
 
   return (
     <div className="space-y-6 pb-12">
-      <Toaster position="top-right" richColors />
+      <Toaster position="top-right" richColors closeButton />
 
       {/* User Requested: Booking Details Modal */}
       {showBookingModal && (

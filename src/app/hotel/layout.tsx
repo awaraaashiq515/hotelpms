@@ -11,6 +11,7 @@ import { HotelBackButton } from '@/components/hotel/navigation/HotelBackButton';
 import { HotelMobileBottomNav } from '@/components/hotel/navigation/HotelMobileBottomNav';
 import { HotelHeader } from '@/components/hotel/HotelHeader';
 import { HotelSubscriptionWarningBanner } from '@/components/hotel/HotelSubscriptionWarningBanner';
+import { HotelMessageQuotaBanner } from '@/components/hotel/HotelMessageQuotaBanner';
 import { setupAudioUnlock } from '@/lib/notification-sound';
 
 // Inner layout that can access sidebar context
@@ -180,6 +181,7 @@ function HotelLayoutInner({ children }: { children: React.ReactNode }) {
         {/* Portal Header */}
         <div className="print:hidden shrink-0">
           <HotelSubscriptionWarningBanner session={session} />
+          <HotelMessageQuotaBanner />
           <HotelHeader session={session} property={selectedProperty} />
         </div>
 

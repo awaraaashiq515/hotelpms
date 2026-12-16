@@ -6,6 +6,7 @@
 		"androidScheme": "https",
 		"cleartext": true,
 		"url": "https://ordermintpms.in/staff-app",
+		"errorPath": "offline.html",
 		"allowNavigation": [
 			"ordermintpms.in",
 			"*.ordermintpms.in"
