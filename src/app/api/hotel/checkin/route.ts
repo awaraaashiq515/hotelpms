@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { sendMetaWhatsAppTemplate } from '@/lib/whatsapp';
+import { sendBookingConfirmationEmail } from '@/lib/mail';
 import { refreshStoredTotals } from '@/lib/hotel/folio-service';
 import { canAccessProperty } from '@/lib/property-access';
 import { checkRoomAvailability } from '@/server/services/availability.service';
@@ -298,14 +299,60 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    const propInfo = await prisma.property.findUnique({
+      where: { id: propertyId },
+      select: { name: true, hotelWifiName: true, whatsAppEnabled: true },
+    });
+
+    // Send Confirmation Email with Allotted Room Number at Check-In
+    const guestEmailToSend = (em ? String(em).trim() : '') || existingGuest?.email || '';
+    if (guestEmailToSend && guestEmailToSend.includes('@')) {
+      try {
+        const resDetails = await prisma.reservation.findUnique({
+          where: { id: finalReservationId },
+          include: {
+            roomType: { select: { name: true } },
+            rooms: { include: { room: { select: { roomNumber: true } } } },
+          },
+        });
+        const allottedNumbers = Array.from(
+          new Set(
+            [
+              room.roomNumber,
+              ...((resDetails?.rooms || []).map((r: any) => r.room?.roomNumber).filter(Boolean) as string[]),
+            ].filter(Boolean)
+          )
+        );
+        const gName = `${existingGuest?.firstName || ''} ${existingGuest?.lastName || ''}`.trim() || 'Guest';
+
+        sendBookingConfirmationEmail({
+          propertyId,
+          propertyName: propInfo?.name || 'Hotel',
+          to: guestEmailToSend,
+          bookingNo: resDetails?.bookingNo || checkIn.id.slice(-8).toUpperCase(),
+          guestName: gName,
+          checkIn: resDetails?.arrivalDate ? new Date(resDetails.arrivalDate) : new Date(),
+          checkOut: resDetails?.departureDate ? new Date(resDetails.departureDate) : new Date(expectedCheckoutAt),
+          roomCategory: resDetails?.roomType?.name || 'Standard Room',
+          roomNumbers: allottedNumbers,
+          roomsCount: Math.max(1, allottedNumbers.length),
+          adults: resDetails?.adults || 1,
+          children: resDetails?.children || 0,
+          mealPlan: resDetails?.mealPlan || 'RO',
+          totalAmount: Number(resDetails?.totalAmount || roomRentTotal || 0),
+          advanceAmount: Number(resDetails?.advanceAmount || 0),
+          dueAmount: Number(resDetails?.dueAmount || 0),
+          source: reservationId ? 'Check-In Room Allotment' : 'Walk-In Check-In',
+          notes: resDetails?.addOnNotes || null,
+        }).catch((err) => console.error('[Checkin Email BG Error]:', err));
+      } catch (emailErr) {
+        console.error('[Checkin Email Send Error]:', emailErr);
+      }
+    }
+
     // Send WhatsApp Guest Portal & Wi-Fi Access Template
     if (cleanMobile && cleanMobile.length >= 10) {
       try {
-        const propInfo = await prisma.property.findUnique({
-          where: { id: propertyId },
-          select: { name: true, hotelWifiName: true, whatsAppEnabled: true },
-        });
-
         const gName = `${existingGuest?.firstName || ''} ${existingGuest?.lastName || ''}`.trim() || 'Guest';
         const wifiNet = propInfo?.hotelWifiName || 'OrderMint_Guest_WiFi';
         const wifiPass = (walkInData as any)?.wifiPassword || generateWiFiPassword(room.roomNumber);

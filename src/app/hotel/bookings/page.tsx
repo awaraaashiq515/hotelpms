@@ -245,6 +245,8 @@ function BookingsContent() {
   // Check-In & KYC modal states for existing bookings
   const [activeCheckInReservation, setActiveCheckInReservation] = useState<any>(null);
   const [selectedRoomId, setSelectedRoomId] = useState('');
+  const [checkInRoomCategoryId, setCheckInRoomCategoryId] = useState('');
+  const [checkInRoomSearch, setCheckInRoomSearch] = useState('');
   const [expectedCheckout, setExpectedCheckout] = useState('');
   const [idType, setIdType] = useState('Aadhaar Card');
   const [idNumber, setIdNumber] = useState('');
@@ -403,6 +405,8 @@ function BookingsContent() {
   const startCheckIn = (b: any) => {
     try {
       setActiveCheckInReservation(b);
+      setCheckInRoomCategoryId(b.roomTypeId || '');
+      setCheckInRoomSearch('');
       setExpectedCheckout(b.departureDate ? b.departureDate.split('T')[0] : '');
       setIdType(b.guest?.idType || 'Aadhaar Card');
       setIdNumber(b.guest?.idNumber || '');
@@ -3027,51 +3031,145 @@ function BookingsContent() {
                   </div>
 
                   {/* Stay Configuration */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-400 uppercase mb-1.5">Assign Room Number *</label>
-                      <select
-                        required
-                        value={selectedRoomId}
-                        onChange={(e) => setSelectedRoomId(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-800 bg-slate-950 text-slate-100 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
-                      >
-                        <option value="">Select Clean Room</option>
-                        {rooms
-                          .filter((r) => r.roomTypeId === activeCheckInReservation.roomTypeId)
-                          .map((r) => {
-                            const isAvailable = r.status === 'AVAILABLE' && r.housekeepingStatus === 'CLEAN';
-                            const isAssigned = r.id === activeCheckInReservation.assignedRoomId;
-                            return (
-                              <option key={r.id} value={r.id} disabled={!isAvailable && !isAssigned}>
-                                Room {r.roomNumber} {!isAvailable && !isAssigned ? '(Occupied/Dirty)' : isAssigned ? '(Assigned)' : '(Clean)'}
-                              </option>
-                            );
-                          })
-                        }
-                      </select>
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-400 uppercase mb-1.5">Room Category</label>
+                        <select
+                          value={checkInRoomCategoryId}
+                          onChange={(e) => {
+                            const nextCat = e.target.value;
+                            setCheckInRoomCategoryId(nextCat);
+                            const currentRm = rooms.find((r) => r.id === selectedRoomId);
+                            if (nextCat && currentRm && currentRm.roomTypeId !== nextCat) {
+                              const firstClean = rooms.find(
+                                (r) => r.roomTypeId === nextCat && r.status === 'AVAILABLE' && r.housekeepingStatus === 'CLEAN'
+                              );
+                              setSelectedRoomId(firstClean ? firstClean.id : '');
+                            }
+                          }}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-800 bg-slate-950 text-slate-100 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                        >
+                          <option value="">All Categories</option>
+                          {roomTypes.map((rt: any) => (
+                            <option key={rt.id} value={rt.id}>
+                              {rt.name} (₹{Number(rt.baseRate || 0).toLocaleString('en-IN')}/night)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-400 uppercase mb-1.5">Expected Checkout Date *</label>
+                        <input
+                          type="date"
+                          required
+                          value={expectedCheckout}
+                          onChange={(e) => setExpectedCheckout(e.target.value)}
+                          onClick={(e) => {
+                            try {
+                              (e.currentTarget as any).showPicker?.();
+                            } catch { }
+                          }}
+                          onFocus={(e) => {
+                            try {
+                              (e.currentTarget as any).showPicker?.();
+                            } catch { }
+                          }}
+                          style={{ colorScheme: 'dark' }}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-800 bg-slate-950 text-slate-100 text-sm focus:outline-none focus:border-indigo-500 transition-colors cursor-pointer"
+                        />
+                      </div>
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-bold text-slate-400 uppercase mb-1.5">Expected Checkout Date *</label>
-                      <input
-                        type="date"
-                        required
-                        value={expectedCheckout}
-                        onChange={(e) => setExpectedCheckout(e.target.value)}
-                        onClick={(e) => {
-                          try {
-                            (e.currentTarget as any).showPicker?.();
-                          } catch { }
-                        }}
-                        onFocus={(e) => {
-                          try {
-                            (e.currentTarget as any).showPicker?.();
-                          } catch { }
-                        }}
-                        style={{ colorScheme: 'dark' }}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-800 bg-slate-950 text-slate-100 text-sm focus:outline-none focus:border-indigo-500 transition-colors cursor-pointer"
-                      />
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <label className="block text-xs font-bold text-slate-400 uppercase">
+                          Assign Room Number *
+                        </label>
+                        <div className="relative w-full sm:w-64">
+                          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                          <input
+                            type="text"
+                            value={checkInRoomSearch}
+                            onChange={(e) => setCheckInRoomSearch(e.target.value)}
+                            placeholder="Search room number (e.g. 101)..."
+                            className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-slate-800 bg-slate-950 text-slate-100 text-xs focus:outline-none focus:border-indigo-500"
+                          />
+                          {checkInRoomSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setCheckInRoomSearch('')}
+                              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                            >
+                              <X size={13} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {(() => {
+                        const q = checkInRoomSearch.trim().toLowerCase();
+                        const filteredRooms = rooms.filter((r) => {
+                          if (checkInRoomCategoryId && r.roomTypeId !== checkInRoomCategoryId) return false;
+                          if (!q) return true;
+                          const rtName = (r.roomType?.name || roomTypes.find((t: any) => t.id === r.roomTypeId)?.name || '').toLowerCase();
+                          return String(r.roomNumber || '').toLowerCase().includes(q) || rtName.includes(q);
+                        });
+
+                        return (
+                          <>
+                            <select
+                              required
+                              value={selectedRoomId}
+                              onChange={(e) => setSelectedRoomId(e.target.value)}
+                              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-800 bg-slate-950 text-slate-100 text-sm focus:outline-none focus:border-indigo-500 transition-colors"
+                            >
+                              <option value="">
+                                {filteredRooms.length === 0 ? 'No matching rooms found' : 'Select Clean Room'}
+                              </option>
+                              {filteredRooms.map((r) => {
+                                const isAvailable = r.status === 'AVAILABLE' && r.housekeepingStatus === 'CLEAN';
+                                const isAssigned = r.id === activeCheckInReservation.assignedRoomId;
+                                const rtName = r.roomType?.name || roomTypes.find((t: any) => t.id === r.roomTypeId)?.name;
+                                return (
+                                  <option key={r.id} value={r.id} disabled={!isAvailable && !isAssigned}>
+                                    Room {r.roomNumber}{!checkInRoomCategoryId && rtName ? ` · ${rtName}` : ''} {!isAvailable && !isAssigned ? '(Occupied/Dirty)' : isAssigned ? '(Assigned)' : '(Clean)'}
+                                  </option>
+                                );
+                              })}
+                            </select>
+
+                            {filteredRooms.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pt-1">
+                                {filteredRooms.slice(0, 40).map((r) => {
+                                  const isAvailable = r.status === 'AVAILABLE' && r.housekeepingStatus === 'CLEAN';
+                                  const isAssigned = r.id === activeCheckInReservation.assignedRoomId;
+                                  const canPick = isAvailable || isAssigned;
+                                  const active = selectedRoomId === r.id;
+                                  return (
+                                    <button
+                                      key={r.id}
+                                      type="button"
+                                      disabled={!canPick}
+                                      onClick={() => setSelectedRoomId(r.id)}
+                                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                                        active
+                                          ? 'bg-indigo-600 border-indigo-400 text-white'
+                                          : canPick
+                                          ? 'bg-slate-950 border-slate-800 text-slate-200 hover:border-indigo-500'
+                                          : 'bg-slate-950/40 border-slate-800/50 text-slate-600 cursor-not-allowed line-through'
+                                      }`}
+                                    >
+                                      {r.roomNumber}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>

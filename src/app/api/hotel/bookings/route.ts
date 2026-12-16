@@ -799,11 +799,12 @@ export async function POST(request: NextRequest) {
     }
 
 
-    // ── Auto-send Booking Confirmation Email to Guest (if email provided) ──
-    if (guestEmail && guestEmail.includes('@') && property?.id) {
-      const allottedRooms = (reservation.rooms || [])
-        .map((r: any) => r.room?.roomNumber)
-        .filter(Boolean) as string[];
+    // ── Auto-send Booking Confirmation Email to Guest ONLY when room number(s) are allotted ──
+    // If no room number was selected at booking time, the email is sent at Check-In once the room is allotted.
+    const allottedRooms = (reservation.rooms || [])
+      .map((r: any) => r.room?.roomNumber)
+      .filter(Boolean) as string[];
+    if (guestEmail && guestEmail.includes('@') && property?.id && allottedRooms.length > 0) {
       sendBookingConfirmationEmail({
         propertyId: property.id,
         propertyName: property.name || 'Hotel',
