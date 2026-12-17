@@ -170,6 +170,7 @@ export async function POST(request: NextRequest) {
               mobile: guest.mobile,
               message: personalMessage,
               propertyId,
+              trigger: 'marketingOffers',
             });
             if (res.success) {
               sentWhatsApp = true;

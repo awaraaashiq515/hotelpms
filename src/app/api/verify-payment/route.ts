@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { resolveAdminProperty } from '@/lib/api-utils';
-import { getMessageQuotaConfig } from '@/lib/message-quota';
+import {
+  getCategoryLabel,
+  getMessageQuotaConfig,
+  getRateForCategory,
+  normalizeMessageCategory,
+} from '@/lib/message-quota';
 import { getRazorpayConfig, verifyRazorpaySignature } from '@/lib/razorpay';
 
 export async function POST(req: NextRequest) {
@@ -19,6 +24,7 @@ export async function POST(req: NextRequest) {
       razorpay_signature,
       packId,
       customMessages,
+      category,
     } = body;
 
     if (!razorpay_payment_id || !razorpay_order_id || !razorpay_signature) {
@@ -88,7 +94,8 @@ export async function POST(req: NextRequest) {
         }
         messageCount = pack.messages;
         amount = pack.price;
-        packName = pack.name;
+        const catLabel = getCategoryLabel(pack.category || category);
+        packName = pack.category && pack.category !== 'ALL' ? `${pack.name} [${catLabel}]` : pack.name;
       } else {
         messageCount = Math.floor(Number(customMessages) || 0);
         if (messageCount < quotaConfig.minRechargeCount) {
@@ -100,8 +107,10 @@ export async function POST(req: NextRequest) {
             { status: 400 }
           );
         }
-        amount = Math.round(messageCount * quotaConfig.pricePerUnit * 100) / 100;
-        packName = `Custom (${messageCount.toLocaleString()} Messages)`;
+        const normalizedCat = normalizeMessageCategory(category);
+        const unitRate = getRateForCategory(quotaConfig, normalizedCat);
+        amount = Math.round(messageCount * unitRate * 100) / 100;
+        packName = `${getCategoryLabel(normalizedCat)} · Custom (${messageCount.toLocaleString()} Messages)`;
       }
 
       const propertyId = await resolveAdminProperty(session, prisma);

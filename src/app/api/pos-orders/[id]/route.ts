@@ -14,7 +14,8 @@ async function sendDeliveryNotification(
   propertyId: string
 ) {
   try {
-    const result = await sendWhatsAppMessage({ mobile: phone, message, propertyId });
+    const result = await sendWhatsAppMessage({ mobile: phone, message, propertyId, trigger: 'orderStatusUpdates' });
+    if (result?.disabledByHotel) return;
     // If WA was not delivered via API (manual mode), fallback to SMS
     if (!result || result.mode === 'MANUAL') {
       await sendSMS(phone, 'TEMPLATE_BILL_PAID', {

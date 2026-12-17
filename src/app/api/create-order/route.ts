@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
-import { getMessageQuotaConfig } from '@/lib/message-quota';
+import {
+  getCategoryLabel,
+  getMessageQuotaConfig,
+  getRateForCategory,
+  normalizeMessageCategory,
+} from '@/lib/message-quota';
 import { createRazorpayClient, getRazorpayConfig } from '@/lib/razorpay';
 
 export async function POST(req: NextRequest) {
@@ -26,7 +31,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { packId, customMessages, amount: rawAmount, currency = 'INR', receipt } = body;
+    const { packId, customMessages, category, amount: rawAmount, currency = 'INR', receipt } = body;
 
     let amountPaise = 0;
     let messageCount = 0;
@@ -44,7 +49,8 @@ export async function POST(req: NextRequest) {
           );
         }
         messageCount = pack.messages;
-        packName = pack.name;
+        const catLabel = getCategoryLabel(pack.category || category);
+        packName = pack.category && pack.category !== 'ALL' ? `${pack.name} [${catLabel}]` : pack.name;
         amountPaise = Math.round(pack.price * 100);
       } else {
         messageCount = Math.floor(Number(customMessages) || 0);
@@ -57,8 +63,10 @@ export async function POST(req: NextRequest) {
             { status: 400 }
           );
         }
-        const inr = Math.round(messageCount * quotaConfig.pricePerUnit * 100) / 100;
-        packName = `Custom (${messageCount.toLocaleString()} Messages)`;
+        const normalizedCat = normalizeMessageCategory(category);
+        const unitRate = getRateForCategory(quotaConfig, normalizedCat);
+        const inr = Math.round(messageCount * unitRate * 100) / 100;
+        packName = `${getCategoryLabel(normalizedCat)} · Custom (${messageCount.toLocaleString()} Messages)`;
         amountPaise = Math.round(inr * 100);
       }
     } else {

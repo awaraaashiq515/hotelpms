@@ -16,6 +16,7 @@ export default function WebsiteSettingsPage() {
     tagline: '',
     logoUrl: '',
     logoScrolledUrl: '',
+    faviconUrl: '',
     address: '',
     email: '',
     phone: '',
@@ -53,6 +54,7 @@ export default function WebsiteSettingsPage() {
             tagline: fetchedData.tagline || '',
             logoUrl: fetchedData.logoUrl || '',
             logoScrolledUrl: fetchedData.logoScrolledUrl || '',
+            faviconUrl: fetchedData.faviconUrl || '',
             address: fetchedData.address || '',
             email: fetchedData.email || '',
             phone: fetchedData.phone || '',
@@ -583,6 +585,111 @@ export default function WebsiteSettingsPage() {
                      onClick={async () => {
                        if (!confirm('Are you sure you want to remove this logo?')) return;
                        const newSettings = { ...settings, logoScrolledUrl: '' };
+                       setSettings(newSettings);
+                       await fetch('/api/website/settings', {
+                         method: 'PUT',
+                         headers: { 'Content-Type': 'application/json' },
+                         body: JSON.stringify(newSettings),
+                       });
+                     }}
+                     className="text-red-500 text-[9px] font-black uppercase tracking-widest hover:underline"
+                   >
+                     Remove
+                   </button>
+                 )}
+               </div>
+             </div>
+           </div>
+
+           {/* Logo 3: Website Icon / Favicon (Browser Tab Icon) */}
+           <div className="flex items-center gap-6 p-6 bg-slate-50 dark:bg-slate-800/20 rounded-3xl border border-gray-100 dark:border-slate-800 shadow-inner">
+             <div className="relative w-36 h-36 bg-slate-900 rounded-2xl border border-gray-200 dark:border-slate-700 flex items-center justify-center overflow-hidden flex-shrink-0 group">
+               {settings.faviconUrl ? (
+                 <img
+                   src={`${settings.faviconUrl}?t=${Date.now()}`}
+                   alt="Website Favicon Preview"
+                   className="w-16 h-16 object-contain rounded-xl"
+                   onError={(e) => {
+                     (e.target as HTMLImageElement).src = 'https://placehold.co/128x128/0f172a/94a3b8?text=Icon';
+                   }}
+                 />
+               ) : (
+                 <div className="text-center p-4">
+                   <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 tracking-widest leading-tight">No Icon<br/>Uploaded</p>
+                 </div>
+               )}
+               {loading && (
+                 <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
+                   <div className="w-6 h-6 border-4 border-pos-primary border-t-transparent rounded-full animate-spin"></div>
+                 </div>
+               )}
+             </div>
+
+             <div className="space-y-3 flex-1">
+               <h4 className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">Website Icon / Favicon (Browser Tab)</h4>
+               <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                 Appears in the browser tab, bookmarks, and mobile home screen shortcut (square PNG/ICO/SVG recommended).
+               </p>
+               <input
+                 type="text"
+                 placeholder="Paste icon URL or upload below (e.g. /uploads/...)"
+                 value={settings.faviconUrl}
+                 onChange={(e) => setSettings({ ...settings, faviconUrl: e.target.value })}
+                 className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 outline-none"
+               />
+               <div className="flex items-center gap-3">
+                 <input
+                   type="file"
+                   id="favicon-upload"
+                   className="hidden"
+                   accept="image/png,image/jpeg,image/webp,image/svg+xml,image/x-icon,.ico"
+                   onChange={async (e) => {
+                     const file = e.target.files?.[0];
+                     if (!file) return;
+
+                     const formData = new FormData();
+                     formData.append('file', file);
+
+                     setLoading(true);
+                     try {
+                       const res = await fetch('/api/upload', {
+                         method: 'POST',
+                         body: formData,
+                       });
+                       const json = await res.json();
+                       if (!res.ok) throw new Error(json.error || 'Upload failed');
+                       if (json.success) {
+                         const newSettings = { ...settings, faviconUrl: json.url };
+                         setSettings(newSettings);
+                         const saveRes = await fetch('/api/website/settings', {
+                           method: 'PUT',
+                           headers: { 'Content-Type': 'application/json' },
+                           body: JSON.stringify(newSettings),
+                         });
+                         if (saveRes.ok) {
+                           if (typeof window !== 'undefined') window.dispatchEvent(new Event('website-settings-updated'));
+                           alert('Website icon / favicon uploaded successfully!');
+                         }
+                       }
+                     } catch (err: any) {
+                       alert(`Error: ${err.message}`);
+                     } finally {
+                       setLoading(false);
+                       e.target.value = '';
+                     }
+                   }}
+                 />
+                 <label
+                   htmlFor="favicon-upload"
+                   className="bg-slate-900 text-white px-4 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest cursor-pointer hover:bg-pos-primary transition-all shadow-md"
+                 >
+                   Upload Icon
+                 </label>
+                 {settings.faviconUrl && (
+                   <button
+                     onClick={async () => {
+                       if (!confirm('Are you sure you want to remove the website icon?')) return;
+                       const newSettings = { ...settings, faviconUrl: '' };
                        setSettings(newSettings);
                        await fetch('/api/website/settings', {
                          method: 'PUT',

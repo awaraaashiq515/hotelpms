@@ -737,14 +737,16 @@ export async function POST(request: NextRequest) {
             ],
             buttonUrlParameter: result.orderId || result.orderNo, // random id: order numbers are guessable
             propertyId: session.propertyId!,
+            trigger: 'orderBillReceipt',
           }).then(async (tRes) => {
-            if (!tRes?.success) {
+            if (!tRes?.success && !tRes?.disabledByHotel) {
               const templateSetting = await prisma.systemSetting.findUnique({ where: { key: 'WHATSAPP_TEMPLATE_BILL' } });
               const message = formatWhatsAppReceipt({ ...result, items }, property, templateSetting?.value);
               sendWhatsAppMessage({
                 mobile: guest.mobile!,
                 message: message,
-                propertyId: session.propertyId!
+                propertyId: session.propertyId!,
+                trigger: 'orderBillReceipt',
               }).catch(err => console.error('Failed to trigger WhatsApp fallback:', err));
             }
           }).catch(err => console.error('Failed to trigger WhatsApp template:', err));

@@ -17,6 +17,8 @@ import {
   Sparkles,
   RefreshCw,
   CreditCard,
+  SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { loadRazorpayScript } from '@/lib/load-razorpay';
@@ -34,11 +36,19 @@ interface QuotaSummary {
   pricePerUnit: number;
 }
 
+type MessageCategory = 'ALL' | 'UTILITY' | 'MARKETING';
+
+interface CategoryRates {
+  utility: number;
+  marketing: number;
+}
+
 interface MessagePack {
   id: string;
   name: string;
   messages: number;
   price: number;
+  category?: MessageCategory;
   badge?: string;
 }
 
@@ -64,6 +74,13 @@ interface MessageLogRecord {
   createdAt: string;
 }
 
+interface TriggerDefinition {
+  key: string;
+  label: string;
+  description: string;
+  category: 'UTILITY' | 'MARKETING';
+}
+
 export function MessageCreditsPanel({
   onStatusLoaded,
 }: {
@@ -73,10 +90,19 @@ export function MessageCreditsPanel({
   const [submitting, setSubmitting] = useState(false);
   const [quota, setQuota] = useState<QuotaSummary | null>(null);
   const [packs, setPacks] = useState<MessagePack[]>([]);
+  const [categoryRates, setCategoryRates] = useState<CategoryRates>({
+    utility: 0.2,
+    marketing: 1.0,
+  });
+  const [selectedCategory, setSelectedCategory] = useState<MessageCategory>('ALL');
   const [minRechargeCount, setMinRechargeCount] = useState(100);
   const [paymentSettings, setPaymentSettings] = useState<any>(null);
   const [recharges, setRecharges] = useState<RechargeRecord[]>([]);
   const [logs, setLogs] = useState<MessageLogRecord[]>([]);
+  const [triggers, setTriggers] = useState<Record<string, boolean>>({});
+  const [triggerDefs, setTriggerDefs] = useState<TriggerDefinition[]>([]);
+  const [savingTriggerKey, setSavingTriggerKey] = useState<string | null>(null);
+  const [showTriggersModal, setShowTriggersModal] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; type: 'ok' | 'err' } | null>(null);
 
   const [selectedPackId, setSelectedPackId] = useState<string | 'CUSTOM'>('');
@@ -100,6 +126,9 @@ export function MessageCreditsPanel({
         onStatusLoaded?.(json.data.quota || null);
         const loadedPacks: MessagePack[] = json.data.config?.packs || [];
         setPacks(loadedPacks);
+        if (json.data.config?.categoryRates) {
+          setCategoryRates(json.data.config.categoryRates);
+        }
         const minCount = json.data.config?.minRechargeCount || 100;
         setMinRechargeCount(minCount);
         setCustomMessages((prev) => Math.max(minCount, prev || 500));
@@ -111,6 +140,12 @@ export function MessageCreditsPanel({
         }
         setRecharges(json.data.recharges || []);
         setLogs(json.data.logs || []);
+        if (json.data.triggers) {
+          setTriggers(json.data.triggers);
+        }
+        if (Array.isArray(json.data.triggerDefinitions)) {
+          setTriggerDefs(json.data.triggerDefinitions);
+        }
         if (loadedPacks.length > 0 && !selectedPackId) {
           setSelectedPackId(loadedPacks[0].id);
         }
@@ -128,13 +163,25 @@ export function MessageCreditsPanel({
     loadData();
   }, [loadData]);
 
+  const activeCategoryRate =
+    selectedCategory === 'UTILITY'
+      ? categoryRates.utility
+      : selectedCategory === 'MARKETING'
+      ? categoryRates.marketing
+      : quota?.pricePerUnit || 0.5;
+
+  const visiblePacks =
+    selectedCategory === 'ALL'
+      ? packs
+      : packs.filter((p) => (p.category || 'ALL') === selectedCategory || (p.category || 'ALL') === 'ALL');
+
   const selectedPack = packs.find((p) => p.id === selectedPackId);
   const checkoutMessages = selectedPack
     ? selectedPack.messages
     : Math.max(minRechargeCount, customMessages || 0);
   const checkoutAmount = selectedPack
     ? selectedPack.price
-    : Math.round(checkoutMessages * (quota?.pricePerUnit || 0.5) * 100) / 100;
+    : Math.round(checkoutMessages * activeCategoryRate * 100) / 100;
 
   const upiId = paymentSettings?.upiId || 'pay@ordermint';
   const upiName = paymentSettings?.upiName || 'OrderMint PMS';
@@ -145,6 +192,32 @@ export function MessageCreditsPanel({
     navigator.clipboard.writeText(text);
     setCopiedText(text);
     setTimeout(() => setCopiedText(null), 2000);
+  };
+
+  const handleToggleTrigger = async (key: string, nextValue: boolean) => {
+    const prevValue = triggers[key] !== false;
+    setTriggers((prev) => ({ ...prev, [key]: nextValue }));
+    setSavingTriggerKey(key);
+    try {
+      const res = await fetch('/api/hotel/message-credits', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ triggers: { [key]: nextValue } }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        if (json.data) setTriggers(json.data);
+        toast.success(nextValue ? 'Message enabled!' : 'Message turned OFF!');
+      } else {
+        setTriggers((prev) => ({ ...prev, [key]: prevValue }));
+        toast.error(json.error || 'Failed to update setting');
+      }
+    } catch {
+      setTriggers((prev) => ({ ...prev, [key]: prevValue }));
+      toast.error('Network error while updating setting');
+    } finally {
+      setSavingTriggerKey(null);
+    }
   };
 
   const handleRazorpayPay = async () => {
@@ -166,6 +239,7 @@ export function MessageCreditsPanel({
         body: JSON.stringify({
           packId: selectedPack ? selectedPack.id : undefined,
           customMessages: selectedPack ? undefined : checkoutMessages,
+          category: selectedCategory,
         }),
       });
       const orderData = await orderRes.json();
@@ -195,6 +269,7 @@ export function MessageCreditsPanel({
                 razorpay_signature: response.razorpay_signature,
                 packId: selectedPack ? selectedPack.id : undefined,
                 customMessages: selectedPack ? undefined : checkoutMessages,
+                category: selectedCategory,
               }),
             });
             const verifyData = await verifyRes.json();
@@ -259,6 +334,7 @@ export function MessageCreditsPanel({
         body: JSON.stringify({
           packId: selectedPack ? selectedPack.id : null,
           customMessages: selectedPack ? undefined : checkoutMessages,
+          category: selectedCategory,
           paymentReference: paymentReference.trim(),
           paymentMode,
         }),
@@ -387,19 +463,185 @@ export function MessageCreditsPanel({
         </div>
       )}
 
+      {/* Messages ON / OFF Button Bar */}
+      {triggerDefs.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-950/60 border border-slate-800 px-4 py-3 rounded-2xl">
+          <div className="text-xs text-slate-400">
+            Control which automated WhatsApp / SMS messages are sent to guests &amp; agents.
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowTriggersModal(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs font-black transition-all"
+          >
+            <SlidersHorizontal size={14} />
+            Messages ON / OFF
+            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-black">
+              {triggerDefs.filter((d) => triggers[d.key] !== false).length}/{triggerDefs.length} ON
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Auto-Send Message Controls Modal */}
+      {showTriggersModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          onClick={() => setShowTriggersModal(false)}
+        >
+          <div
+            className="w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-3xl p-6 space-y-4 shadow-2xl max-h-[85vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
+              <div>
+                <h3 className="text-base font-black text-white flex items-center gap-2">
+                  <MessageSquare size={16} className="text-cyan-400" /> Messages ON / OFF Controls
+                </h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Decide which WhatsApp / SMS messages should be sent automatically. Turned-off messages will not be sent or charged.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTriggersModal(false)}
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {triggerDefs.map((def) => {
+                const isOn = triggers[def.key] !== false;
+                const isSaving = savingTriggerKey === def.key;
+                return (
+                  <div
+                    key={def.key}
+                    className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-all ${
+                      isOn
+                        ? 'bg-slate-950/80 border-slate-800'
+                        : 'bg-slate-950/40 border-slate-800/60 opacity-75'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-black text-white">{def.label}</span>
+                        <span
+                          className={`text-[9px] px-2 py-0.5 rounded-full font-black uppercase ${
+                            def.category === 'MARKETING'
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-cyan-500/20 text-cyan-300'
+                          }`}
+                        >
+                          {def.category}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1 leading-snug">{def.description}</p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handleToggleTrigger(def.key, !isOn)}
+                      aria-label={`Toggle ${def.label}`}
+                      className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none disabled:opacity-50 ${
+                        isOn ? 'bg-emerald-500' : 'bg-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                          isOn ? 'translate-x-5' : 'translate-x-0.5'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowTriggersModal(false)}
+                className="px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black transition-colors"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Recharge Section */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         <div className="xl:col-span-7 bg-slate-950/60 border border-slate-800 p-5 rounded-2xl space-y-4 min-w-0">
           <div>
             <h3 className="text-sm font-black text-white flex items-center gap-2">
-              <Sparkles size={15} className="text-cyan-400" /> 1. Select Message Pack
+              <Sparkles size={15} className="text-cyan-400" /> 1. Choose Message Type &amp; Pack
             </h3>
-            <p className="text-xs text-slate-400 mt-0.5">Choose a pack or enter a custom message quantity.</p>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Select which type of WhatsApp/SMS messages you want to buy, then pick a pack or custom quantity.
+            </p>
+          </div>
+
+          {/* Message Type / Category Selector */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {(
+              [
+                {
+                  id: 'ALL' as MessageCategory,
+                  title: 'All-Purpose',
+                  sub: 'Any message',
+                  rate: quota?.pricePerUnit || 0.5,
+                },
+                {
+                  id: 'UTILITY' as MessageCategory,
+                  title: 'Utility',
+                  sub: 'Booking & Bills',
+                  rate: categoryRates.utility,
+                },
+                {
+                  id: 'MARKETING' as MessageCategory,
+                  title: 'Marketing',
+                  sub: 'Offers & Promos',
+                  rate: categoryRates.marketing,
+                },
+              ] as const
+            ).map((cat) => {
+              const active = selectedCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory(cat.id);
+                    const matching = packs.find((p) => (p.category || 'ALL') === cat.id);
+                    if (matching) {
+                      setSelectedPackId(matching.id);
+                    } else if (cat.id !== 'ALL') {
+                      setSelectedPackId('CUSTOM');
+                    }
+                  }}
+                  className={`p-2.5 rounded-xl border text-left transition-all ${
+                    active
+                      ? 'border-cyan-400 bg-cyan-950/50 ring-1 ring-cyan-400/40'
+                      : 'border-slate-800 bg-slate-900/50 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="text-[11px] font-black text-white truncate">{cat.title}</div>
+                  <div className="text-[10px] text-slate-400 truncate">{cat.sub}</div>
+                  <div className="text-[11px] font-black text-emerald-400 mt-1">₹{cat.rate.toFixed(2)}/msg</div>
+                </button>
+              );
+            })}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {packs.map((pack) => {
+            {visiblePacks.map((pack) => {
               const active = selectedPackId === pack.id;
+              const packCat = pack.category || 'ALL';
               return (
                 <button
                   key={pack.id}
@@ -413,11 +655,18 @@ export function MessageCreditsPanel({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-black uppercase text-cyan-400 truncate">{pack.name}</span>
-                    {pack.badge && (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-bold whitespace-nowrap shrink-0">
-                        {pack.badge}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-1 shrink-0">
+                      {packCat !== 'ALL' && (
+                        <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-bold uppercase">
+                          {packCat}
+                        </span>
+                      )}
+                      {pack.badge && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-bold whitespace-nowrap">
+                          {pack.badge}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div className="text-lg font-black text-white mt-1">
                     {pack.messages.toLocaleString()} <span className="text-xs font-bold text-slate-400">msgs</span>
@@ -437,8 +686,10 @@ export function MessageCreditsPanel({
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-black uppercase text-violet-400">Custom Quantity</span>
-                <span className="text-xs text-slate-400">₹{(quota?.pricePerUnit || 0.5).toFixed(2)} / message</span>
+                <span className="text-xs font-black uppercase text-violet-400">
+                  Custom Quantity ({selectedCategory === 'ALL' ? 'All-Purpose' : selectedCategory})
+                </span>
+                <span className="text-xs text-slate-400">₹{activeCategoryRate.toFixed(2)} / message</span>
               </div>
               <div className="mt-2 flex items-center gap-3 flex-wrap">
                 <input
@@ -455,7 +706,7 @@ export function MessageCreditsPanel({
                 <span className="text-xs font-bold text-slate-300">
                   messages ={' '}
                   <span className="text-emerald-400 font-black">
-                    ₹{Math.round(Math.max(minRechargeCount, customMessages || 0) * (quota?.pricePerUnit || 0.5) * 100) / 100}
+                    ₹{Math.round(Math.max(minRechargeCount, customMessages || 0) * activeCategoryRate * 100) / 100}
                   </span>
                 </span>
               </div>

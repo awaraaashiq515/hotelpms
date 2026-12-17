@@ -62,6 +62,7 @@ const signupSchema = z.object({
   customFeatures: z.array(z.string()).optional().nullable(),
   customPlanTotal: z.number().optional().nullable(),
   loadDemoData: z.boolean().optional().default(true),
+  otpVerifiedToken: z.string().optional().nullable(),
 })
 
 export async function POST(request: NextRequest) {
@@ -81,6 +82,7 @@ export async function POST(request: NextRequest) {
       restaurantPosEnabled, barPosEnabled, cafePosEnabled, deliveryEnabled,
       customFeatures, customPlanTotal,
       loadDemoData,
+      otpVerifiedToken,
     } = signupSchema.parse(body)
 
     // 1. Verify Security Captcha
@@ -119,6 +121,31 @@ export async function POST(request: NextRequest) {
     // Validate allowed roles for signup
     const allowedRoles = ['RESTAURANTS_ADMIN', 'HOTEL_ADMIN', 'B2B_SUPPLIER', 'DELIVERY_RIDER']
     const roleToAssign = allowedRoles.includes(roleName) ? roleName : 'RESTAURANTS_ADMIN'
+
+    // 2b. Verify Owner Phone OTP for Hotel / Restaurant Owners
+    if (roleToAssign === 'RESTAURANTS_ADMIN' || roleToAssign === 'HOTEL_ADMIN') {
+      const cleanDigits = String(phone || '').replace(/[^0-9]/g, '')
+      const normalizedOwnerPhone = cleanDigits.length === 10 ? `91${cleanDigits}` : cleanDigits
+      if (!normalizedOwnerPhone || normalizedOwnerPhone.length < 10) {
+        return apiError(new Error('Valid owner mobile number is required.'), 400)
+      }
+      const verifiedToken = otpVerifiedToken || cookieStore.get('signup_otp_verified')?.value
+      if (!verifiedToken) {
+        return apiError(new Error('Owner phone OTP verification is required before registration.'), 400)
+      }
+      try {
+        const decodedOtp = (await decrypt(verifiedToken)) as any
+        if (!decodedOtp?.verified || decodedOtp.exp < Date.now() || decodedOtp.phone !== normalizedOwnerPhone) {
+          return apiError(new Error('Owner phone OTP verification expired or does not match phone number. Please re-verify.'), 400)
+        }
+        try {
+          cookieStore.delete('signup_otp')
+          cookieStore.delete('signup_otp_verified')
+        } catch (_) {}
+      } catch {
+        return apiError(new Error('Invalid owner phone OTP verification. Please re-verify.'), 400)
+      }
+    }
 
     // If Restaurant Owner or Hotel Owner, validate branch code and cashier email uniqueness beforehand
     if (roleToAssign === 'RESTAURANTS_ADMIN' || roleToAssign === 'HOTEL_ADMIN') {

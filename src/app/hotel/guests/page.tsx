@@ -10,11 +10,12 @@ import {
   Filter, Crown, CheckCircle2, XCircle, ChevronRight, Bed,
   Building, UserPlus, FileText, Loader2, Sparkles, X,
   Download, MessageCircle, LayoutGrid, Table, ArrowUpDown,
-  History, Clock, Check, Building2
+  History, Clock, Check, Building2, Send
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import { QuickReservationModal, type RoomOption } from '@/components/hotel/operations/QuickReservationModal';
 import { OwnerVipBookingModal } from '@/components/hotel/bookings/OwnerVipBookingModal';
+import { SendOfferModal } from '@/components/hotel/guests/SendOfferModal';
 import { exportHotelPDF, exportHotelCSV } from '@/lib/export-utils';
 
 interface ReservationItem {
@@ -89,6 +90,8 @@ export default function GuestsPage() {
   const [bookingGuest, setBookingGuest] = useState<Guest | null>(null);
   const [isQuickBookingOpen, setIsQuickBookingOpen] = useState(false);
   const [isVipBookingOpen, setIsVipBookingOpen] = useState(false);
+  const [showSendOfferModal, setShowSendOfferModal] = useState(false);
+  const [offerTargetGuests, setOfferTargetGuests] = useState<Guest[]>([]);
 
   // Add Guest Modal State
   const [showAddModal, setShowAddModal] = useState(false);
@@ -493,6 +496,17 @@ export default function GuestsPage() {
 
           <button
             onClick={() => {
+              setOfferTargetGuests([]);
+              setShowSendOfferModal(true);
+            }}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 hover:opacity-95 text-white text-xs font-black shadow-md shadow-cyan-500/20 active:scale-95 transition-all cursor-pointer"
+          >
+            <Send size={13} />
+            <span>Send Offer</span>
+          </button>
+
+          <button
+            onClick={() => {
               setBookingGuest(null);
               setIsVipBookingOpen(true);
             }}
@@ -842,6 +856,19 @@ export default function GuestsPage() {
                   >
                     <Bed size={13} />
                     <span>Book Room</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOfferTargetGuests([guest]);
+                      setShowSendOfferModal(true);
+                    }}
+                    className="h-8 px-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 text-xs font-bold flex items-center justify-center gap-1 active:scale-95 transition-all cursor-pointer"
+                    title="Send promotional offer to this guest"
+                  >
+                    <Send size={12} />
+                    <span>Offer</span>
                   </button>
 
                   {/* VIP Fast Check-In */}
@@ -1576,6 +1603,17 @@ export default function GuestsPage() {
           initialGuestData={initialVipGuestDataForBooking}
         />
       )}
+
+      {/* Send Offer & Templates Modal */}
+      <SendOfferModal
+        isOpen={showSendOfferModal}
+        onClose={() => {
+          setShowSendOfferModal(false);
+          setOfferTargetGuests([]);
+        }}
+        selectedGuests={offerTargetGuests}
+        allGuests={guests}
+      />
     </div>
   );
 }

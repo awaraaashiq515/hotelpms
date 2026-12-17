@@ -283,6 +283,138 @@ export default function SignupPage() {
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [logoUrl,      setLogoUrl]      = useState<string | null>(null);
 
+  // ── Owner Phone OTP ────────────────────────────────────────────────────────
+  const [otpSent,          setOtpSent]          = useState(false);
+  const [otpCode,          setOtpCode]          = useState('');
+  const [otpToken,         setOtpToken]         = useState<string | null>(null);
+  const [otpVerified,      setOtpVerified]      = useState(false);
+  const [otpVerifiedToken, setOtpVerifiedToken] = useState<string | null>(null);
+  const [otpLoading,       setOtpLoading]       = useState(false);
+  const [otpMessage,       setOtpMessage]       = useState<string | null>(null);
+  const [otpError,         setOtpError]         = useState<string | null>(null);
+
+  const handlePhoneChange = (val: string) => {
+    setPhone(val);
+    setOtpSent(false);
+    setOtpCode('');
+    setOtpToken(null);
+    setOtpVerified(false);
+    setOtpVerifiedToken(null);
+    setOtpMessage(null);
+    setOtpError(null);
+  };
+
+  const handleSendOtp = async () => {
+    if (phone.trim().length < 10) {
+      setOtpError('Please enter a valid 10-digit mobile number first.');
+      return;
+    }
+    setOtpLoading(true);
+    setOtpError(null);
+    setOtpMessage(null);
+    try {
+      const res = await fetch('/api/auth/signup-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'send', phone, ownerName: fullName || 'Hotel Owner' }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setOtpSent(true);
+        setOtpToken(json.otpToken || null);
+        setOtpMessage(
+          json.devOtp
+            ? `${json.message} (Test OTP: ${json.devOtp})`
+            : json.message || 'OTP sent to your phone.'
+        );
+      } else {
+        setOtpError(json.error || 'Failed to send OTP.');
+      }
+    } catch {
+      setOtpError('Network error while sending OTP.');
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (!otpCode.trim()) {
+      setOtpError('Please enter the 6-digit OTP.');
+      return;
+    }
+    setOtpLoading(true);
+    setOtpError(null);
+    try {
+      const res = await fetch('/api/auth/signup-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify', phone, otp: otpCode.trim(), otpToken }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setOtpVerified(true);
+        setOtpVerifiedToken(json.verifiedToken || null);
+        setOtpMessage('Owner phone number verified!');
+      } else {
+        setOtpError(json.error || 'Incorrect OTP.');
+      }
+    } catch {
+      setOtpError('Network error while verifying OTP.');
+    } finally {
+      setOtpLoading(false);
+    }
+  };
+
+  const renderPhoneOtpBox = () => (
+    <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-white/10 space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+          <Shield size={13} className="text-emerald-400" />
+          Owner Phone OTP Verification <span className="text-rose-400">*</span>
+        </div>
+        {otpVerified ? (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-black">
+            <Check size={12} /> Verified
+          </span>
+        ) : (
+          <button
+            type="button"
+            disabled={otpLoading || phone.trim().length < 10}
+            onClick={handleSendOtp}
+            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold transition-colors"
+          >
+            {otpLoading ? 'Sending...' : otpSent ? 'Resend OTP' : 'Send OTP'}
+          </button>
+        )}
+      </div>
+
+      {otpSent && !otpVerified && (
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            value={otpCode}
+            onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, ''))}
+            placeholder="Enter 6-digit OTP"
+            className="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-white/15 text-sm font-bold text-white tracking-widest outline-none focus:border-emerald-500"
+          />
+          <button
+            type="button"
+            disabled={otpLoading || otpCode.length < 4}
+            onClick={handleVerifyOtp}
+            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-black transition-colors"
+          >
+            Verify OTP
+          </button>
+        </div>
+      )}
+
+      {otpMessage && <p className="text-[11px] text-emerald-400 font-semibold">{otpMessage}</p>}
+      {otpError && <p className="text-[11px] text-rose-400 font-semibold">{otpError}</p>}
+    </div>
+  );
+
   useEffect(() => {
     fetch('/api/website/settings').then(r => r.json())
       .then(j => { if (j.success && j.data?.logoUrl) setLogoUrl(j.data.logoUrl); }).catch(() => {});
@@ -328,7 +460,7 @@ export default function SignupPage() {
   const stepValid = () => {
     if (hotelStep === 1) return !!businessType;
     if (hotelStep === 2) {
-      const baseValid = fullName.trim().length >= 2 && isEmail(email) && password.length >= 6 && phone.trim().length >= 6;
+      const baseValid = fullName.trim().length >= 2 && isEmail(email) && password.length >= 6 && phone.trim().length >= 10 && otpVerified;
       if (businessType === 'BOTH_SEPARATE') {
         const rstValid = rstAdminName.trim().length >= 2 && isEmail(rstAdminEmail) && rstAdminPassword.length >= 6;
         const recepValid = hotelRecepName.trim().length >= 2 && isEmail(hotelRecepEmail) && hotelRecepPassword.length >= 6;
@@ -398,6 +530,7 @@ export default function SignupPage() {
         cafePosEnabled:       businessType === 'HOTEL' ? false : cafePosEnabled,
         deliveryEnabled:      businessType === 'HOTEL' ? false : deliveryEnabled,
         loadDemoData: (businessType === 'HOTEL' || businessType === 'BOTH' || businessType === 'BOTH_SEPARATE') ? loadDemoData : false,
+        otpVerifiedToken,
       } as any);
 
       // Registration successful! Redirect directly to login page
@@ -748,12 +881,13 @@ export default function SignupPage() {
                           <label className={labelCls}>Phone Number <span className="text-rose-400">*</span></label>
                           <div className="relative">
                             <Phone size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
-                            <input id="signup-phone" type="tel" value={phone} onChange={e => setPhone(e.target.value)} required
+                            <input id="signup-phone" type="tel" value={phone} onChange={e => handlePhoneChange(e.target.value)} required
                               className="w-full pl-10 pr-4 py-3 bg-slate-950/80 border border-white/15 rounded-2xl text-sm font-medium text-white placeholder-slate-500 focus:border-amber-500 outline-none"
                               placeholder="+91 98765 43210" />
                           </div>
                         </div>
                       </div>
+                      {renderPhoneOtpBox()}
                       <div>
                         <label className={labelCls}>Email Address <span className="text-rose-400">*</span></label>
                         <div className="relative">
@@ -916,12 +1050,13 @@ export default function SignupPage() {
                           <label className={labelCls}>Phone Number <span className="text-rose-400">*</span></label>
                           <div className="relative">
                             <Phone size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
-                            <input id="signup-phone" type="tel" value={phone} onChange={e => setPhone(e.target.value)} required
+                            <input id="signup-phone" type="tel" value={phone} onChange={e => handlePhoneChange(e.target.value)} required
                               className="w-full pl-10 pr-4 py-3 bg-slate-950/80 border border-white/15 rounded-2xl text-sm font-medium text-white placeholder-slate-500 focus:border-amber-500 outline-none"
                               placeholder="+91 98765 43210" />
                           </div>
                         </div>
                       </div>
+                      {renderPhoneOtpBox()}
 
                       <div>
                         <label className={labelCls}>Email Address <span className="text-rose-400">*</span></label>
@@ -1032,12 +1167,13 @@ export default function SignupPage() {
                           <label className={labelCls}>Phone Number <span className="text-rose-400">*</span></label>
                           <div className="relative">
                             <Phone size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
-                            <input id="signup-phone" type="tel" value={phone} onChange={e => setPhone(e.target.value)} required
+                            <input id="signup-phone" type="tel" value={phone} onChange={e => handlePhoneChange(e.target.value)} required
                               className="w-full pl-10 pr-4 py-3 bg-slate-950/80 border border-white/15 rounded-2xl text-sm font-medium text-white placeholder-slate-500 focus:border-violet-500 outline-none"
                               placeholder="+91 98765 43210" />
                           </div>
                         </div>
                       </div>
+                      {renderPhoneOtpBox()}
 
                       <div>
                         <label className={labelCls}>Email Address <span className="text-rose-400">*</span></label>
@@ -1680,31 +1816,31 @@ export default function SignupPage() {
             )}
 
             {/* ── Back / Next ────────────────────────────────────────────── */}
-            {hotelStep < 5 && (
-              <div className="flex mt-6 pt-4 border-t border-white/10 justify-between">
-                <button type="button"
-                  onClick={() => {
-                    setError(null);
-                    if (hotelStep <= 2) {
-                      // Go back to role selection (step 2 is the first step when coming from landing)
-                      setTopRole(null);
-                      setHotelStep(1);
-                    } else if (hotelStep === 3) {
-                      setHotelStep(2);
-                    } else {
-                      setHotelStep(s => s - 1);
-                    }
-                  }}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-2xl border border-white/15 text-slate-300 hover:bg-white/5 text-sm font-bold transition-all">
-                  <ArrowLeft size={15} /> {hotelStep <= 2 ? 'Change Role' : 'Back'}
-                </button>
+            <div className="flex mt-6 pt-4 border-t border-white/10 justify-between">
+              <button type="button"
+                onClick={() => {
+                  setError(null);
+                  if (hotelStep <= 2) {
+                    // Go back to role selection (step 2 is the first step when coming from landing)
+                    setTopRole(null);
+                    setHotelStep(1);
+                  } else if (hotelStep === 3) {
+                    setHotelStep(2);
+                  } else {
+                    setHotelStep(s => s - 1);
+                  }
+                }}
+                className="flex items-center gap-2 px-5 py-2.5 rounded-2xl border border-white/15 text-slate-300 hover:bg-white/5 text-sm font-bold transition-all">
+                <ArrowLeft size={15} /> {hotelStep <= 2 ? 'Change Role' : 'Back'}
+              </button>
+              {hotelStep < 5 && (
                 <button type="button" disabled={!stepValid()} onClick={() => { setError(null); setHotelStep(s => s + 1); }}
                   className="flex items-center gap-2 px-6 py-2.5 rounded-2xl text-white text-sm font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                   style={{ background: `linear-gradient(135deg, ${curStep.color}, ${curStep.color}90)`, boxShadow: stepValid() ? `0 4px 16px ${curStep.color}30` : 'none' }}>
                   Next Step <ArrowRight size={15} />
                 </button>
-              </div>
-            )}
+              )}
+            </div>
 
             {/* Sign-in link */}
             <div className="mt-6 pt-5 border-t border-white/10 text-center text-sm text-slate-400">

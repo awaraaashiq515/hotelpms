@@ -3,8 +3,14 @@ import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { resolveAdminProperty } from '@/lib/api-utils';
 import {
+  getCategoryLabel,
+  getHotelMessageTriggers,
   getMessageQuotaConfig,
   getOrganizationMessageQuota,
+  getRateForCategory,
+  MESSAGE_TRIGGER_DEFINITIONS,
+  normalizeMessageCategory,
+  saveHotelMessageTriggers,
 } from '@/lib/message-quota';
 import { getRazorpayConfig } from '@/lib/razorpay';
 
@@ -15,9 +21,10 @@ export async function GET() {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const [quota, config, rzpConfig, paymentSettings, recharges, logs] = await Promise.all([
+    const [quota, config, triggers, rzpConfig, paymentSettings, recharges, logs] = await Promise.all([
       getOrganizationMessageQuota(session.organizationId),
       getMessageQuotaConfig(),
+      getHotelMessageTriggers(session.organizationId),
       getRazorpayConfig(),
       prisma.paymentSetting.findUnique({ where: { id: 'system' } }),
       prisma.messageRechargeRequest.findMany({
@@ -37,6 +44,8 @@ export async function GET() {
       data: {
         quota,
         config,
+        triggers,
+        triggerDefinitions: MESSAGE_TRIGGER_DEFINITIONS,
         razorpay: {
           enabled: rzpConfig.enabled && Boolean(rzpConfig.keyId && rzpConfig.keySecret),
           keyId: rzpConfig.enabled ? rzpConfig.keyId : '',
@@ -70,7 +79,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { packId, customMessages, paymentReference, paymentMode } = body;
+    const { packId, customMessages, category, paymentReference, paymentMode } = body;
 
     if (!paymentReference || String(paymentReference).trim().length < 6) {
       return NextResponse.json(
@@ -91,7 +100,10 @@ export async function POST(req: NextRequest) {
       }
       messageCount = selectedPack.messages;
       amount = selectedPack.price;
-      packName = selectedPack.name;
+      const catLabel = getCategoryLabel(selectedPack.category || category);
+      packName = selectedPack.category && selectedPack.category !== 'ALL'
+        ? `${selectedPack.name} [${catLabel}]`
+        : selectedPack.name;
     } else {
       messageCount = Math.floor(Number(customMessages) || 0);
       if (messageCount < config.minRechargeCount) {
@@ -103,8 +115,10 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      amount = Math.round(messageCount * config.pricePerUnit * 100) / 100;
-      packName = `Custom (${messageCount.toLocaleString()} Messages)`;
+      const normalizedCat = normalizeMessageCategory(category);
+      const unitRate = getRateForCategory(config, normalizedCat);
+      amount = Math.round(messageCount * unitRate * 100) / 100;
+      packName = `${getCategoryLabel(normalizedCat)} · Custom (${messageCount.toLocaleString()} Messages)`;
     }
 
     const propertyId = await resolveAdminProperty(session, prisma);
@@ -132,6 +146,30 @@ export async function POST(req: NextRequest) {
     console.error('[Hotel Message Credits POST Error]:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to submit recharge request' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PUT(req: NextRequest) {
+  try {
+    const session = await getSession();
+    if (!session || !session.organizationId) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const updated = await saveHotelMessageTriggers(session.organizationId, body?.triggers || {});
+
+    return NextResponse.json({
+      success: true,
+      message: 'Message auto-send settings updated!',
+      data: updated,
+    });
+  } catch (error: any) {
+    console.error('[Hotel Message Credits PUT Error]:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to update message settings' },
       { status: 500 }
     );
   }

@@ -1,10 +1,18 @@
 import { prisma } from '@/lib/prisma';
 
+export type MessageCategory = 'ALL' | 'UTILITY' | 'MARKETING';
+
+export interface MessageCategoryRates {
+  utility: number;
+  marketing: number;
+}
+
 export interface MessagePack {
   id: string;
   name: string;
   messages: number;
   price: number;
+  category?: MessageCategory;
   badge?: string;
 }
 
@@ -12,6 +20,7 @@ export interface MessageQuotaConfig {
   quotaEnabled: boolean;
   freeLimit: number;
   pricePerUnit: number;
+  categoryRates: MessageCategoryRates;
   minRechargeCount: number;
   lowBalanceThreshold: number;
   packs: MessagePack[];
@@ -33,21 +42,54 @@ export interface OrganizationQuotaSummary {
   lowBalanceThreshold: number;
 }
 
+export const DEFAULT_CATEGORY_RATES: MessageCategoryRates = {
+  utility: 0.2,
+  marketing: 1.0,
+};
+
 export const DEFAULT_MESSAGE_PACKS: MessagePack[] = [
-  { id: 'starter-500', name: 'Starter Pack', messages: 500, price: 199, badge: 'Starter' },
-  { id: 'growth-1500', name: 'Growth Pack', messages: 1500, price: 499, badge: 'Popular' },
-  { id: 'pro-5000', name: 'Business Pack', messages: 5000, price: 1499, badge: 'Best Value' },
-  { id: 'enterprise-15000', name: 'Enterprise Pack', messages: 15000, price: 3999, badge: 'Bulk' },
+  { id: 'utility-1000', name: 'Utility Pack (1,000)', messages: 1000, price: 199, category: 'UTILITY', badge: 'Utility' },
+  { id: 'marketing-500', name: 'Marketing Pack (500)', messages: 500, price: 499, category: 'MARKETING', badge: 'Promo' },
+  { id: 'starter-500', name: 'Starter Pack', messages: 500, price: 199, category: 'ALL', badge: 'Starter' },
+  { id: 'growth-1500', name: 'Growth Pack', messages: 1500, price: 499, category: 'ALL', badge: 'Popular' },
+  { id: 'pro-5000', name: 'Business Pack', messages: 5000, price: 1499, category: 'ALL', badge: 'Best Value' },
 ];
 
 export const MESSAGE_SETTING_KEYS = [
   'MSG_QUOTA_ENABLED',
   'MSG_FREE_LIMIT',
   'MSG_PRICE_PER_UNIT',
+  'MSG_RATE_UTILITY',
+  'MSG_RATE_MARKETING',
   'MSG_MIN_RECHARGE_COUNT',
   'MSG_LOW_BALANCE_THRESHOLD',
   'MSG_PACKS_JSON',
 ] as const;
+
+export function normalizeMessageCategory(raw?: string | null): MessageCategory {
+  const upper = String(raw || '').trim().toUpperCase();
+  if (upper === 'UTILITY' || upper === 'MARKETING') {
+    return upper;
+  }
+  return 'ALL';
+}
+
+export function getRateForCategory(
+  config: Pick<MessageQuotaConfig, 'pricePerUnit' | 'categoryRates'>,
+  category?: string | null
+): number {
+  const cat = normalizeMessageCategory(category);
+  if (cat === 'UTILITY') return config.categoryRates?.utility ?? DEFAULT_CATEGORY_RATES.utility;
+  if (cat === 'MARKETING') return config.categoryRates?.marketing ?? DEFAULT_CATEGORY_RATES.marketing;
+  return config.pricePerUnit;
+}
+
+export function getCategoryLabel(category?: string | null): string {
+  const cat = normalizeMessageCategory(category);
+  if (cat === 'UTILITY') return 'Utility';
+  if (cat === 'MARKETING') return 'Marketing';
+  return 'All-Purpose';
+}
 
 export async function getMessageQuotaConfig(): Promise<MessageQuotaConfig> {
   const rows = await prisma.systemSetting.findMany({
@@ -68,6 +110,7 @@ export async function getMessageQuotaConfig(): Promise<MessageQuotaConfig> {
           name: String(p.name || `Pack ${idx + 1}`),
           messages: Math.max(1, Number(p.messages) || 100),
           price: Math.max(1, Number(p.price) || 99),
+          category: normalizeMessageCategory(p.category),
           badge: p.badge ? String(p.badge) : undefined,
         }));
       }
@@ -80,6 +123,10 @@ export async function getMessageQuotaConfig(): Promise<MessageQuotaConfig> {
     quotaEnabled: map.MSG_QUOTA_ENABLED === undefined ? true : map.MSG_QUOTA_ENABLED !== 'false',
     freeLimit: Math.max(0, Number(map.MSG_FREE_LIMIT ?? 100) || 0),
     pricePerUnit: Math.max(0.05, Number(map.MSG_PRICE_PER_UNIT ?? 0.5) || 0.5),
+    categoryRates: {
+      utility: Math.max(0.05, Number(map.MSG_RATE_UTILITY ?? DEFAULT_CATEGORY_RATES.utility) || DEFAULT_CATEGORY_RATES.utility),
+      marketing: Math.max(0.05, Number(map.MSG_RATE_MARKETING ?? DEFAULT_CATEGORY_RATES.marketing) || DEFAULT_CATEGORY_RATES.marketing),
+    },
     minRechargeCount: Math.max(1, Number(map.MSG_MIN_RECHARGE_COUNT ?? 100) || 100),
     lowBalanceThreshold: Math.max(0, Number(map.MSG_LOW_BALANCE_THRESHOLD ?? 10) || 10),
     packs,
@@ -370,4 +417,129 @@ export async function checkAndConsumeMessageQuota({
     // Fail open only on unexpected DB error? No, fail safe or log error — actually let's log and allow so DB hiccup doesn't break core check-in.
     return { allowed: true, creditType: 'UNLIMITED' };
   }
+}
+
+export type MessageTriggerKey =
+  | 'bookingConfirmation'
+  | 'orderBillReceipt'
+  | 'orderStatusUpdates'
+  | 'agentInvoice'
+  | 'marketingOffers'
+  | 'birthdayWishes';
+
+export type HotelMessageTriggers = Record<MessageTriggerKey, boolean>;
+
+export const DEFAULT_MESSAGE_TRIGGERS: HotelMessageTriggers = {
+  bookingConfirmation: true,
+  orderBillReceipt: true,
+  orderStatusUpdates: true,
+  agentInvoice: true,
+  marketingOffers: true,
+  birthdayWishes: true,
+};
+
+export const MESSAGE_TRIGGER_DEFINITIONS: Array<{
+  key: MessageTriggerKey;
+  label: string;
+  description: string;
+  category: 'UTILITY' | 'MARKETING';
+}> = [
+  {
+    key: 'bookingConfirmation',
+    label: 'Room Booking Confirmation',
+    description: 'Send WhatsApp/SMS confirmation & guest portal link when a booking is created.',
+    category: 'UTILITY',
+  },
+  {
+    key: 'orderBillReceipt',
+    label: 'POS / Restaurant Bill Receipt',
+    description: 'Send digital bill receipt on WhatsApp when a restaurant/room order is checked out.',
+    category: 'UTILITY',
+  },
+  {
+    key: 'orderStatusUpdates',
+    label: 'Order Status Updates',
+    description: 'Send WhatsApp/SMS alerts when an order status changes (Preparing / Ready / Delivered).',
+    category: 'UTILITY',
+  },
+  {
+    key: 'agentInvoice',
+    label: 'Travel Agent Invoice',
+    description: 'Allow sending booking invoices directly to travel agents on WhatsApp.',
+    category: 'UTILITY',
+  },
+  {
+    key: 'marketingOffers',
+    label: 'Marketing Offers & Bulk Campaigns',
+    description: 'Send promotional offers, discount messages, and marketing broadcasts to guests.',
+    category: 'MARKETING',
+  },
+  {
+    key: 'birthdayWishes',
+    label: 'Birthday & Anniversary Wishes',
+    description: 'Send automated birthday and anniversary greeting messages to guests.',
+    category: 'MARKETING',
+  },
+];
+
+function getTriggersSettingKey(organizationId: string): string {
+  return `HOTEL_MSG_TRIGGERS_${organizationId}`;
+}
+
+export async function getHotelMessageTriggers(organizationId: string): Promise<HotelMessageTriggers> {
+  try {
+    const row = await prisma.systemSetting.findUnique({
+      where: { key: getTriggersSettingKey(organizationId) },
+    });
+    if (!row?.value) return { ...DEFAULT_MESSAGE_TRIGGERS };
+    const parsed = JSON.parse(row.value);
+    return {
+      bookingConfirmation: parsed.bookingConfirmation !== false,
+      orderBillReceipt: parsed.orderBillReceipt !== false,
+      orderStatusUpdates: parsed.orderStatusUpdates !== false,
+      agentInvoice: parsed.agentInvoice !== false,
+      marketingOffers: parsed.marketingOffers !== false,
+      birthdayWishes: parsed.birthdayWishes !== false,
+    };
+  } catch {
+    return { ...DEFAULT_MESSAGE_TRIGGERS };
+  }
+}
+
+export async function saveHotelMessageTriggers(
+  organizationId: string,
+  triggers: Partial<HotelMessageTriggers>
+): Promise<HotelMessageTriggers> {
+  const current = await getHotelMessageTriggers(organizationId);
+  const next: HotelMessageTriggers = {
+    bookingConfirmation: triggers.bookingConfirmation ?? current.bookingConfirmation,
+    orderBillReceipt: triggers.orderBillReceipt ?? current.orderBillReceipt,
+    orderStatusUpdates: triggers.orderStatusUpdates ?? current.orderStatusUpdates,
+    agentInvoice: triggers.agentInvoice ?? current.agentInvoice,
+    marketingOffers: triggers.marketingOffers ?? current.marketingOffers,
+    birthdayWishes: triggers.birthdayWishes ?? current.birthdayWishes,
+  };
+  const key = getTriggersSettingKey(organizationId);
+  await prisma.systemSetting.upsert({
+    where: { key },
+    update: { value: JSON.stringify(next) },
+    create: { key, value: JSON.stringify(next) },
+  });
+  return next;
+}
+
+export async function isMessageTriggerEnabled({
+  organizationId,
+  propertyId,
+  trigger,
+}: {
+  organizationId?: string;
+  propertyId?: string;
+  trigger?: MessageTriggerKey;
+}): Promise<boolean> {
+  if (!trigger) return true;
+  const resolvedOrgId = await resolveOrganizationIdFromContext({ organizationId, propertyId });
+  if (!resolvedOrgId) return true;
+  const triggers = await getHotelMessageTriggers(resolvedOrgId);
+  return triggers[trigger] !== false;
 }

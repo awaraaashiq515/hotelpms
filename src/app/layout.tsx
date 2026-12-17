@@ -3,6 +3,7 @@ import { Geist, Geist_Mono, Bebas_Neue } from "next/font/google";
 import "./globals.css";
 import "@/lib/ist-time";
 import { IstTimeShim } from "@/components/common/IstTimeShim";
+import { DynamicFavicon } from "@/components/common/DynamicFavicon";
 import { ToastProvider } from "@/components/ui/Toast";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { PWAInstallBanner } from "@/components/website/PWAInstallBanner";
@@ -39,7 +40,9 @@ export async function generateMetadata(): Promise<Metadata> {
           hotelName: true,
           tagline: true,
           heroSubtitle: true,
-          logoUrl: true
+          logoUrl: true,
+          faviconUrl: true,
+          updatedAt: true
         }
       }).catch(() => null);
     }
@@ -49,6 +52,11 @@ export async function generateMetadata(): Promise<Metadata> {
 
   const title = settings?.hotelName || "OrderMint PMS";
   const tagline = settings?.tagline || "Cloud Hotel PMS & Management System";
+  const rawIcon = settings?.faviconUrl || settings?.logoUrl || "/favicon.ico";
+  const iconVersion = settings?.updatedAt ? new Date(settings.updatedAt).getTime() : 1;
+  const iconUrl = rawIcon.startsWith('/') && rawIcon !== '/favicon.ico'
+    ? `${rawIcon}${rawIcon.includes('?') ? '&' : '?'}v=${iconVersion}`
+    : rawIcon;
   
   return {
     // Pages set their own name; it is shown as "Page | OrderMint PMS"
@@ -59,8 +67,9 @@ export async function generateMetadata(): Promise<Metadata> {
     description: settings?.heroSubtitle || "Cloud hotel PMS with front desk, 2-way OTA channel manager, housekeeping, POS, GST billing and night audit.",
     manifest: "/manifest.json",
     icons: {
-      icon: settings?.logoUrl || "/favicon.ico",
-      apple: settings?.logoUrl || "/favicon.ico",
+      icon: iconUrl,
+      shortcut: iconUrl,
+      apple: iconUrl,
     },
     appleWebApp: {
       capable: true,
@@ -95,6 +104,7 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} ${bebasNeue.variable} antialiased`}
       >
         <IstTimeShim />
+        <DynamicFavicon />
         <script
           dangerouslySetInnerHTML={{
             __html: `

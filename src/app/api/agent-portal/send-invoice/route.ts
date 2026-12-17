@@ -82,6 +82,7 @@ export async function POST(req: NextRequest) {
       mobile: cleanMobile,
       message,
       propertyId: propertyId || undefined,
+      trigger: 'agentInvoice',
     });
 
     return NextResponse.json({

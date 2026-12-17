@@ -1515,6 +1515,7 @@ model WebsiteSettings {
   hotelName                String   @default("Avasa Hotels")
   logoUrl                  String?
   logoScrolledUrl          String?
+  faviconUrl               String?
   address                  String?
   email                    String?
   phone                    String?

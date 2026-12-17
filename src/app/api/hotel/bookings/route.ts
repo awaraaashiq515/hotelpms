@@ -765,6 +765,8 @@ export async function POST(request: NextRequest) {
               roomNumber,
               floor: floorName,
               roomPrice: billsHidden ? '' : roomPriceStr,
+              propertyId: property.id,
+              trigger: 'bookingConfirmation',
             });
           } else {
             // Send Official Meta Cloud API Approved Template: hotel_booking_confirmation
@@ -780,14 +782,16 @@ export async function POST(request: NextRequest) {
                 new Date(reservation.departureDate).toLocaleDateString('en-GB'),
               ],
               propertyId: property.id,
+              trigger: 'bookingConfirmation',
             });
 
             // Fallback to text message if template fails or not yet approved
-            if (!resWa.success) {
+            if (!resWa.success && !resWa.disabledByHotel) {
               await sendWhatsAppMessage({
                 mobile: guestMobile,
                 message,
                 propertyId: property.id,
+                trigger: 'bookingConfirmation',
               });
             }
           }

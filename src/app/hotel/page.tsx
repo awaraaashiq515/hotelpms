@@ -13,7 +13,7 @@ import {
   Trash2, Download, Eye, Printer, ShoppingCart, ShoppingBag, Tag, Bike, FileText,
   Phone, Music2, Lock, Plus,
   Wine, Coffee, Store, ClipboardList, CalendarDays, History, Layers, BedDouble, ConciergeBell, CreditCard,
-  ShieldCheck, Tv, Waves, ShieldAlert, QrCode, Heart,
+  ShieldCheck, Tv, Waves, ShieldAlert, QrCode, Heart, MessageSquare,
 } from 'lucide-react';
 import { LiveClock } from '@/components/hotel/ui/LiveClock';
 import { SelectRoomOrderModal } from '@/components/hotel/pos/SelectRoomOrderModal';
@@ -76,8 +76,8 @@ function DailyOperationsWorkspace({ modules, dept }: { modules: any[]; dept: any
                 type="button"
                 onClick={() => setActiveCategory(cat.id)}
                 className={`h-8 px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shrink-0 cursor-pointer ${isSelected
-                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black shadow-md shadow-amber-500/25 scale-[1.02]'
-                    : 'bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white border border-slate-700/60'
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black shadow-md shadow-amber-500/25 scale-[1.02]'
+                  : 'bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white border border-slate-700/60'
                   }`}
               >
                 <span>{cat.emoji}</span>
@@ -433,8 +433,8 @@ function RestaurantPosWorkspace({ restaurantCode }: { restaurantCode: string | n
               key={cat.id}
               onClick={() => setActiveCategory(cat.id)}
               className={`h-7 px-3 rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 transition-all cursor-pointer flex items-center gap-1.5 ${isActive
-                  ? 'bg-orange-500 text-white shadow-md shadow-orange-500/30 ring-1 ring-orange-400'
-                  : 'bg-slate-900/90 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700'
+                ? 'bg-orange-500 text-white shadow-md shadow-orange-500/30 ring-1 ring-orange-400'
+                : 'bg-slate-900/90 text-slate-400 hover:text-slate-200 border border-slate-800 hover:border-slate-700'
                 }`}
             >
               <span>{cat.label}</span>
@@ -1485,7 +1485,7 @@ export default function HotelDashboard() {
           setActiveDept(deptParam);
         }
       }
-    } catch {}
+    } catch { }
   }, []);
 
   const checkDemoData = () => {
@@ -1504,6 +1504,17 @@ export default function HotelDashboard() {
   };
 
   const [restaurantCode, setRestaurantCode] = useState<string | null>(null);
+  const [messageQuota, setMessageQuota] = useState<{
+    quotaEnabled: boolean;
+    freeLimit: number;
+    freeUsed: number;
+    freeRemaining: number;
+    paidBalance: number;
+    totalRemaining: number;
+    totalSent: number;
+    isExhausted: boolean;
+    isLowBalance: boolean;
+  } | null>(null);
 
   useEffect(() => {
     fetch('/api/auth/session')
@@ -1534,6 +1545,10 @@ export default function HotelDashboard() {
     fetch('/api/leave-requests?status=PENDING')
       .then(r => r.json())
       .then(d => { if (d.success && Array.isArray(d.data)) setPendingLeavesCount(d.data.length); })
+      .catch(() => { });
+    fetch('/api/hotel/message-credits')
+      .then(r => r.json())
+      .then(d => { if (d.success && d.data?.quota) setMessageQuota(d.data.quota); })
       .catch(() => { });
 
     const loadPendingAgentBookings = () => {
@@ -1690,6 +1705,49 @@ export default function HotelDashboard() {
             </span>
           </div>
 
+          {/* Compact Message Limit Pill (fills empty space between clock & greeting) */}
+          {messageQuota && (
+            <Link
+              href="/hotel/messages"
+              className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-bold border transition-all duration-200 hover:scale-[1.02] shrink-0 ${messageQuota.isExhausted
+                  ? 'bg-rose-500/15 border-rose-500/40 text-rose-200 hover:bg-rose-500/25'
+                  : messageQuota.isLowBalance
+                    ? 'bg-amber-500/15 border-amber-500/40 text-amber-200 hover:bg-amber-500/25'
+                    : 'bg-cyan-500/10 border-cyan-500/25 text-slate-200 hover:bg-cyan-500/20'
+                }`}
+              title="Click to manage WhatsApp & SMS Message Credits"
+            >
+              <MessageSquare
+                size={12}
+                className={
+                  messageQuota.isExhausted
+                    ? 'text-rose-400 shrink-0'
+                    : messageQuota.isLowBalance
+                      ? 'text-amber-400 shrink-0'
+                      : 'text-cyan-400 shrink-0'
+                }
+              />
+              <span>
+                Free:{' '}
+                <strong className="text-white">
+                  {messageQuota.freeUsed}/{messageQuota.freeLimit}
+                </strong>
+              </span>
+              <span className="text-slate-600">·</span>
+              <span>
+                Paid: <strong className="text-emerald-400">{messageQuota.paidBalance}</strong>
+              </span>
+              <span className="text-slate-600">·</span>
+              <span className={messageQuota.isExhausted ? 'text-rose-300 font-black' : 'text-cyan-300 font-black'}>
+                {messageQuota.quotaEnabled
+                  ? messageQuota.isExhausted
+                    ? '0 Left · Recharge'
+                    : `${messageQuota.totalRemaining} Left`
+                  : 'Unlimited'}
+              </span>
+            </Link>
+          )}
+
           {/* COL 2 — CENTER: greeting + hotel name + badge */}
           <div className="flex flex-wrap items-center justify-start sm:justify-center gap-2 sm:gap-2.5 text-left sm:text-center w-full sm:w-auto">
             <span className="text-xs text-indigo-300 font-medium hidden md:inline">
@@ -1741,82 +1799,82 @@ export default function HotelDashboard() {
 
             <div className="flex flex-nowrap sm:flex-wrap items-center gap-2 overflow-x-auto sm:overflow-visible no-scrollbar pb-0.5 sm:pb-0">
 
-            {/* If Hotel Admin / Owner is viewing Front Desk PMS, provide 1-click button to Hotel Admin Dashboard */}
-            {(session?.role === 'HOTEL_ADMIN' || session?.role === 'SUPER_ADMIN') && (
+              {/* If Hotel Admin / Owner is viewing Front Desk PMS, provide 1-click button to Hotel Admin Dashboard */}
+              {(session?.role === 'HOTEL_ADMIN' || session?.role === 'SUPER_ADMIN') && (
+                <Link
+                  href={session?.propertyCode ? `/${session.propertyCode}/hoteladmin` : property?.code ? `/${property.code}/hoteladmin` : '/hoteladmin'}
+                  className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 transition-all duration-200 active:scale-95 shrink-0"
+                  title="Go to Hotel Executive Admin Dashboard"
+                >
+                  <Crown size={13} className="text-amber-400 shrink-0" />
+                  <span>Admin Dashboard</span>
+                </Link>
+              )}
+
+              {/* Setup Wizard & User Guide */}
               <Link
-                href={session?.propertyCode ? `/${session.propertyCode}/hoteladmin` : property?.code ? `/${property.code}/hoteladmin` : '/hoteladmin'}
-                className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 transition-all duration-200 active:scale-95 shrink-0"
-                title="Go to Hotel Executive Admin Dashboard"
+                href="/hotel/setup"
+                className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-indigo-300 bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 transition-all duration-200 active:scale-95 shrink-0"
+                title="All-in-One Step-by-Step PMS Setup Wizard"
               >
-                <Crown size={13} className="text-amber-400 shrink-0" />
-                <span>Admin Dashboard</span>
+                <Sparkles size={13} className="text-indigo-400 shrink-0" />
+                <span>Setup Wizard</span>
               </Link>
-            )}
 
-            {/* Setup Wizard & User Guide */}
-            <Link
-              href="/hotel/setup"
-              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-indigo-300 bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/35 transition-all duration-200 active:scale-95 shrink-0"
-              title="All-in-One Step-by-Step PMS Setup Wizard"
-            >
-              <Sparkles size={13} className="text-indigo-400 shrink-0" />
-              <span>Setup Wizard</span>
-            </Link>
+              {/* New Booking */}
+              <Link
+                href="/hotel/bookings"
+                className="h-8 flex items-center gap-1.5 px-3 sm:px-3.5 rounded-xl text-[11px] sm:text-xs font-black text-white transition-all duration-200 active:scale-95 shrink-0"
+                style={{
+                  background: 'linear-gradient(135deg, #6366f1 0%, #7c3aed 100%)',
+                  boxShadow: '0 0 0 1px rgba(99,102,241,0.4), 0 4px 12px rgba(99,102,241,0.3)',
+                }}
+              >
+                <PlusCircle size={13} className="shrink-0" />
+                <span>New Booking</span>
+              </Link>
 
-            {/* New Booking */}
-            <Link
-              href="/hotel/bookings"
-              className="h-8 flex items-center gap-1.5 px-3 sm:px-3.5 rounded-xl text-[11px] sm:text-xs font-black text-white transition-all duration-200 active:scale-95 shrink-0"
-              style={{
-                background: 'linear-gradient(135deg, #6366f1 0%, #7c3aed 100%)',
-                boxShadow: '0 0 0 1px rgba(99,102,241,0.4), 0 4px 12px rgba(99,102,241,0.3)',
-              }}
-            >
-              <PlusCircle size={13} className="shrink-0" />
-              <span>New Booking</span>
-            </Link>
+              {/* Room Order Payments */}
+              <Link
+                href="/hotel/room-payments"
+                className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-sky-300 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
+                title="Prepaid Room Order Payments & Screenshots"
+              >
+                <CreditCard size={13} className="text-sky-400 shrink-0" />
+                <span>Room Order Payments</span>
+              </Link>
 
-            {/* Room Order Payments */}
-            <Link
-              href="/hotel/room-payments"
-              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-sky-300 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
-              title="Prepaid Room Order Payments & Screenshots"
-            >
-              <CreditCard size={13} className="text-sky-400 shrink-0" />
-              <span>Room Order Payments</span>
-            </Link>
+              {/* Guest Requests */}
+              <Link
+                href="/hotel/guest-requests"
+                className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-teal-300 bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
+                title="Live Guest Room & Housekeeping Requests"
+              >
+                <Sparkles size={13} className="text-teal-400 shrink-0" />
+                <span>Guest Requests</span>
+              </Link>
 
-            {/* Guest Requests */}
-            <Link
-              href="/hotel/guest-requests"
-              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-teal-300 bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
-              title="Live Guest Room & Housekeeping Requests"
-            >
-              <Sparkles size={13} className="text-teal-400 shrink-0" />
-              <span>Guest Requests</span>
-            </Link>
+              {/* Room Order (Full Room Order Page) */}
+              <Link
+                href="/hotel/pos/room-orders"
+                className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
+                title="Open Room Order Page (In-Room Dining & Orders)"
+              >
+                <BedDouble size={13} className="text-emerald-400 shrink-0" />
+                <span>Room Order</span>
+              </Link>
 
-            {/* Room Order (Full Room Order Page) */}
-            <Link
-              href="/hotel/pos/room-orders"
-              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm"
-              title="Open Room Order Page (In-Room Dining & Orders)"
-            >
-              <BedDouble size={13} className="text-emerald-400 shrink-0" />
-              <span>Room Order</span>
-            </Link>
-
-            {/* Restaurant Order (Take Away / Dine In) */}
-            <button
-              type="button"
-              onClick={() => setShowRestaurantOrderModal(true)}
-              className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm cursor-pointer"
-              title="Place Restaurant Order (Take Away or Dine In)"
-            >
-              <UtensilsCrossed size={13} className="text-amber-400 shrink-0" />
-              <span>Restaurant Order</span>
-              <ChevronDown size={12} className="text-amber-400/80 shrink-0" />
-            </button>
+              {/* Restaurant Order (Take Away / Dine In) */}
+              <button
+                type="button"
+                onClick={() => setShowRestaurantOrderModal(true)}
+                className="h-8 flex items-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-[11px] sm:text-xs font-black text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 transition-all duration-200 active:scale-95 shrink-0 shadow-sm cursor-pointer"
+                title="Place Restaurant Order (Take Away or Dine In)"
+              >
+                <UtensilsCrossed size={13} className="text-amber-400 shrink-0" />
+                <span>Restaurant Order</span>
+                <ChevronDown size={12} className="text-amber-400/80 shrink-0" />
+              </button>
             </div>
           </div>
         </div>
@@ -1867,7 +1925,7 @@ export default function HotelDashboard() {
               type="button"
               onClick={() => {
                 setShowSetupBanner(false);
-                try { localStorage.setItem('hide_pms_setup_banner', '1'); } catch {}
+                try { localStorage.setItem('hide_pms_setup_banner', '1'); } catch { }
               }}
               title="Dismiss banner"
               className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"

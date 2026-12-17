@@ -2,9 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import {
+  DEFAULT_MESSAGE_TRIGGERS,
   getMessageQuotaConfig,
   computeQuotaSummary,
   MESSAGE_SETTING_KEYS,
+  MESSAGE_TRIGGER_DEFINITIONS,
+  normalizeMessageCategory,
 } from '@/lib/message-quota';
 import { getRazorpayConfig } from '@/lib/razorpay';
 
@@ -15,7 +18,7 @@ export async function GET() {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const [config, rzpConfig, orgs, recharges] = await Promise.all([
+    const [config, rzpConfig, orgs, recharges, logGroups, recentLogsAll, triggerSettings] = await Promise.all([
       getMessageQuotaConfig(),
       getRazorpayConfig(),
       prisma.organization.findMany({
@@ -30,7 +33,13 @@ export async function GET() {
           paidMessageBalance: true,
           totalMessagesSent: true,
           properties: {
-            select: { id: true, name: true, code: true },
+            select: {
+              id: true,
+              name: true,
+              code: true,
+              whatsAppEnabled: true,
+              whatsAppProvider: true,
+            },
           },
         },
         orderBy: { createdAt: 'desc' },
@@ -44,6 +53,28 @@ export async function GET() {
         orderBy: { createdAt: 'desc' },
         take: 200,
       }),
+      prisma.messageLog.groupBy({
+        by: ['organizationId', 'channel', 'status'],
+        _count: { _all: true },
+      }),
+      prisma.messageLog.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 300,
+        select: {
+          id: true,
+          organizationId: true,
+          propertyId: true,
+          channel: true,
+          recipient: true,
+          status: true,
+          creditType: true,
+          errorMessage: true,
+          createdAt: true,
+        },
+      }),
+      prisma.systemSetting.findMany({
+        where: { key: { startsWith: 'HOTEL_MSG_TRIGGERS_' } },
+      }),
     ]);
 
     const userIds = Array.from(
@@ -56,15 +87,15 @@ export async function GET() {
     const [users, properties] = await Promise.all([
       userIds.length > 0
         ? prisma.user.findMany({
-            where: { id: { in: userIds } },
-            select: { id: true, fullName: true, email: true },
-          })
+          where: { id: { in: userIds } },
+          select: { id: true, fullName: true, email: true },
+        })
         : Promise.resolve([]),
       propertyIds.length > 0
         ? prisma.property.findMany({
-            where: { id: { in: propertyIds } },
-            select: { id: true, name: true, code: true },
-          })
+          where: { id: { in: propertyIds } },
+          select: { id: true, name: true, code: true },
+        })
         : Promise.resolve([]),
     ]);
 
@@ -84,15 +115,94 @@ export async function GET() {
       };
     });
 
+    const triggerMap = new Map<string, Record<string, boolean>>();
+    for (const row of triggerSettings) {
+      const orgId = row.key.replace('HOTEL_MSG_TRIGGERS_', '');
+      try {
+        const parsed = JSON.parse(row.value);
+        triggerMap.set(orgId, {
+          bookingConfirmation: parsed.bookingConfirmation !== false,
+          orderBillReceipt: parsed.orderBillReceipt !== false,
+          orderStatusUpdates: parsed.orderStatusUpdates !== false,
+          agentInvoice: parsed.agentInvoice !== false,
+          marketingOffers: parsed.marketingOffers !== false,
+          birthdayWishes: parsed.birthdayWishes !== false,
+        });
+      } catch {
+        triggerMap.set(orgId, { ...DEFAULT_MESSAGE_TRIGGERS });
+      }
+    }
+
+    const logSummaryMap = new Map<string, { whatsappSent: number; smsSent: number; blocked: number; failed: number }>();
+    for (const g of logGroups) {
+      const entry = logSummaryMap.get(g.organizationId) || { whatsappSent: 0, smsSent: 0, blocked: 0, failed: 0 };
+      const cnt = g._count._all || 0;
+      if (g.status === 'SENT') {
+        if (g.channel === 'SMS') entry.smsSent += cnt;
+        else entry.whatsappSent += cnt;
+      } else if (g.status === 'BLOCKED_QUOTA') {
+        entry.blocked += cnt;
+      } else if (g.status === 'FAILED') {
+        entry.failed += cnt;
+      }
+      logSummaryMap.set(g.organizationId, entry);
+    }
+
+    const recentLogsByOrg = new Map<string, typeof recentLogsAll>();
+    for (const log of recentLogsAll) {
+      const list = recentLogsByOrg.get(log.organizationId) || [];
+      if (list.length < 15) {
+        list.push(log);
+        recentLogsByOrg.set(log.organizationId, list);
+      }
+    }
+
+    const categorySummaryMap = new Map<
+      string,
+      { utilityPurchased: number; marketingPurchased: number; allPurposePurchased: number; totalSpent: number; rechargeCount: number }
+    >();
+    for (const r of enrichedRecharges) {
+      if (r.status !== 'APPROVED') continue;
+      const entry = categorySummaryMap.get(r.organizationId) || {
+        utilityPurchased: 0,
+        marketingPurchased: 0,
+        allPurposePurchased: 0,
+        totalSpent: 0,
+        rechargeCount: 0,
+      };
+      const pName = (r.packName || '').toLowerCase();
+      if (pName.includes('utility')) {
+        entry.utilityPurchased += r.messageCount;
+      } else if (pName.includes('marketing')) {
+        entry.marketingPurchased += r.messageCount;
+      } else {
+        entry.allPurposePurchased += r.messageCount;
+      }
+      entry.totalSpent += Number(r.amount) || 0;
+      entry.rechargeCount += 1;
+      categorySummaryMap.set(r.organizationId, entry);
+    }
+
     const organizations = orgs.map((org) => ({
       ...org,
       quota: computeQuotaSummary(org, config),
+      categorySummary: categorySummaryMap.get(org.id) || {
+        utilityPurchased: 0,
+        marketingPurchased: 0,
+        allPurposePurchased: 0,
+        totalSpent: 0,
+        rechargeCount: 0,
+      },
+      logSummary: logSummaryMap.get(org.id) || { whatsappSent: 0, smsSent: 0, blocked: 0, failed: 0 },
+      triggers: triggerMap.get(org.id) || { ...DEFAULT_MESSAGE_TRIGGERS },
+      recentLogs: recentLogsByOrg.get(org.id) || [],
     }));
 
     return NextResponse.json({
       success: true,
       data: {
         config,
+        triggerDefinitions: MESSAGE_TRIGGER_DEFINITIONS,
         razorpay: {
           enabled: rzpConfig.enabled,
           keyId: rzpConfig.keyId,
@@ -134,6 +244,16 @@ export async function PUT(req: NextRequest) {
       const val = Math.max(0.05, Number(body.pricePerUnit) || 0.5);
       updates.MSG_PRICE_PER_UNIT = String(val);
     }
+    if (body.categoryRates && typeof body.categoryRates === 'object') {
+      if (body.categoryRates.utility !== undefined) {
+        const val = Math.max(0.05, Number(body.categoryRates.utility) || 0.2);
+        updates.MSG_RATE_UTILITY = String(val);
+      }
+      if (body.categoryRates.marketing !== undefined) {
+        const val = Math.max(0.05, Number(body.categoryRates.marketing) || 1.0);
+        updates.MSG_RATE_MARKETING = String(val);
+      }
+    }
     if (body.minRechargeCount !== undefined) {
       const val = Math.max(1, Math.floor(Number(body.minRechargeCount) || 100));
       updates.MSG_MIN_RECHARGE_COUNT = String(val);
@@ -148,6 +268,7 @@ export async function PUT(req: NextRequest) {
         name: String(p.name || `Pack ${idx + 1}`).trim(),
         messages: Math.max(1, Math.floor(Number(p.messages) || 100)),
         price: Math.max(1, Number(p.price) || 99),
+        category: normalizeMessageCategory(p.category),
         ...(p.badge ? { badge: String(p.badge).trim() } : {}),
       }));
       updates.MSG_PACKS_JSON = JSON.stringify(sanitized);

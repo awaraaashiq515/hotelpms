@@ -1,17 +1,19 @@
 import { prisma } from './prisma';
 import { toWhatsAppNumber } from './phone';
-import { checkAndConsumeMessageQuota } from './message-quota';
+import { checkAndConsumeMessageQuota, isMessageTriggerEnabled, MessageTriggerKey } from './message-quota';
 
 export async function sendWhatsAppMessage({ 
   mobile, 
   message, 
   propertyId,
-  forceManual = false 
+  forceManual = false,
+  trigger,
 }: { 
   mobile: string; 
   message: string; 
   propertyId?: string;
-  forceManual?: boolean; 
+  forceManual?: boolean;
+  trigger?: MessageTriggerKey;
 }) {
   const waMobile = toWhatsAppNumber(mobile) || mobile;
 
@@ -46,6 +48,17 @@ export async function sendWhatsAppMessage({
     }
 
     const provider = property?.whatsAppProvider || masterMap['WHATSAPP_PROVIDER'] || 'META';
+
+    if (trigger) {
+      const enabled = await isMessageTriggerEnabled({
+        propertyId,
+        organizationId: property?.organizationId,
+        trigger,
+      });
+      if (!enabled) {
+        return { success: false, disabledByHotel: true, error: `Message trigger "${trigger}" is turned OFF in Message Settings.`, mode: 'DISABLED' };
+      }
+    }
 
     // Check & consume organization message quota before dispatching via API
     const quota = await checkAndConsumeMessageQuota({
@@ -179,6 +192,7 @@ export async function sendMetaWhatsAppTemplate({
   buttonUrlParameter,
   propertyId,
   languageCode = 'en',
+  trigger,
 }: {
   mobile: string;
   templateName: string;
@@ -186,6 +200,7 @@ export async function sendMetaWhatsAppTemplate({
   buttonUrlParameter?: string;
   propertyId?: string;
   languageCode?: string;
+  trigger?: MessageTriggerKey;
 }) {
   try {
     let property: any = null;
@@ -206,6 +221,17 @@ export async function sendMetaWhatsAppTemplate({
     if (!metaToken || !metaPhoneId) {
       console.warn('[Meta WhatsApp] Credentials not configured for Property:', propertyId);
       return { success: false, error: 'Meta credentials not configured' };
+    }
+
+    if (trigger) {
+      const enabled = await isMessageTriggerEnabled({
+        propertyId,
+        organizationId: property?.organizationId,
+        trigger,
+      });
+      if (!enabled) {
+        return { success: false, disabledByHotel: true, error: `Message trigger "${trigger}" is turned OFF in Message Settings.` };
+      }
     }
 
     const quota = await checkAndConsumeMessageQuota({
@@ -307,6 +333,7 @@ export async function sendAuthKeyWhatsAppTemplate({
   floor,
   roomPrice,
   propertyId,
+  trigger,
 }: {
   mobile: string;
   templateId?: string;   // wid - the numeric ID shown in authkey template list
@@ -320,7 +347,14 @@ export async function sendAuthKeyWhatsAppTemplate({
   floor?: string;
   roomPrice?: string;
   propertyId?: string;
+  trigger?: MessageTriggerKey;
 }) {
+  if (propertyId && trigger) {
+    const enabled = await isMessageTriggerEnabled({ propertyId, trigger });
+    if (!enabled) {
+      return { success: false, disabledByHotel: true, error: `Message trigger "${trigger}" is turned OFF in Message Settings.` };
+    }
+  }
   if (propertyId) {
     const quota = await checkAndConsumeMessageQuota({
       propertyId,

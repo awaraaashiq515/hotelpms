@@ -21,14 +21,18 @@ import {
   Printer,
   QrCode,
   Landmark,
+  Eye,
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
+
+type MessageCategory = 'ALL' | 'UTILITY' | 'MARKETING';
 
 interface MessagePack {
   id: string;
   name: string;
   messages: number;
   price: number;
+  category?: MessageCategory;
   badge?: string;
 }
 
@@ -36,6 +40,10 @@ interface Config {
   quotaEnabled: boolean;
   freeLimit: number;
   pricePerUnit: number;
+  categoryRates: {
+    utility: number;
+    marketing: number;
+  };
   minRechargeCount: number;
   lowBalanceThreshold: number;
   packs: MessagePack[];
@@ -51,6 +59,37 @@ interface OrgRow {
   freeMessagesUsed: number;
   paidMessageBalance: number;
   totalMessagesSent: number;
+  properties?: Array<{
+    id: string;
+    name: string;
+    code: string;
+    whatsAppEnabled: boolean;
+    whatsAppProvider: string;
+  }>;
+  categorySummary?: {
+    utilityPurchased: number;
+    marketingPurchased: number;
+    allPurposePurchased: number;
+    totalSpent: number;
+    rechargeCount: number;
+  };
+  logSummary?: {
+    whatsappSent: number;
+    smsSent: number;
+    blocked: number;
+    failed: number;
+  };
+  triggers?: Record<string, boolean>;
+  recentLogs?: Array<{
+    id: string;
+    propertyId: string | null;
+    channel: string;
+    recipient: string;
+    status: string;
+    creditType: string | null;
+    errorMessage: string | null;
+    createdAt: string;
+  }>;
   quota: {
     freeLimit: number;
     isCustomLimit: boolean;
@@ -108,6 +147,10 @@ export default function AdminMessageCreditsPage() {
     quotaEnabled: true,
     freeLimit: 100,
     pricePerUnit: 0.5,
+    categoryRates: {
+      utility: 0.2,
+      marketing: 1.0,
+    },
     minRechargeCount: 100,
     lowBalanceThreshold: 10,
     packs: [],
@@ -129,6 +172,8 @@ export default function AdminMessageCreditsPage() {
   const [savingBilling, setSavingBilling] = useState(false);
 
   const [organizations, setOrganizations] = useState<OrgRow[]>([]);
+  const [triggerDefs, setTriggerDefs] = useState<Array<{ key: string; label: string; category: string }>>([]);
+  const [detailOrg, setDetailOrg] = useState<OrgRow | null>(null);
   const [recharges, setRecharges] = useState<RechargeRow[]>([]);
   const [search, setSearch] = useState('');
   const [rechargeFilter, setRechargeFilter] = useState<'PENDING_APPROVAL' | 'ALL'>('PENDING_APPROVAL');
@@ -174,6 +219,9 @@ export default function AdminMessageCreditsPage() {
           setRazorpayKeySecret('');
         }
         setOrganizations(json.data.organizations || []);
+        if (Array.isArray(json.data.triggerDefinitions)) {
+          setTriggerDefs(json.data.triggerDefinitions);
+        }
         setRecharges(json.data.recharges || []);
       } else {
         toast.error(json.error || 'Failed to load message credit settings');
@@ -340,6 +388,7 @@ export default function AdminMessageCreditsPage() {
           name: 'New Pack',
           messages: 1000,
           price: 399,
+          category: 'ALL',
           badge: '',
         },
       ],
@@ -497,11 +546,10 @@ export default function AdminMessageCreditsPage() {
       <div className="flex flex-wrap gap-2">
         <button
           onClick={() => setActiveTab('settings')}
-          className={`px-5 py-2.5 rounded-2xl text-sm font-bold flex items-center gap-2 transition-all ${
-            activeTab === 'settings'
+          className={`px-5 py-2.5 rounded-2xl text-sm font-bold flex items-center gap-2 transition-all ${activeTab === 'settings'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
               : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
-          }`}
+            }`}
         >
           <Sliders size={16} />
           Free Limit & Pricing
@@ -509,18 +557,16 @@ export default function AdminMessageCreditsPage() {
 
         <button
           onClick={() => setActiveTab('gateway')}
-          className={`px-5 py-2.5 rounded-2xl text-sm font-bold flex items-center gap-2 transition-all ${
-            activeTab === 'gateway'
+          className={`px-5 py-2.5 rounded-2xl text-sm font-bold flex items-center gap-2 transition-all ${activeTab === 'gateway'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
               : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
-          }`}
+            }`}
         >
           <CreditCard size={16} />
           Payment Gateway
           <span
-            className={`px-2 py-0.5 text-[10px] rounded-full font-black ${
-              razorpayEnabled ? 'bg-emerald-500/20 text-emerald-500' : 'bg-slate-500/20 text-slate-400'
-            }`}
+            className={`px-2 py-0.5 text-[10px] rounded-full font-black ${razorpayEnabled ? 'bg-emerald-500/20 text-emerald-500' : 'bg-slate-500/20 text-slate-400'
+              }`}
           >
             {razorpayEnabled ? 'ON' : 'OFF'}
           </span>
@@ -528,11 +574,10 @@ export default function AdminMessageCreditsPage() {
 
         <button
           onClick={() => setActiveTab('approvals')}
-          className={`px-5 py-2.5 rounded-2xl text-sm font-bold flex items-center gap-2 transition-all ${
-            activeTab === 'approvals'
+          className={`px-5 py-2.5 rounded-2xl text-sm font-bold flex items-center gap-2 transition-all ${activeTab === 'approvals'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
               : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
-          }`}
+            }`}
         >
           <CreditCard size={16} />
           Recharge Approvals
@@ -545,11 +590,10 @@ export default function AdminMessageCreditsPage() {
 
         <button
           onClick={() => setActiveTab('invoices')}
-          className={`px-5 py-2.5 rounded-2xl text-sm font-bold flex items-center gap-2 transition-all ${
-            activeTab === 'invoices'
+          className={`px-5 py-2.5 rounded-2xl text-sm font-bold flex items-center gap-2 transition-all ${activeTab === 'invoices'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
               : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
-          }`}
+            }`}
         >
           <FileText size={16} />
           Invoices &amp; Payments ({recharges.length})
@@ -557,11 +601,10 @@ export default function AdminMessageCreditsPage() {
 
         <button
           onClick={() => setActiveTab('organizations')}
-          className={`px-5 py-2.5 rounded-2xl text-sm font-bold flex items-center gap-2 transition-all ${
-            activeTab === 'organizations'
+          className={`px-5 py-2.5 rounded-2xl text-sm font-bold flex items-center gap-2 transition-all ${activeTab === 'organizations'
               ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
               : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800'
-          }`}
+            }`}
         >
           <Building2 size={16} />
           Hotel Usage & Custom Limits ({organizations.length})
@@ -644,6 +687,65 @@ export default function AdminMessageCreditsPage() {
               </div>
             </div>
 
+            {/* Category-wise Per Message Rates */}
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-3">
+              <div>
+                <h3 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                  Category-Wise Per Message Rates (₹)
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Set separate rates for Utility &amp; Marketing messages. Hotels see these rates when buying messages.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    Utility (₹/msg)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={0.05}
+                    value={config.categoryRates?.utility ?? 0.2}
+                    onChange={(e) =>
+                      setConfig({
+                        ...config,
+                        categoryRates: {
+                          ...(config.categoryRates || { utility: 0.2, marketing: 1.0 }),
+                          utility: Math.max(0.05, Number(e.target.value)),
+                        },
+                      })
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <span className="text-[10px] text-slate-400">Meta base: ₹0.115</span>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    Marketing (₹/msg)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={0.05}
+                    value={config.categoryRates?.marketing ?? 1.0}
+                    onChange={(e) =>
+                      setConfig({
+                        ...config,
+                        categoryRates: {
+                          ...(config.categoryRates || { utility: 0.2, marketing: 1.0 }),
+                          marketing: Math.max(0.05, Number(e.target.value)),
+                        },
+                      })
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <span className="text-[10px] text-slate-400">Meta base: ₹0.8631</span>
+                </div>
+              </div>
+            </div>
+
             <button
               onClick={handleSaveConfig}
               disabled={savingConfig}
@@ -675,7 +777,7 @@ export default function AdminMessageCreditsPage() {
                   key={pack.id}
                   className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 grid grid-cols-12 gap-2 items-center"
                 >
-                  <div className="col-span-4">
+                  <div className="col-span-3">
                     <label className="text-[10px] font-bold text-slate-500 uppercase">Pack Name</label>
                     <input
                       type="text"
@@ -685,6 +787,18 @@ export default function AdminMessageCreditsPage() {
                     />
                   </div>
                   <div className="col-span-3">
+                    <label className="text-[10px] font-bold text-slate-500 uppercase">Type</label>
+                    <select
+                      value={pack.category || 'ALL'}
+                      onChange={(e) => updatePack(idx, 'category', e.target.value)}
+                      className="w-full px-2 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                    >
+                      <option value="ALL">All-Purpose</option>
+                      <option value="UTILITY">Utility</option>
+                      <option value="MARKETING">Marketing</option>
+                    </select>
+                  </div>
+                  <div className="col-span-2">
                     <label className="text-[10px] font-bold text-slate-500 uppercase">Messages</label>
                     <input
                       type="number"
@@ -694,7 +808,7 @@ export default function AdminMessageCreditsPage() {
                       className="w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold"
                     />
                   </div>
-                  <div className="col-span-3">
+                  <div className="col-span-2">
                     <label className="text-[10px] font-bold text-slate-500 uppercase">Price (₹)</label>
                     <input
                       type="number"
@@ -871,21 +985,19 @@ export default function AdminMessageCreditsPage() {
             <div className="flex gap-2">
               <button
                 onClick={() => setRechargeFilter('PENDING_APPROVAL')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
-                  rechargeFilter === 'PENDING_APPROVAL'
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold ${rechargeFilter === 'PENDING_APPROVAL'
                     ? 'bg-amber-500 text-white'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                }`}
+                  }`}
               >
                 Pending ({pendingCount})
               </button>
               <button
                 onClick={() => setRechargeFilter('ALL')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
-                  rechargeFilter === 'ALL'
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold ${rechargeFilter === 'ALL'
                     ? 'bg-indigo-600 text-white'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                }`}
+                  }`}
               >
                 All History ({recharges.length})
               </button>
@@ -932,13 +1044,12 @@ export default function AdminMessageCreditsPage() {
                       </td>
                       <td className="py-3 px-3">
                         <span
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-black ${
-                            r.status === 'APPROVED'
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-black ${r.status === 'APPROVED'
                               ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
                               : r.status === 'REJECTED'
-                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'
-                              : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'
-                          }`}
+                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'
+                                : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'
+                            }`}
                         >
                           {r.status}
                         </span>
@@ -1041,11 +1152,10 @@ export default function AdminMessageCreditsPage() {
                   <button
                     key={m.key}
                     onClick={() => setInvoiceModeFilter(m.key)}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                      invoiceModeFilter === m.key
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${invoiceModeFilter === m.key
                         ? 'bg-indigo-600 text-white'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
+                      }`}
                   >
                     {m.label}
                   </button>
@@ -1113,13 +1223,12 @@ export default function AdminMessageCreditsPage() {
                         </td>
                         <td className="py-3 px-3">
                           <span
-                            className={`px-2.5 py-1 rounded-full text-[11px] font-black ${
-                              inv.status === 'APPROVED'
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-black ${inv.status === 'APPROVED'
                                 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
                                 : inv.status === 'REJECTED'
-                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'
-                                : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'
-                            }`}
+                                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'
+                                  : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'
+                              }`}
                           >
                             {inv.status}
                           </span>
@@ -1172,65 +1281,338 @@ export default function AdminMessageCreditsPage() {
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500">
-                  <th className="py-3 px-3">Organization</th>
+                  <th className="py-3 px-3">Organization &amp; Properties</th>
                   <th className="py-3 px-3">Free Used / Limit</th>
-                  <th className="py-3 px-3">Paid Credits</th>
-                  <th className="py-3 px-3">Total Remaining</th>
-                  <th className="py-3 px-3">Total Sent</th>
+                  <th className="py-3 px-3">Paid &amp; Category Purchased</th>
+                  <th className="py-3 px-3">Remaining</th>
+                  <th className="py-3 px-3">Sent &amp; Controls</th>
                   <th className="py-3 px-3">Status</th>
                   <th className="py-3 px-3 text-right">Manage</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredOrgs.map((org) => (
-                  <tr key={org.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                    <td className="py-3 px-3">
-                      <div className="font-bold text-slate-900 dark:text-white">{org.name}</div>
-                      <div className="text-xs text-slate-500">{org.email || org.phone || '—'}</div>
-                    </td>
-                    <td className="py-3 px-3">
-                      <span className="font-bold">{org.quota.freeUsed}</span> /{' '}
-                      <span className="font-bold text-indigo-600 dark:text-indigo-400">{org.quota.freeLimit}</span>
-                      {org.quota.isCustomLimit && (
-                        <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-600 font-bold">
-                          Custom
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-3 font-bold text-emerald-600 dark:text-emerald-400">
-                      {org.quota.paidBalance.toLocaleString()}
-                    </td>
-                    <td className="py-3 px-3 font-black text-slate-900 dark:text-white">
-                      {org.quota.totalRemaining.toLocaleString()}
-                    </td>
-                    <td className="py-3 px-3 text-slate-500">{org.quota.totalSent.toLocaleString()}</td>
-                    <td className="py-3 px-3">
-                      {org.quota.isExhausted ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400">
-                          <AlertTriangle size={12} /> Exhausted
-                        </span>
-                      ) : org.quota.isLowBalance ? (
-                        <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400">
-                          Low Balance
-                        </span>
-                      ) : (
-                        <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
-                          Active
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      <button
-                        onClick={() => openEditOrg(org)}
-                        className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-xs font-bold inline-flex items-center gap-1 transition-colors"
-                      >
-                        <Edit3 size={13} /> Edit / Grant
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {filteredOrgs.map((org) => {
+                  const catSum = org.categorySummary;
+                  const logSum = org.logSummary;
+                  const onCount = triggerDefs.length
+                    ? triggerDefs.filter((d) => (org.triggers ? org.triggers[d.key] !== false : true)).length
+                    : 6;
+                  const totalTriggers = triggerDefs.length || 6;
+                  return (
+                    <tr key={org.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                      <td className="py-3 px-3">
+                        <div className="font-bold text-slate-900 dark:text-white">{org.name}</div>
+                        <div className="text-xs text-slate-500">{org.email || org.phone || '—'}</div>
+                        {org.properties && org.properties.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {org.properties.map((p) => (
+                              <span
+                                key={p.id}
+                                className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold"
+                              >
+                                {p.name} ({p.code})
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3">
+                        <span className="font-bold">{org.quota.freeUsed}</span> /{' '}
+                        <span className="font-bold text-indigo-600 dark:text-indigo-400">{org.quota.freeLimit}</span>
+                        {org.quota.isCustomLimit && (
+                          <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-600 font-bold">
+                            Custom
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="font-bold text-emerald-600 dark:text-emerald-400">
+                          {org.quota.paidBalance.toLocaleString()} bal
+                        </div>
+                        {catSum && (
+                          <div className="flex flex-wrap gap-1 mt-1 text-[10px]">
+                            {catSum.utilityPurchased > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-cyan-100 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 font-bold">
+                                Utility: {catSum.utilityPurchased.toLocaleString()}
+                              </span>
+                            )}
+                            {catSum.marketingPurchased > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold">
+                                Mktg: {catSum.marketingPurchased.toLocaleString()}
+                              </span>
+                            )}
+                            {catSum.allPurposePurchased > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-bold">
+                                All: {catSum.allPurposePurchased.toLocaleString()}
+                              </span>
+                            )}
+                            {catSum.totalSpent > 0 && (
+                              <span className="text-slate-500 font-semibold">· ₹{catSum.totalSpent.toLocaleString()}</span>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 font-black text-slate-900 dark:text-white">
+                        {org.quota.totalRemaining.toLocaleString()}
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="text-slate-700 dark:text-slate-200 font-bold">
+                          {org.quota.totalSent.toLocaleString()} sent
+                        </div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">
+                          WA: {logSum?.whatsappSent ?? 0} · SMS: {logSum?.smsSent ?? 0} ·{' '}
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                            {onCount}/{totalTriggers} ON
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-3">
+                        {org.quota.isExhausted ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400">
+                            <AlertTriangle size={12} /> Exhausted
+                          </span>
+                        ) : org.quota.isLowBalance ? (
+                          <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400">
+                            Low Balance
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+                            Active
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => setDetailOrg(org)}
+                            className="px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-600 hover:text-white text-xs font-bold inline-flex items-center gap-1 transition-colors"
+                          >
+                            <Eye size={13} /> Details
+                          </button>
+                          <button
+                            onClick={() => openEditOrg(org)}
+                            className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-xs font-bold inline-flex items-center gap-1 transition-colors"
+                          >
+                            <Edit3 size={13} /> Edit
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Property & Message Full Details Modal */}
+      {detailOrg && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setDetailOrg(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-4xl w-full p-6 space-y-5 shadow-2xl max-h-[88vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+              <div>
+                <div className="text-[11px] font-black uppercase tracking-widest text-indigo-500">
+                  Property &amp; Message Full Details
+                </div>
+                <h3 className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
+                  {detailOrg.name}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {detailOrg.email || '—'} · {detailOrg.phone || '—'} · Plan: {detailOrg.subscriptionStatus}
+                </p>
+              </div>
+              <button
+                onClick={() => setDetailOrg(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+              >
+                <XCircle size={22} />
+              </button>
+            </div>
+
+            {/* Quota & Category Summary */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
+                <div className="text-[10px] font-bold uppercase text-slate-400">Free Used / Limit</div>
+                <div className="text-lg font-black text-slate-900 dark:text-white mt-1">
+                  {detailOrg.quota.freeUsed} / {detailOrg.quota.freeLimit}
+                </div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
+                <div className="text-[10px] font-bold uppercase text-slate-400">Paid Balance</div>
+                <div className="text-lg font-black text-emerald-600 dark:text-emerald-400 mt-1">
+                  {detailOrg.quota.paidBalance.toLocaleString()} msgs
+                </div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
+                <div className="text-[10px] font-bold uppercase text-slate-400">Total Sent</div>
+                <div className="text-lg font-black text-indigo-600 dark:text-indigo-400 mt-1">
+                  {detailOrg.quota.totalSent.toLocaleString()}
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  WA: {detailOrg.logSummary?.whatsappSent ?? 0} · SMS: {detailOrg.logSummary?.smsSent ?? 0}
+                </div>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
+                <div className="text-[10px] font-bold uppercase text-slate-400">Total Spent</div>
+                <div className="text-lg font-black text-slate-900 dark:text-white mt-1">
+                  ₹{(detailOrg.categorySummary?.totalSpent ?? 0).toLocaleString()}
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  {detailOrg.categorySummary?.rechargeCount ?? 0} recharges
+                </div>
+              </div>
+            </div>
+
+            {/* Category-Wise Purchased Breakdown */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="text-xs font-black uppercase text-slate-500">Category-Wise Purchased Messages</div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                  <span className="font-bold text-cyan-600 dark:text-cyan-400">Utility Messages</span>
+                  <span className="font-black text-slate-900 dark:text-white">
+                    {(detailOrg.categorySummary?.utilityPurchased ?? 0).toLocaleString()}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                  <span className="font-bold text-amber-600 dark:text-amber-400">Marketing Messages</span>
+                  <span className="font-black text-slate-900 dark:text-white">
+                    {(detailOrg.categorySummary?.marketingPurchased ?? 0).toLocaleString()}
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                  <span className="font-bold text-indigo-600 dark:text-indigo-400">All-Purpose / Grants</span>
+                  <span className="font-black text-slate-900 dark:text-white">
+                    {(detailOrg.categorySummary?.allPurposePurchased ?? 0).toLocaleString()}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Properties & Auto-Send ON/OFF Controls */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                <div className="text-xs font-black uppercase text-slate-500">
+                  Properties ({detailOrg.properties?.length || 0})
+                </div>
+                {!detailOrg.properties || detailOrg.properties.length === 0 ? (
+                  <div className="text-xs text-slate-400">No properties linked.</div>
+                ) : (
+                  <div className="space-y-2">
+                    {detailOrg.properties.map((p) => (
+                      <div
+                        key={p.id}
+                        className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs"
+                      >
+                        <div>
+                          <div className="font-bold text-slate-900 dark:text-white">{p.name}</div>
+                          <div className="text-[11px] text-slate-500">
+                            Code: <span className="font-mono">{p.code}</span> · Provider: {p.whatsAppProvider}
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-black ${p.whatsAppEnabled
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
+                              : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                            }`}
+                        >
+                          {p.whatsAppEnabled ? 'WA ON' : 'WA OFF'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                <div className="text-xs font-black uppercase text-slate-500">
+                  Hotel Auto-Send Message Controls (ON / OFF)
+                </div>
+                <div className="space-y-1.5">
+                  {triggerDefs.map((def) => {
+                    const isOn = detailOrg.triggers ? detailOrg.triggers[def.key] !== false : true;
+                    return (
+                      <div
+                        key={def.key}
+                        className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-slate-800 dark:text-slate-200">{def.label}</span>
+                          <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-bold">
+                            {def.category}
+                          </span>
+                        </div>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-black ${isOn
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
+                              : 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'
+                            }`}
+                        >
+                          {isOn ? 'ON' : 'OFF'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Recent Message Logs */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-black uppercase text-slate-500">
+                  Recent Message Logs (Last 15)
+                </div>
+                <div className="text-[11px] text-slate-500">
+                  Blocked: {detailOrg.logSummary?.blocked ?? 0} · Failed: {detailOrg.logSummary?.failed ?? 0}
+                </div>
+              </div>
+              {!detailOrg.recentLogs || detailOrg.recentLogs.length === 0 ? (
+                <div className="text-xs text-slate-400 py-2">No message logs recorded yet.</div>
+              ) : (
+                <div className="overflow-x-auto max-h-52 overflow-y-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-700 text-[10px] uppercase text-slate-500">
+                        <th className="py-2 px-2">Channel</th>
+                        <th className="py-2 px-2">Recipient</th>
+                        <th className="py-2 px-2">Credit</th>
+                        <th className="py-2 px-2">Status</th>
+                        <th className="py-2 px-2">Time</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800">
+                      {detailOrg.recentLogs.map((log) => (
+                        <tr key={log.id}>
+                          <td className="py-1.5 px-2 font-bold">{log.channel}</td>
+                          <td className="py-1.5 px-2 font-mono">{log.recipient}</td>
+                          <td className="py-1.5 px-2">{log.creditType || '—'}</td>
+                          <td className="py-1.5 px-2">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-black ${log.status === 'SENT'
+                                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
+                                  : 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'
+                                }`}
+                            >
+                              {log.status}
+                            </span>
+                          </td>
+                          <td className="py-1.5 px-2 text-slate-500">
+                            {new Date(log.createdAt).toLocaleString('en-IN')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -1399,11 +1781,10 @@ export default function AdminMessageCreditsPage() {
                         key={d}
                         type="button"
                         onClick={() => adjustFreeLimit(d)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
-                          d < 0
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${d < 0
                             ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800'
                             : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
-                        }`}
+                          }`}
                       >
                         {d > 0 ? `+${d}` : d}
                       </button>
@@ -1421,22 +1802,20 @@ export default function AdminMessageCreditsPage() {
                       <button
                         type="button"
                         onClick={() => setOrgPaidMode('delta')}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                          orgPaidMode === 'delta'
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${orgPaidMode === 'delta'
                             ? 'bg-indigo-600 text-white'
                             : 'text-slate-600 dark:text-slate-400'
-                        }`}
+                          }`}
                       >
                         Add / Reduce (+/-)
                       </button>
                       <button
                         type="button"
                         onClick={() => setOrgPaidMode('exact')}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                          orgPaidMode === 'exact'
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${orgPaidMode === 'exact'
                             ? 'bg-indigo-600 text-white'
                             : 'text-slate-600 dark:text-slate-400'
-                        }`}
+                          }`}
                       >
                         Set Exact
                       </button>
@@ -1468,11 +1847,10 @@ export default function AdminMessageCreditsPage() {
                         key={d}
                         type="button"
                         onClick={() => adjustPaidCredits(d)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
-                          d < 0
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${d < 0
                             ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800'
                             : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
-                        }`}
+                          }`}
                       >
                         {d > 0 ? `+${d}` : d}
                       </button>

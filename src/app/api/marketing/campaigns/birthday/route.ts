@@ -132,6 +132,7 @@ export async function POST(request: NextRequest) {
             mobile: guest.mobile,
             message: personalMessage,
             propertyId,
+            trigger: 'birthdayWishes',
           });
           if (res.success) {
             sentWhatsApp = true;
