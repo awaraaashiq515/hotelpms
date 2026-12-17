@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { encrypt, decrypt } from '@/lib/session';
-import { sendWhatsAppMessage } from '@/lib/whatsapp';
+import { sendWhatsAppMessage, sendMetaWhatsAppTemplate } from '@/lib/whatsapp';
 import { toWhatsAppNumber } from '@/lib/phone';
 import { prisma } from '@/lib/prisma';
 
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
     if (action === 'send') {
       const otp = String(Math.floor(100000 + Math.random() * 900000));
       const exp = Date.now() + 10 * 60 * 1000; // 10 minutes
-      const otpToken = await encrypt({ phone: normalized, otp, exp });
+      const otpToken = await encrypt({ phone: normalized, otp, otpExpiresAt: exp });
 
       const cookieStore = await cookies();
       cookieStore.set('signup_otp', otpToken, {
@@ -46,14 +46,39 @@ export async function POST(req: NextRequest) {
 
       // 1. Try WhatsApp using Super Admin master config (no propertyId => no hotel quota deducted)
       try {
-        const waRes: any = await sendWhatsAppMessage({
-          mobile: toWhatsAppNumber(normalized) || normalized,
-          message,
+        const waSettings = await prisma.systemSetting.findMany({
+          where: { key: { in: ['WHATSAPP_ENABLED', 'WHATSAPP_PROVIDER'] } },
         });
-        if (waRes?.success && waRes?.mode !== 'MANUAL') {
-          sentVia = 'WHATSAPP';
-        } else {
-          dispatchNote = waRes?.error || 'WhatsApp API not active';
+        const waMap = waSettings.reduce((acc, s) => ({ ...acc, [s.key]: s.value }), {} as Record<string, string>);
+        const waEnabled = waMap.WHATSAPP_ENABLED === 'true';
+        const waProvider = waMap.WHATSAPP_PROVIDER || 'META';
+        const targetMobile = toWhatsAppNumber(normalized) || normalized;
+
+        if (waEnabled && waProvider === 'META') {
+          const tplRes: any = await sendMetaWhatsAppTemplate({
+            mobile: targetMobile,
+            templateName: 'ordermint_signup_otp',
+            parameters: [otp],
+            buttonUrlParameter: otp,
+            languageCode: 'en',
+          });
+          if (tplRes?.success) {
+            sentVia = 'WHATSAPP';
+          } else {
+            dispatchNote = tplRes?.error || 'Meta template failed';
+          }
+        }
+
+        if (sentVia !== 'WHATSAPP') {
+          const waRes: any = await sendWhatsAppMessage({
+            mobile: targetMobile,
+            message,
+          });
+          if (waRes?.success && waRes?.mode !== 'MANUAL') {
+            sentVia = 'WHATSAPP';
+          } else if (!dispatchNote) {
+            dispatchNote = waRes?.error || 'WhatsApp API not active';
+          }
         }
       } catch (e: any) {
         dispatchNote = e?.message || 'WhatsApp dispatch error';
@@ -134,7 +159,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!decoded || decoded.exp < Date.now()) {
+    const otpExpiresAtMs = decoded?.otpExpiresAt ?? (decoded?.exp ? (decoded.exp > 1e12 ? decoded.exp : decoded.exp * 1000) : 0);
+    if (!decoded || otpExpiresAtMs < Date.now()) {
       return NextResponse.json(
         { success: false, error: 'OTP has expired. Please request a new OTP.' },
         { status: 400 }
@@ -155,7 +181,7 @@ export async function POST(req: NextRequest) {
     const verifiedToken = await encrypt({
       phone: normalized,
       verified: true,
-      exp: Date.now() + 30 * 60 * 1000, // 30 minutes to complete wizard
+      otpVerifiedExpiresAt: Date.now() + 30 * 60 * 1000, // 30 minutes to complete wizard
     });
 
     cookieStore.set('signup_otp_verified', verifiedToken, {

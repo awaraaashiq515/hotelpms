@@ -135,7 +135,8 @@ export async function POST(request: NextRequest) {
       }
       try {
         const decodedOtp = (await decrypt(verifiedToken)) as any
-        if (!decodedOtp?.verified || decodedOtp.exp < Date.now() || decodedOtp.phone !== normalizedOwnerPhone) {
+        const otpExpMs = decodedOtp?.otpVerifiedExpiresAt ?? (decodedOtp?.exp ? (decodedOtp.exp > 1e12 ? decodedOtp.exp : decodedOtp.exp * 1000) : 0)
+        if (!decodedOtp?.verified || otpExpMs < Date.now() || decodedOtp.phone !== normalizedOwnerPhone) {
           return apiError(new Error('Owner phone OTP verification expired or does not match phone number. Please re-verify.'), 400)
         }
         try {
