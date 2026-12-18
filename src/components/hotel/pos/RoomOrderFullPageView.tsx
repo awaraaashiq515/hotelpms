@@ -1,14 +1,45 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useId } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { 
   BedDouble, Search, X, Users, CheckCircle2, 
   ArrowRight, Sparkles, Building, RefreshCw, AlertCircle,
   LayoutGrid, ArrowLeft, Plus, ShieldCheck, Utensils,
-  ChevronRight, Filter, DoorOpen, Phone, Calendar, Clock
+  ChevronRight, Filter, DoorOpen, Phone, Calendar, Clock,
+  ClipboardList, Eye, Receipt, ShoppingBag, Layers
 } from 'lucide-react';
+
+export interface RoomServiceOrderItem {
+  id: string;
+  productId?: string;
+  name: string;
+  qty: number;
+  unitPrice: number;
+  lineTotal: number;
+  note?: string | null;
+}
+
+export interface RoomServiceOrderSummary {
+  id: string;
+  orderNo: string;
+  roomId?: string | null;
+  roomNumber: string;
+  guestName?: string | null;
+  orderType: string;
+  tableNo?: string | null;
+  status: string;
+  items: RoomServiceOrderItem[];
+  subtotal: number;
+  taxAmount: number;
+  totalAmount: number;
+  specialNote?: string;
+  serveTiming?: string;
+  packagingType?: string;
+  postedToFolio?: boolean;
+  createdAt: string;
+}
 
 export interface RoomOrderItem {
   id: string;
@@ -26,7 +57,41 @@ export interface RoomOrderItem {
     status?: string;
     arrivalDate?: string;
     departureDate?: string;
+    totalAmount?: number;
+    dueAmount?: number;
   } | null;
+}
+
+interface FolioBillingSummary {
+  reservation?: {
+    totalAmount?: number;
+    paidAmount?: number;
+    dueAmount?: number;
+    arrivalDate?: string;
+    departureDate?: string;
+  };
+  folios?: Array<{
+    id: string;
+    folioNo?: string;
+    totalCharges?: number;
+    totalPayments?: number;
+    closingBalance?: number;
+  }>;
+  transactions?: Array<{
+    id: string;
+    description?: string;
+    sourceModule?: string;
+    txnType?: string;
+    debitAmount?: number;
+    creditAmount?: number;
+    txnDate?: string;
+  }>;
+  summary?: {
+    totalRestaurantBill?: number;
+    totalRoomCharges?: number;
+    totalOrdersCount?: number;
+    grandTotalWithFood?: number;
+  };
 }
 
 export function RoomOrderFullPageView() {
@@ -38,10 +103,19 @@ export function RoomOrderFullPageView() {
   const [floors, setFloors] = useState<number[]>([]);
   const [roomTypes, setRoomTypes] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'OCCUPIED' | 'AVAILABLE'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'OCCUPIED' | 'AVAILABLE' | 'WITH_ORDERS'>('ALL');
   const [selectedFloor, setSelectedFloor] = useState<number | 'ALL'>('ALL');
   const [selectedRoomType, setSelectedRoomType] = useState<string>('ALL');
   const [viewDensity, setViewDensity] = useState<'comfortable' | 'compact'>('comfortable');
+  const [roomOrdersList, setRoomOrdersList] = useState<RoomServiceOrderSummary[]>([]);
+  const [selectedRoomForOrders, setSelectedRoomForOrders] = useState<RoomOrderItem | null>(null);
+  const [showAllOrdersMode, setShowAllOrdersMode] = useState(false);
+  const [modalTab, setModalTab] = useState<'ORDERS' | 'BILLING'>('ORDERS');
+  const [folioBillingData, setFolioBillingData] = useState<FolioBillingSummary | null>(null);
+  const [folioLoading, setFolioLoading] = useState(false);
+  const ordersDialogRef = useRef<HTMLDialogElement>(null);
+  const pressedOutsideRef = useRef(false);
+  const dialogTitleId = useId();
 
   // Load Rooms Data
   const loadRoomsData = async (isManualRefresh = false) => {
@@ -49,9 +123,20 @@ export function RoomOrderFullPageView() {
     else setLoading(true);
 
     try {
-      // Primary: room board which has full guest association & floors
-      const res = await fetch('/api/hotel/rooms/board');
+      // Fetch rooms board and today's room service orders in parallel
+      const [res, ordersRes] = await Promise.all([
+        fetch('/api/hotel/rooms/board'),
+        fetch('/api/hotel/room-service?status=PENDING,CONFIRMED,OPEN,KOT_RUNNING,PREPARING,IN_PROGRESS,READY,SERVED,COMPLETED,PAID,SETTLED')
+          .then((r) => r.json())
+          .catch(() => ({ success: false, data: [] })),
+      ]);
       const data = await res.json();
+
+      if (ordersRes?.success && Array.isArray(ordersRes.data)) {
+        setRoomOrdersList(ordersRes.data);
+      } else if (Array.isArray(ordersRes)) {
+        setRoomOrdersList(ordersRes);
+      }
 
       if (data.success && data.data?.rooms) {
         setRooms(data.data.rooms);
@@ -145,6 +230,14 @@ export function RoomOrderFullPageView() {
       const isOccupied = room.status === 'OCCUPIED' || Boolean(room.activeGuest);
       if (statusFilter === 'OCCUPIED' && !isOccupied) return false;
       if (statusFilter === 'AVAILABLE' && isOccupied) return false;
+      if (statusFilter === 'WITH_ORDERS') {
+        const hasRoomOrder = roomOrdersList.some(
+          (o) =>
+            o.roomId === room.id ||
+            (o.roomNumber && o.roomNumber.trim().toLowerCase() === room.roomNumber.trim().toLowerCase())
+        );
+        if (!hasRoomOrder) return false;
+      }
 
       // 3. Floor Filter
       if (selectedFloor !== 'ALL' && room.floor !== selectedFloor) return false;
@@ -154,13 +247,101 @@ export function RoomOrderFullPageView() {
 
       return true;
     });
-  }, [rooms, searchQuery, statusFilter, selectedFloor, selectedRoomType]);
+  }, [rooms, searchQuery, statusFilter, selectedFloor, selectedRoomType, roomOrdersList]);
 
   // Statistics
   const totalRooms = rooms.length;
   const occupiedCount = useMemo(() => rooms.filter(r => r.status === 'OCCUPIED' || Boolean(r.activeGuest)).length, [rooms]);
   const availableCount = totalRooms - occupiedCount;
   const occupancyPercentage = totalRooms > 0 ? Math.round((occupiedCount / totalRooms) * 100) : 0;
+
+  // Group room orders by room id (matching roomId or normalized roomNumber)
+  const ordersByRoomId = useMemo(() => {
+    const map = new Map<string, RoomServiceOrderSummary[]>();
+    if (rooms.length === 0 || roomOrdersList.length === 0) return map;
+
+    const roomByNumber = new Map<string, string>();
+    rooms.forEach((r) => {
+      roomByNumber.set(r.roomNumber.trim().toLowerCase(), r.id);
+    });
+
+    roomOrdersList.forEach((order) => {
+      let matchedRoomId = order.roomId || null;
+      if (!matchedRoomId && order.roomNumber) {
+        matchedRoomId = roomByNumber.get(order.roomNumber.trim().toLowerCase()) || null;
+      }
+      if (!matchedRoomId) return;
+
+      const existing = map.get(matchedRoomId) || [];
+      existing.push(order);
+      map.set(matchedRoomId, existing);
+    });
+
+    return map;
+  }, [rooms, roomOrdersList]);
+
+  // Open/Close Room Orders View Modal
+  const openRoomOrdersModal = (room: RoomOrderItem, initialTab: 'ORDERS' | 'BILLING' = 'ORDERS') => {
+    setShowAllOrdersMode(false);
+    setSelectedRoomForOrders(room);
+    setModalTab(initialTab);
+    setFolioBillingData(null);
+
+    if (room.activeGuest?.reservationId) {
+      setFolioLoading(true);
+      fetch(`/api/hotel/folios?reservationId=${encodeURIComponent(room.activeGuest.reservationId)}`)
+        .then((r) => r.json())
+        .then((res) => {
+          if (res?.success && res.data) {
+            setFolioBillingData(res.data);
+          }
+        })
+        .catch(() => {})
+        .finally(() => setFolioLoading(false));
+    }
+
+    requestAnimationFrame(() => {
+      const dialog = ordersDialogRef.current;
+      if (dialog && !dialog.open) {
+        dialog.showModal();
+      }
+    });
+  };
+
+  const openAllOrdersModal = () => {
+    setSelectedRoomForOrders(null);
+    setShowAllOrdersMode(true);
+    setModalTab('ORDERS');
+    setFolioBillingData(null);
+    requestAnimationFrame(() => {
+      const dialog = ordersDialogRef.current;
+      if (dialog && !dialog.open) {
+        dialog.showModal();
+      }
+    });
+  };
+
+  const closeRoomOrdersModal = () => {
+    const dialog = ordersDialogRef.current;
+    if (dialog && dialog.open) {
+      dialog.close();
+    }
+    setSelectedRoomForOrders(null);
+    setShowAllOrdersMode(false);
+    setFolioBillingData(null);
+  };
+
+  const roomsWithOrdersCount = ordersByRoomId.size;
+  const totalRoomBillingAmount = useMemo(
+    () => roomOrdersList.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0),
+    [roomOrdersList]
+  );
+
+  const formatElapsed = (createdAt: string) => {
+    const diffMins = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000));
+    if (diffMins < 60) return `${diffMins}m`;
+    return `${Math.floor(diffMins / 60)}h ${diffMins % 60}m`;
+  };
 
   // On Room Card Click -> Navigate to POS Billing for Room
   const handleSelectRoom = (room: RoomOrderItem) => {
@@ -203,6 +384,20 @@ export function RoomOrderFullPageView() {
 
         {/* Quick Nav Switches */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+          <button
+            type="button"
+            onClick={openAllOrdersModal}
+            className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 hover:border-amber-400 text-amber-300 hover:text-amber-200 text-[10px] sm:text-xs font-black uppercase tracking-wider flex items-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap shrink-0 shadow-sm cursor-pointer"
+          >
+            <Eye size={13} className="shrink-0 sm:w-[14px] sm:h-[14px]" />
+            <span>View Orders ({roomOrdersList.length})</span>
+            {totalRoomBillingAmount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-200 text-[9.5px] font-black tabular-nums">
+                ₹{totalRoomBillingAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+              </span>
+            )}
+          </button>
+
           <Link
             href="/hotel/pos/tables"
             className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-[10px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap shrink-0 shadow-sm"
@@ -330,6 +525,17 @@ export function RoomOrderFullPageView() {
               In-House ({occupiedCount})
             </button>
             <button
+              onClick={() => setStatusFilter('WITH_ORDERS')}
+              className={`h-8 px-2.5 sm:px-3 rounded-lg text-[10.5px] sm:text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+                statusFilter === 'WITH_ORDERS'
+                  ? 'bg-amber-600 text-white shadow-md shadow-amber-600/30'
+                  : 'text-amber-400 hover:bg-amber-950/30'
+              }`}
+            >
+              <Receipt size={11} className="shrink-0" />
+              With Orders ({roomsWithOrdersCount})
+            </button>
+            <button
               onClick={() => setStatusFilter('AVAILABLE')}
               className={`h-8 px-2.5 sm:px-3 rounded-lg text-[10.5px] sm:text-[11px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 transition-all ${
                 statusFilter === 'AVAILABLE'
@@ -426,17 +632,51 @@ export function RoomOrderFullPageView() {
             {filteredRooms.map((room) => {
               const isOccupied = room.status === 'OCCUPIED' || Boolean(room.activeGuest);
               const guest = room.activeGuest;
+              const roomOrders = ordersByRoomId.get(room.id) || [];
+              const hasOrders = roomOrders.length > 0;
+              const totalOrderAmount = roomOrders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+              const totalItemsCount = roomOrders.reduce(
+                (sum, o) => sum + o.items.reduce((iSum, item) => iSum + (item.qty || 0), 0),
+                0
+              );
+              const latestOrder = roomOrders[0];
+              const latestStatus = (latestOrder?.status || '').toUpperCase();
+              const isKotRunning = ['PENDING', 'CONFIRMED', 'OPEN', 'KOT_RUNNING', 'PREPARING', 'IN_PROGRESS'].includes(latestStatus);
+              const isOrderReady = ['READY', 'SERVED'].includes(latestStatus);
+              const roomBillAmount = Number(guest?.totalAmount) || 0;
+              const unpostedFoodAmount = roomOrders.reduce(
+                (sum, o) => sum + (!o.postedToFolio ? (Number(o.totalAmount) || 0) : 0),
+                0
+              );
+              const combinedTotalBill = isOccupied ? (roomBillAmount + unpostedFoodAmount) : totalOrderAmount;
 
               return (
                 <div
                   key={room.id}
                   onClick={() => handleSelectRoom(room)}
                   className={`group relative cursor-pointer p-3 sm:p-4 rounded-2xl sm:rounded-3xl border transition-all duration-300 flex flex-col justify-between overflow-hidden active:scale-[0.98] ${
-                    isOccupied
+                    hasOrders
+                      ? 'bg-gradient-to-b from-[#171828] via-[#0e1524] to-[#080d18] border-amber-500/40 hover:border-amber-400 hover:shadow-2xl hover:shadow-amber-950/40'
+                      : isOccupied
                       ? 'bg-gradient-to-b from-[#111d2e] via-[#0d1624] to-[#080e18] border-emerald-500/35 hover:border-emerald-400 hover:shadow-2xl hover:shadow-emerald-950/60'
                       : 'bg-slate-900/70 border-slate-800 hover:border-indigo-500/40 hover:bg-slate-850 hover:shadow-2xl hover:shadow-indigo-950/40'
                   }`}
                 >
+                  {/* Top 3px Status Accent Bar (TableCard style) */}
+                  <div
+                    className={`absolute top-0 inset-x-0 h-[3px] ${
+                      isKotRunning
+                        ? 'bg-gradient-to-r from-orange-400 via-amber-400 to-orange-500'
+                        : isOrderReady
+                        ? 'bg-gradient-to-r from-teal-400 via-cyan-400 to-teal-500'
+                        : hasOrders
+                        ? 'bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500'
+                        : isOccupied
+                        ? 'bg-gradient-to-r from-emerald-400 via-teal-400 to-emerald-500'
+                        : 'bg-gradient-to-r from-slate-600 via-slate-500 to-slate-600'
+                    }`}
+                  />
+
                   {/* Top Bar: Room # & Status Badge */}
                   <div>
                     <div className="flex items-start justify-between gap-1 w-full">
@@ -449,7 +689,28 @@ export function RoomOrderFullPageView() {
                         </span>
                       </div>
 
-                      {isOccupied ? (
+                      {hasOrders ? (
+                        <span
+                          className={`px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md sm:rounded-lg border text-[8px] sm:text-[9px] font-black uppercase tracking-wider flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                            isKotRunning
+                              ? 'bg-orange-500/20 border-orange-500/35 text-orange-300'
+                              : isOrderReady
+                              ? 'bg-teal-500/20 border-teal-500/35 text-teal-300'
+                              : 'bg-amber-500/20 border-amber-500/35 text-amber-300'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              isKotRunning
+                                ? 'bg-orange-400 animate-pulse'
+                                : isOrderReady
+                                ? 'bg-teal-400 animate-pulse'
+                                : 'bg-amber-400'
+                            }`}
+                          />
+                          {latestStatus ? latestStatus.replace(/_/g, ' ') : 'Ordered'}
+                        </span>
+                      ) : isOccupied ? (
                         <span className="px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[8px] sm:text-[9px] font-black text-emerald-400 uppercase tracking-wider flex items-center gap-1 whitespace-nowrap shrink-0">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                           In-House
@@ -469,10 +730,10 @@ export function RoomOrderFullPageView() {
                     </div>
                   </div>
 
-                  {/* Middle: Guest & Booking Details if Occupied */}
-                  <div className="my-3 py-2.5 border-y border-white/5 space-y-1">
+                  {/* Middle: Guest & TableCard-style Billing Details */}
+                  <div className="my-3 py-2.5 border-y border-white/5 space-y-2">
                     {isOccupied && guest ? (
-                      <>
+                      <div className="space-y-0.5">
                         <div className="flex items-center gap-1.5 text-xs text-slate-200">
                           <span className="text-[10px] uppercase font-bold text-slate-500">Guest:</span>
                           <span className="font-black text-white truncate group-hover:text-emerald-300 transition-colors">
@@ -488,8 +749,8 @@ export function RoomOrderFullPageView() {
                           <CheckCircle2 size={11} />
                           <span>Room Folio Linked</span>
                         </div>
-                      </>
-                    ) : (
+                      </div>
+                    ) : !hasOrders ? (
                       <div className="py-2 text-center">
                         <span className="text-[11px] font-medium text-slate-500 italic">
                           Ready for Walk-in or Guest
@@ -498,17 +759,112 @@ export function RoomOrderFullPageView() {
                           Immediate Settlement
                         </p>
                       </div>
+                    ) : null}
+
+                    {(hasOrders || isOccupied) && (
+                      <div className={`space-y-2 ${isOccupied && guest ? 'pt-2 border-t border-white/5' : ''}`}>
+                        {/* Billing Amount & Items Row (TableCard style) */}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center justify-center shrink-0">
+                              <ShoppingBag size={14} className="text-amber-300" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 leading-none">
+                                {isOccupied ? 'Total Bill' : 'Restaurant'}
+                              </p>
+                              <p className="text-sm sm:text-base font-black text-white leading-tight tabular-nums mt-0.5">
+                                ₹{combinedTotalBill.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 leading-none">
+                              {hasOrders ? 'Items' : 'Orders'}
+                            </p>
+                            <p className="text-sm sm:text-base font-black text-white leading-tight tabular-nums mt-0.5">
+                              {hasOrders ? totalItemsCount : 0}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Room vs Restaurant Mini Breakdown */}
+                        {isOccupied && (
+                          <div className="grid grid-cols-2 gap-1.5 text-[9.5px] bg-slate-900/60 rounded-lg px-2 py-1.5 border border-white/5">
+                            <div className="min-w-0">
+                              <span className="text-slate-500 block leading-none">Room</span>
+                              <span className="font-bold text-slate-200 tabular-nums">
+                                ₹{roomBillAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                              </span>
+                            </div>
+                            <div className="min-w-0 text-right">
+                              <span className="text-slate-500 block leading-none">Food</span>
+                              <span className="font-bold text-amber-300 tabular-nums">
+                                ₹{totalOrderAmount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Elapsed Time & Order/KOT Count */}
+                        {hasOrders && (
+                          <div className="flex items-center justify-between pt-1 border-t border-white/5 text-[10px] font-bold text-slate-400">
+                            <div className="flex items-center gap-1">
+                              <Clock size={11} className="text-slate-500" />
+                              <span>{latestOrder ? formatElapsed(latestOrder.createdAt) : '0m'}</span>
+                            </div>
+                            <div className="flex items-center gap-1 text-amber-300">
+                              <Layers size={11} />
+                              <span>
+                                {roomOrders.length} Order{roomOrders.length > 1 ? 's' : ''}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
 
-                  {/* Bottom: Action CTA Button */}
-                  <div className="flex items-center justify-between gap-1.5 pt-1">
-                    <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 group-hover:text-white transition-colors truncate">
-                      {isOccupied ? 'Take Room Order' : 'Order to Room'}
-                    </span>
-                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-white/5 group-hover:bg-indigo-600 text-slate-400 group-hover:text-white flex items-center justify-center transition-all shadow-md group-hover:shadow-indigo-600/40 shrink-0">
-                      <ArrowRight size={13} className="group-hover:translate-x-0.5 transition-transform sm:w-[14px] sm:h-[14px]" />
-                    </div>
+                  {/* Bottom: Action CTA Buttons */}
+                  <div className="pt-1">
+                    {isOccupied || hasOrders ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openRoomOrdersModal(room, hasOrders ? 'ORDERS' : 'BILLING');
+                          }}
+                          className="flex-1 h-8 px-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 hover:border-amber-400/60 text-amber-300 hover:text-amber-200 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer truncate"
+                        >
+                          <Eye size={12} className="shrink-0" />
+                          <span className="truncate">
+                            {hasOrders ? `View Order (${roomOrders.length})` : 'View Bill'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSelectRoom(room);
+                          }}
+                          title="Take Room Order"
+                          className="h-8 px-2.5 rounded-xl bg-indigo-600/25 hover:bg-indigo-600 border border-indigo-500/40 text-indigo-200 hover:text-white text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-all cursor-pointer shrink-0"
+                        >
+                          <Plus size={12} className="shrink-0" />
+                          <span>Order</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 group-hover:text-white transition-colors truncate">
+                          Order to Room
+                        </span>
+                        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl bg-white/5 group-hover:bg-indigo-600 text-slate-400 group-hover:text-white flex items-center justify-center transition-all shadow-md group-hover:shadow-indigo-600/40 shrink-0">
+                          <ArrowRight size={13} className="group-hover:translate-x-0.5 transition-transform sm:w-[14px] sm:h-[14px]" />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -540,6 +896,410 @@ export function RoomOrderFullPageView() {
           Showing <span className="text-white font-bold">{filteredRooms.length}</span> of <span className="text-white font-bold">{totalRooms}</span> rooms
         </div>
       </div>
+
+      {/* ── ROOM ORDERS VIEW MODAL ── */}
+      <dialog
+        ref={ordersDialogRef}
+        aria-labelledby={dialogTitleId}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        onClose={() => {
+          setSelectedRoomForOrders(null);
+          setShowAllOrdersMode(false);
+        }}
+        onPointerDown={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          pressedOutsideRef.current =
+            e.clientX < rect.left ||
+            e.clientX > rect.right ||
+            e.clientY < rect.top ||
+            e.clientY > rect.bottom;
+        }}
+        onPointerUp={(e) => {
+          if (!pressedOutsideRef.current) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          const releasedOutside =
+            e.clientX < rect.left ||
+            e.clientX > rect.right ||
+            e.clientY < rect.top ||
+            e.clientY > rect.bottom;
+          if (releasedOutside) {
+            closeRoomOrdersModal();
+          }
+          pressedOutsideRef.current = false;
+        }}
+        className="m-auto w-[calc(100%-1.5rem)] max-w-2xl rounded-3xl bg-[#0c1424] text-slate-100 border border-slate-700/80 shadow-2xl p-0 backdrop:bg-black/75 backdrop:backdrop-blur-sm overflow-hidden"
+      >
+        {(selectedRoomForOrders || showAllOrdersMode) && (() => {
+          const modalOrders = selectedRoomForOrders
+            ? (ordersByRoomId.get(selectedRoomForOrders.id) || [])
+            : roomOrdersList;
+          const modalTotal = modalOrders.reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+
+          const getStatusStyle = (status: string) => {
+            const s = (status || '').toUpperCase();
+            if (['COMPLETED', 'PAID', 'SETTLED'].includes(s)) {
+              return 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300';
+            }
+            if (['READY', 'SERVED'].includes(s)) {
+              return 'bg-sky-500/15 border-sky-500/35 text-sky-300';
+            }
+            if (['PREPARING', 'IN_PROGRESS', 'KOT_RUNNING'].includes(s)) {
+              return 'bg-amber-500/15 border-amber-500/35 text-amber-300';
+            }
+            return 'bg-indigo-500/15 border-indigo-500/35 text-indigo-300';
+          };
+
+          const roomBaseBill =
+            folioBillingData?.summary?.totalRoomCharges ??
+            Number(selectedRoomForOrders?.activeGuest?.totalAmount || 0);
+          const restaurantBill = modalTotal;
+          const postedFood = modalOrders.reduce(
+            (sum, o) => sum + (o.postedToFolio ? (Number(o.totalAmount) || 0) : 0),
+            0
+          );
+          const roomOnlyBill = Math.max(0, roomBaseBill - postedFood);
+          const combinedGrandTotal = selectedRoomForOrders?.activeGuest
+            ? (roomOnlyBill + restaurantBill)
+            : restaurantBill;
+          const totalPaid = (folioBillingData?.folios || []).reduce(
+            (sum, f) => sum + (Number(f.totalPayments) || 0),
+            0
+          );
+          const netDueBalance = Math.max(0, combinedGrandTotal - totalPaid);
+
+          return (
+            <div className="flex flex-col max-h-[85vh]">
+              {/* Modal Header */}
+              <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-white/10 bg-[#090f1c]">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-300 shrink-0">
+                      <ClipboardList size={17} />
+                    </div>
+                    <h1 id={dialogTitleId} className="text-lg font-black text-white tracking-tight">
+                      {selectedRoomForOrders
+                        ? `Room ${selectedRoomForOrders.roomNumber} — Orders & Billing`
+                        : 'All Room Service Orders'}
+                    </h1>
+                    {selectedRoomForOrders && (
+                      <span className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300 uppercase">
+                        Floor {selectedRoomForOrders.floor}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
+                    <span>
+                      {selectedRoomForOrders
+                        ? (selectedRoomForOrders.roomTypeName || 'Room')
+                        : 'Today’s active & settled room orders'}
+                    </span>
+                    {selectedRoomForOrders?.activeGuest?.guestName && (
+                      <>
+                        <span className="text-slate-600">•</span>
+                        <span className="text-emerald-300 font-semibold">
+                          Guest: {selectedRoomForOrders.activeGuest.guestName}
+                        </span>
+                      </>
+                    )}
+                    <span className="text-slate-600">•</span>
+                    <span className="text-amber-300 font-bold">
+                      {modalOrders.length} Order{modalOrders.length !== 1 ? 's' : ''}
+                    </span>
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={closeRoomOrdersModal}
+                  aria-label="Close room orders modal"
+                  className="w-8 h-8 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition-colors shrink-0 cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {/* 3-Card Billing Summary + Tabs (for single room view) */}
+              {selectedRoomForOrders && (
+                <div className="px-5 pt-4 pb-3 border-b border-white/10 bg-[#0a1120] space-y-3">
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
+                      <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">
+                        Room Bill
+                      </p>
+                      <p className="text-sm sm:text-base font-black text-white tabular-nums mt-0.5">
+                        ₹{roomOnlyBill.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                      </p>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25">
+                      <p className="text-[9px] font-black uppercase tracking-wider text-amber-300">
+                        Restaurant
+                      </p>
+                      <p className="text-sm sm:text-base font-black text-amber-200 tabular-nums mt-0.5">
+                        ₹{restaurantBill.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                      </p>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+                      <p className="text-[9px] font-black uppercase tracking-wider text-emerald-300">
+                        Combined Total
+                      </p>
+                      <p className="text-sm sm:text-base font-black text-white tabular-nums mt-0.5">
+                        ₹{combinedGrandTotal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => setModalTab('ORDERS')}
+                      className={`flex-1 h-8 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                        modalTab === 'ORDERS'
+                          ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Restaurant Orders ({modalOrders.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setModalTab('BILLING')}
+                      className={`flex-1 h-8 rounded-lg text-[10.5px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                        modalTab === 'BILLING'
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      Room &amp; Total Bill
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Modal Body: Orders List or Room & Total Bill */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
+                {selectedRoomForOrders && modalTab === 'BILLING' ? (
+                  <div className="space-y-3.5">
+                    {folioLoading ? (
+                      <div className="py-10 text-center text-xs font-bold text-slate-400">
+                        Loading room folio &amp; billing breakdown...
+                      </div>
+                    ) : (
+                      <>
+                        <div className="rounded-2xl bg-[#090f1c] border border-slate-800 p-4 space-y-2.5 text-xs">
+                          <div className="flex items-center justify-between text-slate-300">
+                            <span>Room / Stay Charges</span>
+                            <span className="font-bold text-white tabular-nums">
+                              ₹{roomOnlyBill.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-slate-300">
+                            <span>Restaurant / Room Service ({modalOrders.length} orders)</span>
+                            <span className="font-bold text-amber-300 tabular-nums">
+                              ₹{restaurantBill.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between pt-2 border-t border-white/10 text-sm font-black text-white">
+                            <span>Combined Grand Total</span>
+                            <span className="tabular-nums">
+                              ₹{combinedGrandTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                          {totalPaid > 0 && (
+                            <div className="flex items-center justify-between text-emerald-400">
+                              <span>Payments / Advance Received</span>
+                              <span className="font-bold tabular-nums">
+                                - ₹{totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                              </span>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between pt-2 border-t border-white/10 text-xs font-black text-emerald-300">
+                            <span>Net Balance Due</span>
+                            <span className="tabular-nums text-sm">
+                              ₹{netDueBalance.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                        </div>
+
+                        {folioBillingData?.transactions && folioBillingData.transactions.length > 0 && (
+                          <div className="rounded-2xl bg-[#090f1c] border border-slate-800 p-4 space-y-2">
+                            <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                              Folio Transactions
+                            </p>
+                            <div className="divide-y divide-white/5">
+                              {folioBillingData.transactions.slice(0, 8).map((txn) => (
+                                <div key={txn.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-slate-200 truncate">
+                                      {txn.description || txn.sourceModule || 'Charge'}
+                                    </p>
+                                    {txn.txnDate && (
+                                      <p className="text-[10px] text-slate-500">
+                                        {new Date(txn.txnDate).toLocaleDateString('en-IN', {
+                                          day: '2-digit',
+                                          month: 'short',
+                                        })}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <span
+                                    className={`font-bold tabular-nums shrink-0 ${
+                                      Number(txn.creditAmount) > 0 ? 'text-emerald-400' : 'text-slate-200'
+                                    }`}
+                                  >
+                                    {Number(txn.creditAmount) > 0
+                                      ? `-₹${Number(txn.creditAmount).toLocaleString('en-IN')}`
+                                      : `₹${Number(txn.debitAmount || 0).toLocaleString('en-IN')}`}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                ) : modalOrders.length === 0 ? (
+                  <div className="py-12 text-center text-slate-400">
+                    <Receipt size={36} className="mx-auto mb-2 text-slate-600" />
+                    <p className="text-sm font-bold text-slate-300">No orders found for this room</p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Place a new order using the button below.
+                    </p>
+                  </div>
+                ) : (
+                  modalOrders.map((order) => (
+                    <div
+                      key={order.id}
+                      className="rounded-2xl bg-[#090f1c] border border-slate-800 p-4 space-y-3"
+                    >
+                      {/* Order Header */}
+                      <div className="flex items-start justify-between gap-2 flex-wrap">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {!selectedRoomForOrders && (order.roomNumber || order.tableNo) && (
+                              <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[10px] font-black text-amber-300 uppercase tracking-wider">
+                                Room {order.roomNumber || order.tableNo?.replace(/^Room\s*/i, '')}
+                              </span>
+                            )}
+                            <span className="text-sm font-black text-white font-mono">
+                              #{order.orderNo}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-md border text-[10px] font-black uppercase tracking-wider ${getStatusStyle(order.status)}`}>
+                              {order.status.replace(/_/g, ' ')}
+                            </span>
+                            {order.postedToFolio && (
+                              <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/25 text-[10px] font-bold text-emerald-400">
+                                Folio Linked
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                            <Clock size={11} className="text-slate-500" />
+                            <span>
+                              {new Date(order.createdAt).toLocaleString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                            {order.guestName && (
+                              <>
+                                <span className="text-slate-600">•</span>
+                                <span>{order.guestName}</span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="text-right">
+                          <p className="text-base font-black text-white tabular-nums">
+                            ₹{(Number(order.totalAmount) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                          </p>
+                          <p className="text-[10px] font-semibold text-slate-500">
+                            {order.items.reduce((acc, item) => acc + (item.qty || 0), 0)} item(s)
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Order Items */}
+                      <div className="rounded-xl bg-slate-900/70 border border-white/5 divide-y divide-white/5">
+                        {order.items.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-black text-[10px] tabular-nums shrink-0">
+                                  {item.qty}×
+                                </span>
+                                <span className="font-semibold text-slate-200 truncate">
+                                  {item.name}
+                                </span>
+                              </div>
+                              {item.note && (
+                                <p className="text-[10px] text-amber-300/80 mt-0.5 pl-7">
+                                  Note: {item.note}
+                                </p>
+                              )}
+                            </div>
+                            <span className="font-bold text-slate-300 tabular-nums shrink-0">
+                              ₹{(Number(item.lineTotal) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Special Note & Breakdown */}
+                      {(order.specialNote || order.taxAmount > 0) && (
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 pt-0.5 flex-wrap">
+                          {order.specialNote ? (
+                            <span className="text-amber-300/90">
+                              Note: {order.specialNote}
+                            </span>
+                          ) : <span />}
+                          {order.taxAmount > 0 && (
+                            <span className="text-slate-400 tabular-nums">
+                              Subtotal ₹{order.subtotal.toFixed(0)} + Tax ₹{order.taxAmount.toFixed(0)}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-t border-white/10 bg-[#090f1c]">
+                <button
+                  type="button"
+                  onClick={closeRoomOrdersModal}
+                  className="h-9 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition-colors cursor-pointer"
+                >
+                  Close
+                </button>
+                {selectedRoomForOrders && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetRoom = selectedRoomForOrders;
+                      closeRoomOrdersModal();
+                      handleSelectRoom(targetRoom);
+                    }}
+                    className="h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow-lg shadow-indigo-600/30 transition-all cursor-pointer"
+                  >
+                    <Plus size={14} />
+                    <span>Add New Order</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+      </dialog>
     </div>
   );
 }

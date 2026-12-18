@@ -440,6 +440,7 @@ export default function PurchasingPage() {
           assignedStaffPhone: data.assignedStaffPhone || null,
           status: data.receiveImmediately ? 'DELIVERED' : 'PENDING',
           autoReceive: data.receiveImmediately,
+          sendWhatsApp: data.sendWhatsAppImmediately,
           items: data.items.map((i) => ({
             name: i.name,
             category: i.category || 'Kitchen & F&B',
@@ -472,28 +473,34 @@ export default function PurchasingPage() {
 
       // Auto-dispatch via WhatsApp if requested
       if (data.sendWhatsAppImmediately) {
-        const orderNo = newOrder.orderNo || `PO-${newOrder.id.substring(0, 6)}`;
-        openWhatsAppPO({
-          hotelName,
-          hotelPhone,
-          poNumber: orderNo,
-          orderDate: new Date().toISOString().split('T')[0],
-          expectedDate: data.expectedDate,
-          vendorName: data.vendorName,
-          vendorPhone: data.vendorPhone,
-          assignedStaffName: data.assignedStaffName,
-          assignedStaffPhone: data.assignedStaffPhone,
-          items: data.items.map((i) => ({
-            name: i.name,
-            description: i.description,
-            quantity: Number(i.qty) || 1,
-            unit: i.unit,
-            unitPrice: Number(i.price) || 0,
-          })),
-          totalAmount: data.totalAmount,
-          notes: data.notes,
-        });
-        toast.success(`WhatsApp opened for ${data.vendorName}`);
+        if (newOrder.whatsappStatus?.success) {
+          toast.success(`Purchase Order sent to ${data.vendorName} via WhatsApp!`);
+        } else if (newOrder.whatsappStatus?.disabledByHotel) {
+          toast.info('Purchase Order WhatsApp is turned OFF in /hotel/messages');
+        } else {
+          const orderNo = newOrder.orderNo || `PO-${newOrder.id.substring(0, 6)}`;
+          openWhatsAppPO({
+            hotelName,
+            hotelPhone,
+            poNumber: orderNo,
+            orderDate: new Date().toISOString().split('T')[0],
+            expectedDate: data.expectedDate,
+            vendorName: data.vendorName,
+            vendorPhone: data.vendorPhone,
+            assignedStaffName: data.assignedStaffName,
+            assignedStaffPhone: data.assignedStaffPhone,
+            items: data.items.map((i) => ({
+              name: i.name,
+              description: i.description,
+              quantity: Number(i.qty) || 1,
+              unit: i.unit,
+              unitPrice: Number(i.price) || 0,
+            })),
+            totalAmount: data.totalAmount,
+            notes: data.notes,
+          });
+          toast.success(`WhatsApp opened for ${data.vendorName}`);
+        }
       }
 
       fetchData();
@@ -571,6 +578,7 @@ export default function PurchasingPage() {
           comments: data.notes,
           status: data.receiveImmediately ? 'DELIVERED' : 'PENDING',
           autoReceive: data.receiveImmediately,
+          sendWhatsApp: data.sendWhatsAppImmediately,
           assignedStaffName: data.assignToKitchenRunner ? 'Kitchen Runner' : null,
           items: data.items.map((i) => ({
             name: i.name,
@@ -591,23 +599,29 @@ export default function PurchasingPage() {
       }
 
       if (data.sendWhatsAppImmediately) {
-        const orderNo = json.orderNo || `PO-${json.id ? json.id.substring(0, 6) : 'NEW'}`;
-        openWhatsAppPO({
-          hotelName,
-          hotelPhone,
-          poNumber: orderNo,
-          orderDate: new Date().toISOString().split('T')[0],
-          vendorName: data.vendorName,
-          vendorPhone: data.vendorPhone,
-          items: data.items.map((i) => ({
-            name: i.name,
-            quantity: Number(i.qty) || 1,
-            unit: i.unit,
-            unitPrice: Number(i.price) || 0,
-          })),
-          totalAmount: data.totalAmount,
-          notes: data.notes,
-        });
+        if (json.whatsappStatus?.success) {
+          toast.success(`Purchase Order sent to ${data.vendorName} via WhatsApp!`);
+        } else if (json.whatsappStatus?.disabledByHotel) {
+          toast.info('Purchase Order WhatsApp is turned OFF in /hotel/messages');
+        } else {
+          const orderNo = json.orderNo || `PO-${json.id ? json.id.substring(0, 6) : 'NEW'}`;
+          openWhatsAppPO({
+            hotelName,
+            hotelPhone,
+            poNumber: orderNo,
+            orderDate: new Date().toISOString().split('T')[0],
+            vendorName: data.vendorName,
+            vendorPhone: data.vendorPhone,
+            items: data.items.map((i) => ({
+              name: i.name,
+              quantity: Number(i.qty) || 1,
+              unit: i.unit,
+              unitPrice: Number(i.price) || 0,
+            })),
+            totalAmount: data.totalAmount,
+            notes: data.notes,
+          });
+        }
       }
 
       fetchData();

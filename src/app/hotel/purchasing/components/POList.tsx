@@ -16,7 +16,8 @@ import {
   Layers,
   ArrowRight
 } from 'lucide-react';
-import { openWhatsAppPO } from '@/lib/whatsapp-po';
+import { openWhatsAppPO, sendPOToVendorWhatsApp } from '@/lib/whatsapp-po';
+import { toast } from 'sonner';
 import type { DetailedPO } from './PODetailsModal';
 
 const STATUS_STYLE: Record<string, string> = {
@@ -248,8 +249,8 @@ export function POList({
                       {/* WhatsApp Button */}
                       <button
                         type="button"
-                        onClick={() => {
-                          openWhatsAppPO({
+                        onClick={async () => {
+                          const res = await sendPOToVendorWhatsApp(po.id, {
                             hotelName: po.hotelName || 'Hotel Grand',
                             poNumber: po.poNumber,
                             orderDate: po.createdAt,
@@ -262,6 +263,11 @@ export function POList({
                             assignedStaffName: po.assignedStaffName,
                             assignedStaffPhone: po.assignedStaffPhone,
                           });
+                          if (res.sentViaMeta) {
+                            toast.success(`Purchase Order sent to ${po.vendor} on WhatsApp!`);
+                          } else if (res.disabledByHotel) {
+                            toast.info('Purchase Order WhatsApp is turned OFF in /hotel/messages');
+                          }
                         }}
                         className="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/30 font-bold text-[11px] flex items-center gap-1 transition shadow-sm"
                         title="Send PO details via WhatsApp"

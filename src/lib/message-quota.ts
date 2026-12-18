@@ -424,6 +424,7 @@ export type MessageTriggerKey =
   | 'orderBillReceipt'
   | 'orderStatusUpdates'
   | 'agentInvoice'
+  | 'purchaseOrderVendor'
   | 'marketingOffers'
   | 'birthdayWishes';
 
@@ -434,6 +435,7 @@ export const DEFAULT_MESSAGE_TRIGGERS: HotelMessageTriggers = {
   orderBillReceipt: true,
   orderStatusUpdates: true,
   agentInvoice: true,
+  purchaseOrderVendor: true,
   marketingOffers: true,
   birthdayWishes: true,
 };
@@ -469,6 +471,12 @@ export const MESSAGE_TRIGGER_DEFINITIONS: Array<{
     category: 'UTILITY',
   },
   {
+    key: 'purchaseOrderVendor',
+    label: 'Purchase Order to Vendor',
+    description: 'Send WhatsApp Purchase Order (hotel_purchase_order template) to vendors with hotel address and items.',
+    category: 'UTILITY',
+  },
+  {
     key: 'marketingOffers',
     label: 'Marketing Offers & Bulk Campaigns',
     description: 'Send promotional offers, discount messages, and marketing broadcasts to guests.',
@@ -498,6 +506,7 @@ export async function getHotelMessageTriggers(organizationId: string): Promise<H
       orderBillReceipt: parsed.orderBillReceipt !== false,
       orderStatusUpdates: parsed.orderStatusUpdates !== false,
       agentInvoice: parsed.agentInvoice !== false,
+      purchaseOrderVendor: parsed.purchaseOrderVendor !== false,
       marketingOffers: parsed.marketingOffers !== false,
       birthdayWishes: parsed.birthdayWishes !== false,
     };
@@ -516,6 +525,7 @@ export async function saveHotelMessageTriggers(
     orderBillReceipt: triggers.orderBillReceipt ?? current.orderBillReceipt,
     orderStatusUpdates: triggers.orderStatusUpdates ?? current.orderStatusUpdates,
     agentInvoice: triggers.agentInvoice ?? current.agentInvoice,
+    purchaseOrderVendor: triggers.purchaseOrderVendor ?? current.purchaseOrderVendor,
     marketingOffers: triggers.marketingOffers ?? current.marketingOffers,
     birthdayWishes: triggers.birthdayWishes ?? current.birthdayWishes,
   };

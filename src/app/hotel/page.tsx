@@ -152,7 +152,7 @@ function RestaurantPosWorkspace({ restaurantCode }: { restaurantCode: string | n
     { id: 'ALL', label: 'All POS Pages', count: 32 },
     { id: 'STATIONS', label: '⚡ Workstations', count: 6 },
     { id: 'ORDERS', label: '🛎️ Orders & KOTs', count: 6 },
-    { id: 'DISPLAYS', label: '📺 Live Displays', count: 7 },
+    { id: 'DISPLAYS', label: '📺 Live Displays', count: 6 },
     { id: 'MENU', label: '📋 Menu & Floor', count: 8 },
     { id: 'BILLING', label: '💳 Billing & Staff', count: 5 },
   ];
@@ -719,7 +719,7 @@ function RestaurantPosWorkspace({ restaurantCode }: { restaurantCode: string | n
                   Live Displays &amp; Kitchen Monitoring
                 </span>
               </div>
-              <span className="text-[9px] text-slate-500 font-bold">7 Screens</span>
+              <span className="text-[9px] text-slate-500 font-bold">6 Screens</span>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <Link
@@ -756,20 +756,6 @@ function RestaurantPosWorkspace({ restaurantCode }: { restaurantCode: string | n
                     Kitchen Staff App
                   </span>
                   <span className="text-[9px] text-slate-500">Chef KDS Portal</span>
-                </div>
-              </Link>
-              <Link
-                href="/hotel/pos/kitchen-display"
-                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/60 transition-all group"
-              >
-                <div className="w-8 h-8 rounded-lg bg-rose-500/15 flex items-center justify-center text-rose-400 group-hover:scale-110 transition-transform">
-                  <ChefHat size={15} />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                    Kitchen Display
-                  </span>
-                  <span className="text-[9px] text-slate-500">KDS Screen</span>
                 </div>
               </Link>
 
@@ -2329,7 +2315,7 @@ export default function HotelDashboard() {
           </div>
         </div>
       )}
-      {/* ── Restaurant Order Picker Modal (Take Away / Dine In) ── */}
+      {/* ── Restaurant Order Picker Modal (Room Order / Dine In) ── */}
       {showRestaurantOrderModal && (
         <div
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
@@ -2359,18 +2345,18 @@ export default function HotelDashboard() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Take Away -> /hotel/pos/billing */}
+              {/* Room Order -> /hotel/pos/room-orders */}
               <Link
-                href="/hotel/pos/billing"
+                href="/hotel/pos/room-orders"
                 onClick={() => setShowRestaurantOrderModal(false)}
                 className="group flex flex-col items-center justify-center gap-3 p-5 rounded-2xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/35 hover:border-amber-400 transition-all duration-200 text-center active:scale-95"
               >
                 <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300 group-hover:scale-110 transition-transform">
-                  <ShoppingBag size={24} />
+                  <BedDouble size={24} />
                 </div>
                 <div>
-                  <p className="text-sm font-black text-white">Take Away</p>
-                  <p className="text-[11px] text-amber-200/75 mt-0.5">Direct POS Billing &amp; Parcel</p>
+                  <p className="text-sm font-black text-white">Room Order</p>
+                  <p className="text-[11px] text-amber-200/75 mt-0.5">Select Room &amp; Room Service</p>
                 </div>
               </Link>
 

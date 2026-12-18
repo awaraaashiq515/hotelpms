@@ -100,6 +100,7 @@ export async function GET(request: NextRequest) {
         ...(createdAtFilter ? { createdAt: createdAtFilter } : {}),
         OR: [
           { orderType: 'ROOM_SERVICE' },
+          { roomId: { not: null } },
           { tableNo: { contains: 'Room' } },
           { deliveryInstructions: { contains: 'ROOM:' } },
           { deliveryInstructions: { contains: 'SERVE_TIME' } },
@@ -131,6 +132,7 @@ export async function GET(request: NextRequest) {
       return {
         id: o.id,
         orderNo: o.orderNo || o.id.slice(-6).toUpperCase(),
+        roomId: o.roomId || null,
         roomNumber: extractRoomFromInstructions(o.deliveryInstructions, o.tableNo),
         guestName: o.guest ? `${o.guest.firstName} ${o.guest.lastName || ''}`.trim() : null,
         orderType: o.orderType || 'ROOM_SERVICE',

@@ -85,6 +85,23 @@ export function generatePOMessageText(payload: POWhatsAppPayload): string {
 }
 
 /**
+ * Format PO items into a single-line comma-separated string for Meta WhatsApp template parameter {{5}}
+ * (Meta Cloud API rejects newlines/tabs inside template parameters).
+ */
+export function formatPOItemsForTemplate(items: POWhatsAppItem[]): string {
+  const formatted = (items || [])
+    .map((item) => {
+      const name = String(item.name || 'Item').replace(/[\r\n\t]+/g, ' ').trim();
+      const qty = item.quantity ?? 1;
+      const unit = String(item.unit || 'units').replace(/[\r\n\t]+/g, ' ').trim();
+      return `${name} ${qty} ${unit}`;
+    })
+    .filter(Boolean)
+    .join(', ');
+  return (formatted || 'Purchase Items').slice(0, 900);
+}
+
+/**
  * Open WhatsApp Web / Mobile with the pre-filled Purchase Order message
  */
 export function openWhatsAppPO(payload: POWhatsAppPayload): boolean {
@@ -105,4 +122,35 @@ export function openWhatsAppPO(payload: POWhatsAppPayload): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * Dispatch Purchase Order via Meta WhatsApp Cloud API first (respecting /hotel/messages toggle),
+ * falling back to manual wa.me link if Meta API is not configured or template is pending.
+ */
+export async function sendPOToVendorWhatsApp(
+  orderId: string | undefined,
+  fallbackPayload: POWhatsAppPayload
+): Promise<{ sentViaMeta: boolean; disabledByHotel?: boolean; fellBackToManual?: boolean; error?: string }> {
+  if (orderId) {
+    try {
+      const res = await fetch('/api/b2b/orders/whatsapp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data?.success) {
+        return { sentViaMeta: true };
+      }
+      if (data?.disabledByHotel) {
+        return { sentViaMeta: false, disabledByHotel: true, error: data.error };
+      }
+    } catch {
+      // Fall back to manual wa.me link
+    }
+  }
+
+  openWhatsAppPO(fallbackPayload);
+  return { sentViaMeta: false, fellBackToManual: true };
 }

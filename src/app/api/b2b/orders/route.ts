@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { syncOrderToInventory } from '@/lib/b2b-inventory-sync';
+import { dispatchPurchaseOrderWhatsApp } from '@/lib/b2b-po-whatsapp';
 
 // Place a new B2B Order
 export async function POST(request: Request) {
@@ -19,6 +20,7 @@ export async function POST(request: Request) {
       assignedStaffPhone,
       status: requestedStatus,
       autoReceive,
+      sendWhatsApp,
     } = body;
 
     if (!propertyId || !supplierId || !items || items.length === 0) {
@@ -134,7 +136,16 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json(order);
+    // Dispatch Meta WhatsApp PO template if requested (and not an instant walk-in receipt)
+    let whatsappStatus: any = null;
+    if (sendWhatsApp === true && !isInstantDelivery) {
+      whatsappStatus = await dispatchPurchaseOrderWhatsApp(order.id).catch((err) => ({
+        success: false,
+        error: err?.message || 'WhatsApp dispatch failed',
+      }));
+    }
+
+    return NextResponse.json({ ...order, whatsappStatus });
   } catch (error) {
     console.error('Place B2B Order Error:', error);
     return NextResponse.json({ error: 'Failed to place order' }, { status: 500 });
@@ -163,7 +174,16 @@ export async function GET(request: Request) {
           property: true
         }
       });
-      return NextResponse.json(order);
+      // Dispatch Meta WhatsApp PO template if requested (and not an instant walk-in receipt)
+    let whatsappStatus: any = null;
+    if (sendWhatsApp === true && !isInstantDelivery) {
+      whatsappStatus = await dispatchPurchaseOrderWhatsApp(order.id).catch((err) => ({
+        success: false,
+        error: err?.message || 'WhatsApp dispatch failed',
+      }));
+    }
+
+    return NextResponse.json({ ...order, whatsappStatus });
     }
 
     const orders = await prisma.b2BOrder.findMany({

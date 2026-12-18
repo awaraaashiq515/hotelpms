@@ -18,7 +18,8 @@ import {
   AlertCircle,
   User
 } from 'lucide-react';
-import { openWhatsAppPO } from '@/lib/whatsapp-po';
+import { sendPOToVendorWhatsApp } from '@/lib/whatsapp-po';
+import { toast } from 'sonner';
 
 export interface POItemDetail {
   id?: string;
@@ -89,8 +90,8 @@ export const PODetailsModal: React.FC<PODetailsModalProps> = ({
     Boolean(order.notes && order.notes.includes('[ASSIGNED_TO_KITCHEN_RUNNER]')) ||
     Boolean(order.assignedStaffName && order.assignedStaffName.toLowerCase().includes('kitchen'));
 
-  const handleWhatsApp = () => {
-    openWhatsAppPO({
+  const handleWhatsApp = async () => {
+    const res = await sendPOToVendorWhatsApp(order.id, {
       hotelName: order.hotelName || 'Grand Hotel PMS',
       poNumber: order.poNumber,
       orderDate: order.createdAt,
@@ -103,6 +104,11 @@ export const PODetailsModal: React.FC<PODetailsModalProps> = ({
       assignedStaffName: order.assignedStaffName,
       assignedStaffPhone: order.assignedStaffPhone,
     });
+    if (res.sentViaMeta) {
+      toast.success(`Purchase Order sent to ${order.vendor} on WhatsApp!`);
+    } else if (res.disabledByHotel) {
+      toast.info('Purchase Order WhatsApp is turned OFF in /hotel/messages');
+    }
   };
 
   const handlePrint = () => {
