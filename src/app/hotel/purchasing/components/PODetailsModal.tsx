@@ -108,6 +108,8 @@ export const PODetailsModal: React.FC<PODetailsModalProps> = ({
       toast.success(`Purchase Order sent to ${order.vendor} on WhatsApp!`);
     } else if (res.disabledByHotel) {
       toast.info('Purchase Order WhatsApp is turned OFF in /hotel/messages');
+    } else if (res.error) {
+      toast.error(`WhatsApp failed: ${res.error}`);
     }
   };
 
@@ -147,16 +149,6 @@ export const PODetailsModal: React.FC<PODetailsModalProps> = ({
             </button>
 
             <button
-              onClick={handleWhatsApp}
-              type="button"
-              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-emerald-600/30 transition"
-              title="Send to Vendor via WhatsApp"
-            >
-              <MessageCircle size={14} />
-              <span>WhatsApp</span>
-            </button>
-
-            <button
               onClick={onClose}
               type="button"
               className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition"
@@ -191,11 +183,27 @@ export const PODetailsModal: React.FC<PODetailsModalProps> = ({
               <p className="text-[10px] uppercase font-black text-slate-400 tracking-wider">PO Reference</p>
               <p className="text-base font-black font-mono text-cyan-400 print:text-black">{order.poNumber}</p>
               <p className="text-xs text-slate-400 print:text-slate-600 mt-1">
-                Order Date: <span className="font-semibold text-slate-300 print:text-black">{order.createdAt}</span>
+                Order Date:{' '}
+                <span className="font-semibold text-slate-300 print:text-black">
+                  {new Date(order.createdAt).toLocaleString('en-IN', {
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
               </p>
               {order.expectedDate && (
                 <p className="text-xs text-amber-400 print:text-slate-800 font-medium mt-0.5">
-                  Expected Delivery: <span className="font-bold">{order.expectedDate}</span>
+                  Expected Delivery:{' '}
+                  <span className="font-bold">
+                    {new Date(order.expectedDate).toLocaleDateString('en-IN', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                  </span>
                 </p>
               )}
             </div>
@@ -239,17 +247,6 @@ export const PODetailsModal: React.FC<PODetailsModalProps> = ({
                 )}
               </div>
             </div>
-
-            <div className="print:hidden flex items-center gap-2">
-              <button
-                onClick={handleWhatsApp}
-                type="button"
-                className="px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold flex items-center gap-1.5 transition"
-              >
-                <MessageCircle size={14} className="text-emerald-400" />
-                <span>Open WhatsApp</span>
-              </button>
-            </div>
           </div>
 
           {/* Assigned Staff (Runner / Receiver) */}
@@ -286,14 +283,18 @@ export const PODetailsModal: React.FC<PODetailsModalProps> = ({
           {/* Items Table */}
           <div className="rounded-xl border border-slate-800 print:border-black/20 overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-left min-w-[720px]">
+              <table className="w-full text-left">
               <thead>
                 <tr className="bg-slate-800/60 print:bg-slate-100 text-[10px] font-black uppercase text-slate-400 print:text-black border-b border-slate-800 print:border-black/20">
                   <th className="py-2.5 px-3 w-12 text-center">#</th>
                   <th className="py-2.5 px-3">Item Description</th>
                   <th className="py-2.5 px-3 text-right">Quantity</th>
-                  <th className="py-2.5 px-3 text-right">Unit Rate (₹)</th>
-                  <th className="py-2.5 px-3 text-right">Amount (₹)</th>
+                  {order.totalAmount > 0 && (
+                    <>
+                      <th className="py-2.5 px-3 text-right">Unit Rate (₹)</th>
+                      <th className="py-2.5 px-3 text-right">Amount (₹)</th>
+                    </>
+                  )}
                   <th className="py-2.5 px-3 text-center print:hidden">Status</th>
                 </tr>
               </thead>
@@ -318,12 +319,16 @@ export const PODetailsModal: React.FC<PODetailsModalProps> = ({
                       <td className="py-2.5 px-3 text-right font-medium text-slate-300 print:text-black">
                         {item.quantity} {item.unit || 'units'}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-slate-400 print:text-black">
-                        {item.unitPrice && item.unitPrice > 0 ? `₹${item.unitPrice.toLocaleString('en-IN')}` : 'Market Rate'}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-bold font-mono text-cyan-300 print:text-black">
-                        {lineTotal && lineTotal > 0 ? `₹${lineTotal.toLocaleString('en-IN')}` : 'On Bill'}
-                      </td>
+                      {order.totalAmount > 0 && (
+                        <>
+                          <td className="py-2.5 px-3 text-right font-mono text-slate-400 print:text-black">
+                            {item.unitPrice && item.unitPrice > 0 ? `₹${item.unitPrice.toLocaleString('en-IN')}` : 'Market Rate'}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-bold font-mono text-cyan-300 print:text-black">
+                            {lineTotal && lineTotal > 0 ? `₹${lineTotal.toLocaleString('en-IN')}` : 'On Bill'}
+                          </td>
+                        </>
+                      )}
                       <td className="py-2.5 px-3 text-center print:hidden">
                         {order.status === 'DELIVERED' ? (
                           <span className="text-[10px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full font-bold">
@@ -373,16 +378,24 @@ export const PODetailsModal: React.FC<PODetailsModalProps> = ({
                 <span>Total Items:</span>
                 <span className="font-semibold text-slate-200 print:text-black">{order.items.length}</span>
               </div>
-              <div className="flex items-center justify-between text-xs text-slate-400 print:text-black">
-                <span>Subtotal:</span>
-                <span className="font-mono text-slate-200 print:text-black">₹{order.totalAmount.toLocaleString('en-IN')}</span>
-              </div>
-              <div className="pt-2 border-t border-slate-700 print:border-black/20 flex items-center justify-between">
-                <span className="text-sm font-black text-white print:text-black">Grand Total:</span>
-                <span className="text-base font-black font-mono text-cyan-400 print:text-black">
-                  ₹{order.totalAmount.toLocaleString('en-IN')}
-                </span>
-              </div>
+              {order.totalAmount > 0 ? (
+                <>
+                  <div className="flex items-center justify-between text-xs text-slate-400 print:text-black">
+                    <span>Subtotal:</span>
+                    <span className="font-mono text-slate-200 print:text-black">₹{order.totalAmount.toLocaleString('en-IN')}</span>
+                  </div>
+                  <div className="pt-2 border-t border-slate-700 print:border-black/20 flex items-center justify-between">
+                    <span className="text-sm font-black text-white print:text-black">Grand Total:</span>
+                    <span className="text-base font-black font-mono text-cyan-400 print:text-black">
+                      ₹{order.totalAmount.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="pt-2 border-t border-slate-700 print:border-black/20 text-[11px] text-amber-300/90">
+                  Rates &amp; final bill amount to be confirmed by vendor on WhatsApp.
+                </div>
+              )}
             </div>
           </div>
         </div>

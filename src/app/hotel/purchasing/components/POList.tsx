@@ -63,19 +63,18 @@ export function POList({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-slate-800 bg-slate-950/70 text-[10px] font-black text-slate-400 uppercase tracking-wider">
-              <th className="px-4 py-3.5">PO Number & Date</th>
-              <th className="px-4 py-3.5">Vendor & Contact</th>
-              <th className="px-4 py-3.5">Purchased Items & Qty</th>
-              <th className="px-4 py-3.5">Total Amount</th>
-              <th className="px-4 py-3.5">Expected Delivery</th>
-              <th className="px-4 py-3.5">Status & Stock</th>
-              <th className="px-4 py-3.5 text-right">Quick Actions</th>
+              <th className="px-4 py-3.5">PO Number &amp; Date</th>
+              <th className="px-4 py-3.5">Vendor &amp; Contact</th>
+              <th className="px-4 py-3.5">Items Ordered</th>
+              <th className="px-4 py-3.5">Delivery Date</th>
+              <th className="px-4 py-3.5">Status</th>
+              <th className="px-4 py-3.5 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60 text-xs">
             {orders.map((po) => {
-              const isSentOrDraft = po.status === 'DRAFT' || po.status === 'SENT';
-              const isPendingDelivery = po.status === 'SENT' || po.status === 'CONFIRMED';
+              const isSentOrDraft = po.status === 'PENDING' || po.status === 'DRAFT' || po.status === 'SENT';
+              const isPendingDelivery = po.status === 'PENDING' || po.status === 'SENT' || po.status === 'CONFIRMED';
               const isDelivered = po.status === 'DELIVERED';
 
               const isKitchenRunner =
@@ -114,8 +113,13 @@ export function POList({
                         <span className="font-black text-white font-mono block tracking-tight text-xs">
                           {po.poNumber}
                         </span>
-                        <span className="text-[10px] text-slate-400">
-                          {po.createdAt}
+                        <span className="text-[10.5px] text-slate-400 whitespace-nowrap">
+                          {new Date(po.createdAt).toLocaleString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
                         </span>
                       </div>
                     </div>
@@ -153,38 +157,43 @@ export function POList({
 
                   {/* 3. Items with Quantity & Unit */}
                   <td className="px-4 py-4">
-                    <div className="text-slate-300 max-w-[260px]">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-white text-xs">
-                          {po.items.length} item{po.items.length > 1 ? 's' : ''}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                        {po.items
-                          .map((i) => `${i.name} (${i.quantity} ${i.unit || 'units'})`)
-                          .slice(0, 2)
-                          .join(', ')}
-                        {po.items.length > 2 && '...'}
+                    <div className="max-w-[360px] space-y-1.5">
+                      <span className="font-bold text-slate-300 text-[11px] block">
+                        {po.items.length} item{po.items.length > 1 ? 's' : ''}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {po.items.map((i, idx) => (
+                          <span
+                            key={i.id || idx}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-800/90 border border-slate-700/70 text-[11px] text-slate-200"
+                          >
+                            <span className="font-semibold">{i.name}</span>
+                            <span className="text-cyan-300 font-bold">
+                              ({i.quantity} {i.unit || 'units'})
+                            </span>
+                          </span>
+                        ))}
                       </div>
                     </div>
                   </td>
 
-                  {/* 4. Total Amount */}
+                  {/* 4. Expected Delivery */}
                   <td className="px-4 py-4">
-                    <span className="font-black text-white font-mono text-sm">
-                      ₹{po.totalAmount.toLocaleString('en-IN')}
-                    </span>
-                  </td>
-
-                  {/* 5. Expected Delivery */}
-                  <td className="px-4 py-4">
-                    <div className="flex items-center gap-1 text-slate-300">
+                    <div className="flex items-center gap-1 text-slate-300 whitespace-nowrap">
                       <Calendar size={12} className="text-slate-500 shrink-0" />
-                      <span className="text-xs font-medium">{po.expectedDate || 'Immediate / ASAP'}</span>
+                      <span className="text-xs font-medium">
+                        {po.expectedDate
+                          ? new Date(po.expectedDate).toLocaleDateString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                            })
+                          : 'ASAP'}
+                      </span>
                     </div>
                   </td>
 
-                  {/* 6. Status & Procurement Mode */}
+                  {/* 5. Status */}
                   <td className="px-4 py-4">
                     <div className="space-y-1.5">
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -195,17 +204,9 @@ export function POList({
                         >
                           {po.status}
                         </span>
-                        {isDelivered ? (
+                        {isDelivered && (
                           <span className="text-[10px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
-                            <CheckCircle2 size={11} /> Inwarded 📦
-                          </span>
-                        ) : isKitchenRunner ? (
-                          <span className="text-[10px] text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
-                            🏃‍♂️ Kitchen Runner
-                          </span>
-                        ) : (
-                          <span className="text-[10px] text-slate-400 bg-slate-800 px-2 py-0.5 rounded-full font-medium flex items-center gap-1">
-                            <Truck size={10} className="text-slate-400" /> Vendor Delivery
+                            <CheckCircle2 size={11} /> Inwarded
                           </span>
                         )}
                       </div>
@@ -267,6 +268,8 @@ export function POList({
                             toast.success(`Purchase Order sent to ${po.vendor} on WhatsApp!`);
                           } else if (res.disabledByHotel) {
                             toast.info('Purchase Order WhatsApp is turned OFF in /hotel/messages');
+                          } else if (res.error) {
+                            toast.error(`WhatsApp failed: ${res.error}`);
                           }
                         }}
                         className="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/30 font-bold text-[11px] flex items-center gap-1 transition shadow-sm"

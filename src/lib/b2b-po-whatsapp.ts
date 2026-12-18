@@ -68,20 +68,41 @@ export async function dispatchPurchaseOrderWhatsApp(orderId: string) {
     ? new Date(order.deliveryDate).toISOString().split('T')[0]
     : 'As soon as possible';
 
-  const result = await sendMetaWhatsAppTemplate({
+  const templateParams = [
+    hotelName,
+    hotelAddress,
+    poNumber,
+    vendorName,
+    itemsText,
+    expectedDate,
+  ];
+
+  let result = await sendMetaWhatsAppTemplate({
     mobile: vendorPhone,
     templateName: 'hotel_purchase_order',
-    parameters: [
-      hotelName,
-      hotelAddress,
-      poNumber,
-      vendorName,
-      itemsText,
-      expectedDate,
-    ],
+    languageCode: 'en',
+    parameters: templateParams,
     propertyId: order.propertyId,
     trigger: 'purchaseOrderVendor',
   });
+
+  // Retry with en_US if Meta template was registered under English (US)
+  if (
+    !result.success &&
+    !result.disabledByHotel &&
+    !result.quotaExhausted &&
+    typeof result.error === 'string' &&
+    result.error.toLowerCase().includes('translation')
+  ) {
+    result = await sendMetaWhatsAppTemplate({
+      mobile: vendorPhone,
+      templateName: 'hotel_purchase_order',
+      languageCode: 'en_US',
+      parameters: templateParams,
+      propertyId: order.propertyId,
+      trigger: 'purchaseOrderVendor',
+    });
+  }
 
   return result;
 }

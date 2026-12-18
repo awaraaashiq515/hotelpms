@@ -125,32 +125,35 @@ export function openWhatsAppPO(payload: POWhatsAppPayload): boolean {
 }
 
 /**
- * Dispatch Purchase Order via Meta WhatsApp Cloud API first (respecting /hotel/messages toggle),
- * falling back to manual wa.me link if Meta API is not configured or template is pending.
+ * Dispatch Purchase Order via Meta WhatsApp Cloud API (respecting /hotel/messages toggle).
+ * Does NOT auto-open api.whatsapp.com / wa.me tabs; returns exact Meta API status/error.
  */
 export async function sendPOToVendorWhatsApp(
   orderId: string | undefined,
-  fallbackPayload: POWhatsAppPayload
-): Promise<{ sentViaMeta: boolean; disabledByHotel?: boolean; fellBackToManual?: boolean; error?: string }> {
-  if (orderId) {
-    try {
-      const res = await fetch('/api/b2b/orders/whatsapp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (data?.success) {
-        return { sentViaMeta: true };
-      }
-      if (data?.disabledByHotel) {
-        return { sentViaMeta: false, disabledByHotel: true, error: data.error };
-      }
-    } catch {
-      // Fall back to manual wa.me link
-    }
+  _fallbackPayload?: POWhatsAppPayload
+): Promise<{ sentViaMeta: boolean; disabledByHotel?: boolean; error?: string }> {
+  if (!orderId) {
+    return { sentViaMeta: false, error: 'Order ID is missing' };
   }
 
-  openWhatsAppPO(fallbackPayload);
-  return { sentViaMeta: false, fellBackToManual: true };
+  try {
+    const res = await fetch('/api/b2b/orders/whatsapp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data?.success) {
+      return { sentViaMeta: true };
+    }
+    if (data?.disabledByHotel) {
+      return { sentViaMeta: false, disabledByHotel: true, error: data.error };
+    }
+    return { sentViaMeta: false, error: data?.error || 'Failed to send via Meta WhatsApp' };
+  } catch (err: unknown) {
+    return {
+      sentViaMeta: false,
+      error: err instanceof Error ? err.message : 'Network error sending WhatsApp',
+    };
+  }
 }

@@ -30,6 +30,7 @@ import {
   type StaffOption,
   type ProductOption,
 } from './components/PurchaseOrderForm';
+import { SimplePurchaseOrderCard } from './components/SimplePurchaseOrderCard';
 import { PODetailsModal, type DetailedPO } from './components/PODetailsModal';
 import { KitchenRequisitionsList, type KitchenRequisitionItem } from './components/KitchenRequisitionsList';
 import { ShopProcurementHub } from './components/ShopProcurementHub';
@@ -38,7 +39,7 @@ import { toast } from 'sonner';
 
 export default function PurchasingPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'ORDERS' | 'MARKET' | 'KITCHEN_REQS'>('ORDERS');
+  const [activeTab, setActiveTab] = useState<'CREATE' | 'ORDERS' | 'MARKET' | 'KITCHEN_REQS'>('CREATE');
   const [showForm, setShowForm] = useState(false);
   const [selectedPO, setSelectedPO] = useState<DetailedPO | null>(null);
   const [headerActionsTarget, setHeaderActionsTarget] = useState<HTMLElement | null>(null);
@@ -471,35 +472,16 @@ export default function PurchasingPage() {
       setFormInitialNotes('');
       setFormStockRequestIds([]);
 
-      // Auto-dispatch via WhatsApp if requested
+      // Auto-dispatch via Meta WhatsApp Cloud API if requested
       if (data.sendWhatsAppImmediately) {
         if (newOrder.whatsappStatus?.success) {
           toast.success(`Purchase Order sent to ${data.vendorName} via WhatsApp!`);
         } else if (newOrder.whatsappStatus?.disabledByHotel) {
           toast.info('Purchase Order WhatsApp is turned OFF in /hotel/messages');
         } else {
-          const orderNo = newOrder.orderNo || `PO-${newOrder.id.substring(0, 6)}`;
-          openWhatsAppPO({
-            hotelName,
-            hotelPhone,
-            poNumber: orderNo,
-            orderDate: new Date().toISOString().split('T')[0],
-            expectedDate: data.expectedDate,
-            vendorName: data.vendorName,
-            vendorPhone: data.vendorPhone,
-            assignedStaffName: data.assignedStaffName,
-            assignedStaffPhone: data.assignedStaffPhone,
-            items: data.items.map((i) => ({
-              name: i.name,
-              description: i.description,
-              quantity: Number(i.qty) || 1,
-              unit: i.unit,
-              unitPrice: Number(i.price) || 0,
-            })),
-            totalAmount: data.totalAmount,
-            notes: data.notes,
-          });
-          toast.success(`WhatsApp opened for ${data.vendorName}`);
+          toast.error(
+            `WhatsApp Meta API: ${newOrder.whatsappStatus?.error || 'Could not send message'}`
+          );
         }
       }
 
@@ -530,7 +512,7 @@ export default function PurchasingPage() {
     setFormInitialNotes(combinedNotes);
     setFormStockRequestIds(selected.map((s) => s.id));
     setShowForm(true);
-    setActiveTab('ORDERS');
+    setActiveTab('CREATE');
   };
 
   // Quick Shop Order Execution from Shop Hub
@@ -604,23 +586,9 @@ export default function PurchasingPage() {
         } else if (json.whatsappStatus?.disabledByHotel) {
           toast.info('Purchase Order WhatsApp is turned OFF in /hotel/messages');
         } else {
-          const orderNo = json.orderNo || `PO-${json.id ? json.id.substring(0, 6) : 'NEW'}`;
-          openWhatsAppPO({
-            hotelName,
-            hotelPhone,
-            poNumber: orderNo,
-            orderDate: new Date().toISOString().split('T')[0],
-            vendorName: data.vendorName,
-            vendorPhone: data.vendorPhone,
-            items: data.items.map((i) => ({
-              name: i.name,
-              quantity: Number(i.qty) || 1,
-              unit: i.unit,
-              unitPrice: Number(i.price) || 0,
-            })),
-            totalAmount: data.totalAmount,
-            notes: data.notes,
-          });
+          toast.error(
+            `WhatsApp Meta API: ${json.whatsappStatus?.error || 'Could not send message'}`
+          );
         }
       }
 
@@ -664,193 +632,90 @@ export default function PurchasingPage() {
         <Boxes size={13} className="text-cyan-400" />
         <span>Stock Inventory</span>
       </Link>
-
-      <button
-        onClick={() => {
-          setFormInitialItems([]);
-          setFormInitialNotes('');
-          setFormStockRequestIds([]);
-          setShowForm(true);
-        }}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold transition shadow-md shadow-cyan-600/30 active:scale-95 cursor-pointer"
-      >
-        <Plus size={14} />
-        <span>New Purchase Order</span>
-      </button>
     </div>
   );
 
   return (
-    <div className="space-y-3 max-w-[1400px] mx-auto px-2 sm:px-4 pb-16 text-slate-100">
+    <div className="space-y-4 max-w-[1440px] mx-auto px-2 sm:px-4 pb-16 text-slate-100">
       {headerActionsTarget && createPortal(actionButtons, headerActionsTarget)}
 
       {/* ── 1. Clean Compact Header ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-900/90 px-3.5 py-2.5 rounded-xl border border-slate-800 shadow-md">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0">
-            <ShoppingCart size={16} />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-900/90 px-4 py-3 rounded-2xl border border-slate-800 shadow-md">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+            <ShoppingCart size={18} />
           </div>
           <div>
             <h1 className="text-sm sm:text-base font-black text-white tracking-tight leading-tight">
-              Purchasing & Stock Inward
+              Simple Purchasing &amp; Vendor WhatsApp
             </h1>
             <p className="text-[11px] text-slate-400 leading-snug">
-              Create vendor purchase orders, receive incoming inventory, and track kitchen requests.
+              Select or add a vendor, list what items you need, and send directly on WhatsApp.
             </p>
           </div>
         </div>
 
-        {!headerActionsTarget && actionButtons}
-      </div>
-
-      {/* ── 2. Compact Key Metrics Bar ── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-        {/* Total POs */}
-        <div className="rounded-lg px-3 py-2 bg-slate-900/60 border border-slate-800/80 flex items-center justify-between">
-          <div>
-            <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">Total Orders</span>
-            <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-base sm:text-lg font-black text-white font-mono">{totalOrdersCount}</span>
-              <span className="text-[11px] text-slate-400 font-mono">₹{totalOrdersValue.toLocaleString('en-IN')}</span>
-            </div>
-          </div>
-          <div className="w-7 h-7 rounded-md bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0">
-            <FileText size={14} />
-          </div>
-        </div>
-
-        {/* Awaiting Delivery */}
-        <div className="rounded-lg px-3 py-2 bg-amber-950/20 border border-amber-500/20 flex items-center justify-between">
-          <div>
-            <span className="text-[9.5px] font-bold uppercase tracking-wider text-amber-400">Awaiting Delivery</span>
-            <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-base sm:text-lg font-black text-amber-300 font-mono">{pendingOrders.length}</span>
-              <span className="text-[11px] text-amber-400/80 font-mono">₹{totalPendingValue.toLocaleString('en-IN')}</span>
-            </div>
-          </div>
-          <div className="w-7 h-7 rounded-md bg-amber-500/10 text-amber-400 flex items-center justify-center shrink-0">
-            <Clock size={14} />
-          </div>
-        </div>
-
-        {/* Stock Received (Inwarded) */}
-        <div className="rounded-lg px-3 py-2 bg-emerald-950/20 border border-emerald-500/20 flex items-center justify-between">
-          <div>
-            <span className="text-[9.5px] font-bold uppercase tracking-wider text-emerald-400">Stock Received (Inward)</span>
-            <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-base sm:text-lg font-black text-emerald-300 font-mono">{deliveredOrders.length}</span>
-              <span className="text-[11px] text-emerald-400/80 font-mono">₹{totalDeliveredValue.toLocaleString('en-IN')}</span>
-            </div>
-          </div>
-          <div className="w-7 h-7 rounded-md bg-emerald-500/10 text-emerald-400 flex items-center justify-center shrink-0">
-            <CheckCircle2 size={14} />
-          </div>
-        </div>
-
-        {/* Kitchen Indents */}
-        <div
-          onClick={() => setActiveTab('KITCHEN_REQS')}
-          className="rounded-lg px-3 py-2 bg-orange-950/20 border border-orange-500/20 flex items-center justify-between cursor-pointer hover:border-orange-500/40 transition"
-        >
-          <div>
-            <span className="text-[9.5px] font-bold uppercase tracking-wider text-orange-400">Kitchen Indents</span>
-            <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-base sm:text-lg font-black text-orange-300 font-mono">{pendingReqCount}</span>
-              <span className="text-[11px] text-orange-400/80">Awaiting PO</span>
-            </div>
-          </div>
-          <div className="w-7 h-7 rounded-md bg-orange-500/10 text-orange-400 flex items-center justify-center shrink-0">
-            <UtensilsCrossed size={14} />
-          </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setActiveTab('CREATE')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+              activeTab === 'CREATE'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                : 'bg-slate-800/70 text-slate-400 hover:text-white border border-slate-700'
+            }`}
+          >
+            <Plus size={14} />
+            <span>New Order</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('ORDERS')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+              activeTab === 'ORDERS'
+                ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                : 'bg-slate-800/70 text-slate-400 hover:text-white border border-slate-700'
+            }`}
+          >
+            Sent Orders ({orders.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('KITCHEN_REQS')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+              activeTab === 'KITCHEN_REQS'
+                ? 'bg-orange-500/20 text-orange-300 border border-orange-500/40'
+                : 'bg-slate-800/70 text-slate-400 hover:text-white border border-slate-700'
+            }`}
+          >
+            <span>Kitchen Indents</span>
+            {pendingReqCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-orange-500 text-black">
+                {pendingReqCount}
+              </span>
+            )}
+          </button>
+          {!headerActionsTarget && actionButtons}
         </div>
       </div>
 
-      {/* ── 3. Simple Clean Tabs ── */}
-      <div className="flex items-center gap-2 border-b border-slate-800 pb-2">
-        <button
-          onClick={() => setActiveTab('ORDERS')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition cursor-pointer ${
-            activeTab === 'ORDERS'
-              ? 'bg-cyan-500/15 text-cyan-400 border border-cyan-500/40 shadow-sm'
-              : 'text-slate-400 hover:text-white hover:bg-slate-800/40'
-          }`}
-        >
-          <FileText size={15} />
-          <span>Purchase Orders & Inward ({orders.length})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('MARKET')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition cursor-pointer ${
-            activeTab === 'MARKET'
-              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/40 shadow-sm'
-              : 'text-slate-400 hover:text-white hover:bg-slate-800/40'
-          }`}
-        >
-          <Store size={15} />
-          <span>Shop & Market Buying Hub 🏪</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('KITCHEN_REQS')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition cursor-pointer ${
-            activeTab === 'KITCHEN_REQS'
-              ? 'bg-orange-500/15 text-orange-400 border border-orange-500/40 shadow-sm'
-              : 'text-slate-400 hover:text-white hover:bg-slate-800/40'
-          }`}
-        >
-          <UtensilsCrossed size={15} />
-          <span>Kitchen Indents</span>
-          {pendingReqCount > 0 && (
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-orange-500 text-black">
-              {pendingReqCount}
-            </span>
-          )}
-        </button>
-      </div>
-
-      {/* ── 4. Form Drawer (When New PO is clicked) ── */}
-      {showForm && (
-        <div className="rounded-2xl bg-slate-900 border border-cyan-500/50 p-5 shadow-2xl space-y-4 animate-in fade-in">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div>
-              <p className="text-base font-black text-white flex items-center gap-2">
-                <Truck size={18} className="text-cyan-400" />
-                <span>Create Purchase Order</span>
-              </p>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Add items to create a vendor PO or receive stock immediately to your inventory.
-              </p>
-            </div>
-            <button
-              onClick={() => setShowForm(false)}
-              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition cursor-pointer"
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          <PurchaseOrderForm
-            vendors={
-              vendors.length > 0
-                ? vendors
-                : [{ id: 'v_default', name: 'Fresh Vegetables & Grocery Co.', phone: '' }]
-            }
-            staffMembers={staffMembers}
-            stockProducts={stockProducts}
-            initialItems={formInitialItems}
-            initialNotes={formInitialNotes}
-            stockRequestIds={formStockRequestIds}
-            onClose={() => setShowForm(false)}
-            onVendorCreated={(newV) => setVendors((prev) => [newV, ...prev])}
-            onSubmit={handleCreatePO}
-          />
-        </div>
+      {/* ── 2. Tab: CREATE (Full-Width Shop + Products + Vendor + WhatsApp) ── */}
+      {activeTab === 'CREATE' && (
+        <SimplePurchaseOrderCard
+          vendors={vendors}
+          staffMembers={staffMembers}
+          stockProducts={stockProducts}
+          initialItems={formInitialItems}
+          initialNotes={formInitialNotes}
+          stockRequestIds={formStockRequestIds}
+          onVendorCreated={(newV) => setVendors((prev) => [newV, ...prev])}
+          onSubmit={handleCreatePO}
+        />
       )}
 
-      {/* ── 5. Tab View: ORDERS (Clean Default View) ── */}
+      {/* ── 3. Tab: ORDERS (Full-Width Sent Purchase Orders) ── */}
       {activeTab === 'ORDERS' && (
-        <div className="space-y-3.5">
+        <div className="space-y-3">
           {/* Filter Bar */}
           <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-slate-900/60 p-3 rounded-xl border border-slate-800/80">
             {/* Status Tabs */}
