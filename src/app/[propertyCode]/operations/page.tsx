@@ -32,6 +32,7 @@ import {
   PieChart,
   Wine,
   Coffee,
+  Utensils,
   Trophy,
   LayoutDashboard,
   Database,
@@ -348,6 +349,7 @@ export default function OperationsPage() {
 
   const displayActions: DashboardAction[] = [
     { label: 'Kitchen Display',   perm: 'Kitchen Display', icon: Eye,            path: `${p}/kitchen-display`,   feature: 'POS' },
+    { label: 'Meal Display',      perm: 'POS Terminal',    icon: Utensils,       path: `${p}/meal-display`,      feature: 'POS' },
     ...(barPosEnabled ? [{ label: 'Bar Display', perm: 'Kitchen Display', icon: Wine, path: `${p}/bar-display`, feature: 'BARPOS' } as DashboardAction] : []),
     { label: 'Customer Display',  perm: 'POS Terminal',    icon: Monitor,         path: `/order-display`,         feature: 'POS' },
   ];
@@ -358,7 +360,9 @@ export default function OperationsPage() {
     { label: 'Live Dashboard',    icon: Activity,          path: `${p}/restaurantadmin`,   feature: 'POS', roles: ['RESTAURANTS_ADMIN'] },
     { label: 'Orders Control',    perm: 'Orders Control',  icon: ShoppingBag,    path: `${p}/orders`,            feature: 'POS', roles: ['RESTAURANTS_ADMIN', 'SUPER_ADMIN'] },
     { label: 'KOTs List',         perm: 'KOTs',            icon: ClipboardList,  path: `${p}/kots`,              feature: 'POS' },
-    { label: 'Room Orders',       perm: 'POS Terminal',    icon: BedDouble,      path: `${p}/operations/room-service`, feature: 'POS' },
+    { label: 'Room Orders',       perm: 'POS Terminal',    icon: BedDouble,      path: `${p}/room-orders`,       feature: 'POS' },
+    { label: 'Meal Plans & Menu', perm: 'POS Terminal',    icon: Utensils,       path: `${p}/daily-menus`,       feature: 'POS' },
+    { label: 'Meal Plan Grid',    perm: 'POS Terminal',    icon: LayoutGrid,     path: `/hotel/meal-and-service-hub`, feature: 'POS' },
     { label: 'Live Notifications', icon: Bell,             path: `${p}/operations/notifications`, feature: 'POS' },
     { label: 'Table Bookings',    perm: 'Table Bookings',  icon: CalendarDays,   path: `${p}/table-reservations`, feature: 'TABLES', roles: ['POSSYSTEM'] },
     { label: 'Live Occupancy',    perm: 'Table Layout',    icon: Eye,            path: `${p}/operations/occupancy`, feature: 'HMS' },

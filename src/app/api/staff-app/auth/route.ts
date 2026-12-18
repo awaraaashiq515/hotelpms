@@ -63,6 +63,15 @@ function resolveStaffPortalUrl(
   if (combined.includes('CAPTAIN')) {
     return propCode ? `/captain-portal/${propCode}` : '/captain-portal';
   }
+  if (
+    roleUpper === 'POSSYSTEM' ||
+    roleUpper === 'POSUSER' ||
+    roleUpper === 'POS_USER' ||
+    combined.includes('POSSYSTEM') ||
+    combined.includes('RESTAURANT POS')
+  ) {
+    return propertyCode ? `/${propertyCode}/operations` : '/operations';
+  }
   // Waiter, Steward, Staff, etc. → staff-portal
   return propCode ? `/staff-portal/${propCode}` : '/staff-portal';
 }

@@ -94,7 +94,15 @@ interface FolioBillingSummary {
   };
 }
 
-export function RoomOrderFullPageView() {
+export interface RoomOrderFullPageViewProps {
+  basePosPath?: string;
+  backPath?: string;
+}
+
+export function RoomOrderFullPageView({
+  basePosPath = '/hotel/pos',
+  backPath = '/hotel',
+}: RoomOrderFullPageViewProps) {
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);
@@ -347,7 +355,7 @@ export function RoomOrderFullPageView() {
   const handleSelectRoom = (room: RoomOrderItem) => {
     const guestParam = room.activeGuest?.guestName ? `&guestName=${encodeURIComponent(room.activeGuest.guestName)}` : '';
     const bookingParam = room.activeGuest?.reservationId ? `&bookingId=${encodeURIComponent(room.activeGuest.reservationId)}` : '';
-    const targetUrl = `/hotel/pos/billing?type=ROOM_SERVICE&room=${encodeURIComponent(room.roomNumber)}&roomId=${encodeURIComponent(room.id)}${guestParam}${bookingParam}`;
+    const targetUrl = `${basePosPath}/billing?type=ROOM_SERVICE&room=${encodeURIComponent(room.roomNumber)}&roomId=${encodeURIComponent(room.id)}${guestParam}${bookingParam}`;
     router.push(targetUrl);
   };
 
@@ -358,9 +366,9 @@ export function RoomOrderFullPageView() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-4 border-b border-white/10">
         <div className="flex items-start sm:items-center gap-2.5 sm:gap-4">
           <Link
-            href="/hotel"
+            href={backPath}
             className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-slate-900 border border-slate-800 hover:border-slate-700 hover:bg-slate-850 flex items-center justify-center text-slate-300 hover:text-white transition-all shadow-sm shrink-0 active:scale-95"
-            title="Back to Hotel Operations"
+            title="Back"
           >
             <ArrowLeft size={16} className="sm:w-[18px] sm:h-[18px]" />
           </Link>
@@ -399,7 +407,7 @@ export function RoomOrderFullPageView() {
           </button>
 
           <Link
-            href="/hotel/pos/tables"
+            href={`${basePosPath}/tables`}
             className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-[10px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap shrink-0 shadow-sm"
           >
             <LayoutGrid size={13} className="text-amber-400 shrink-0 sm:w-[14px] sm:h-[14px]" />
@@ -407,7 +415,7 @@ export function RoomOrderFullPageView() {
           </Link>
 
           <Link
-            href="/hotel/pos/billing"
+            href={`${basePosPath}/billing`}
             className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-[10px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap shrink-0 shadow-sm"
           >
             <Plus size={13} className="text-emerald-400 shrink-0 sm:w-[14px] sm:h-[14px]" />

@@ -21,11 +21,55 @@ export async function GET(request: NextRequest) {
 
     if (!propertyId) return apiError(new Error('Property ID not found'), 400);
 
+    // If current property is a Restaurant outlet (not a Hotel), resolve the linked Hotel property in the same org
+    let targetHotelPropertyId = propertyId;
+    const currentProperty = await prisma.property
+      .findUnique({
+        where: { id: propertyId },
+        include: { organization: { select: { businessType: true } } },
+      })
+      .catch(() => null);
+
+    if (
+      currentProperty &&
+      !currentProperty.hmsEnabled &&
+      currentProperty.type !== 'HOTEL' &&
+      session.organizationId &&
+      currentProperty.organization?.businessType !== 'BOTH_SEPARATE'
+    ) {
+      const orgHotels = await prisma.property.findMany({
+        where: {
+          organizationId: session.organizationId,
+          OR: [{ hmsEnabled: true }, { type: 'HOTEL' }],
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      const matchedHotel =
+        orgHotels.find(
+          (h) =>
+            currentProperty.city &&
+            h.city &&
+            h.city.toLowerCase() === currentProperty.city.toLowerCase()
+        ) ||
+        orgHotels.find(
+          (h) =>
+            currentProperty.code &&
+            h.code &&
+            currentProperty.code.toLowerCase().startsWith(h.code.toLowerCase())
+        ) ||
+        orgHotels[0];
+
+      if (matchedHotel) {
+        targetHotelPropertyId = matchedHotel.id;
+      }
+    }
+
     // 1. Get all active check-ins with room, guest and reservation (for meal plan)
     const activeCheckIns = await (prisma as any).checkIn.findMany({
       where: {
         status: 'ACTIVE',
-        room: { propertyId },
+        room: { propertyId: targetHotelPropertyId },
       },
       include: {
         room: {
@@ -56,11 +100,13 @@ export async function GET(request: NextRequest) {
 
     const roomIds: string[] = activeCheckIns.map((ci: any) => ci.roomId);
 
+    const orderPropertyIds = Array.from(new Set([propertyId, targetHotelPropertyId]));
+
     const todayRoomOrders: any[] = roomIds.length
       ? await (prisma as any).posOrder.findMany({
           where: {
             deletedAt: null,
-            propertyId,
+            propertyId: { in: orderPropertyIds },
             roomId: { in: roomIds },
             createdAt: { gte: todayStart, lte: todayEnd },
             status: { notIn: ['CANCELLED'] },

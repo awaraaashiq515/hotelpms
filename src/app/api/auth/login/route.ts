@@ -61,6 +61,9 @@ export async function POST(request: NextRequest) {
                 include: { features: true }
               }
             }
+          },
+          staffMember: {
+            select: { designation: true }
           }
         },
       });
@@ -296,7 +299,7 @@ export async function POST(request: NextRequest) {
       email: user.email,
       roleId: user.roleId,
       role: user.role.name,
-      designation: (user as any).designation ?? null,
+      designation: user.staffMember?.designation ?? (user as any).designation ?? null,
       organizationId: user.organizationId,
       organizationName: user.organization?.name ?? null,
       organizationSlug: user.organization?.name ? slugify(user.organization.name) : null,

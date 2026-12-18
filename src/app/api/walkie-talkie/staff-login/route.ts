@@ -42,11 +42,19 @@ export async function POST(request: Request) {
       const wtToken = await signWTToken(posUser.id, posUser.phone || '')
       const staffDesignation = (posUser as any).staffMember?.designation || (posUser as any).designation || ''
       const userPropCode = (posUser.property?.code || '').toLowerCase()
+      const roleUpper = (posUser.role?.name || '').toUpperCase()
       let portalRedirect: string | null = null
       if (staffDesignation.toLowerCase().includes('housekeeper') || staffDesignation.toLowerCase().includes('housekeeping')) {
         portalRedirect = `/housekeeper-portal/${userPropCode}`
       } else if (staffDesignation.toLowerCase().includes('security')) {
         portalRedirect = `/security-portal/${userPropCode}`
+      } else if (
+        roleUpper === 'POSSYSTEM' ||
+        roleUpper === 'POSUSER' ||
+        roleUpper === 'POS_USER' ||
+        staffDesignation.toLowerCase().includes('restaurant pos')
+      ) {
+        portalRedirect = posUser.property?.code ? `/${posUser.property.code}/operations` : '/operations'
       }
 
       const { passwordHash, twoFactorSecret, twoFactorBackupCodes, ...safeUser } = posUser as any
@@ -170,6 +178,7 @@ export async function POST(request: Request) {
     const staffDesignation = (posUser as any).staffMember?.designation || (posUser as any).designation || ''
     const designation = (staffDesignation || posUser.role?.name || '').toLowerCase()
     const userPropCode = (posUser.property?.code || '').toLowerCase()
+    const roleUpper = (posUser.role?.name || '').toUpperCase()
     let portalRedirect: string | null = null
 
     // Only redirect if designation is specifically housekeeper/housekeeping (and role is not waiter/staff)
@@ -177,6 +186,13 @@ export async function POST(request: Request) {
       portalRedirect = `/housekeeper-portal/${userPropCode}`
     } else if (staffDesignation.toLowerCase().includes('security')) {
       portalRedirect = `/security-portal/${userPropCode}`
+    } else if (
+      roleUpper === 'POSSYSTEM' ||
+      roleUpper === 'POSUSER' ||
+      roleUpper === 'POS_USER' ||
+      designation.includes('restaurant pos')
+    ) {
+      portalRedirect = posUser.property?.code ? `/${posUser.property.code}/operations` : '/operations'
     }
 
     return secureJson({

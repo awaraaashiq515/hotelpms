@@ -25,6 +25,7 @@ interface OrderedItem {
 
 interface RoomMealData {
   checkInId: string;
+  reservationId?: string;
   roomId: string;
   roomNumber: string;
   roomType: string;
@@ -121,7 +122,8 @@ export default function MealDisplayPage() {
   const [filterPlan, setFilterPlan] = useState<string>('ALL');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [expandedRoom, setExpandedRoom] = useState<string | null>(null);
-  const { isOpen } = useSidebar();
+  const [updatingPlanId, setUpdatingPlanId] = useState<string | null>(null);
+  useSidebar();
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fetchData = useCallback(async () => {
@@ -170,12 +172,13 @@ export default function MealDisplayPage() {
   return (
     <div
       style={{
-        minHeight: '100vh',
+        minHeight: '100%',
         background: 'linear-gradient(135deg, #060b14 0%, #0a0f1e 50%, #0c1520 100%)',
         color: '#e2e8f0',
         fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
-        paddingLeft: isOpen ? '240px' : '0',
-        transition: 'padding-left 0.3s ease',
+        width: '100%',
+        borderRadius: '16px',
+        overflow: 'hidden',
       }}
     >
       {/* ── Header ── */}
@@ -254,7 +257,7 @@ export default function MealDisplayPage() {
         )}
 
         {/* Right: clock + refresh */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
           <div style={{ textAlign: 'right' }}>
             <div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#f1f5f9', fontVariantNumeric: 'tabular-nums' }}>
               {currentTime.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}
@@ -423,8 +426,8 @@ export default function MealDisplayPage() {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-              gap: '14px',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
+              gap: '16px',
             }}
           >
             {filteredRooms.map((room) => (
@@ -433,6 +436,23 @@ export default function MealDisplayPage() {
                 room={room}
                 expanded={expandedRoom === room.checkInId}
                 onToggle={() => setExpandedRoom(expandedRoom === room.checkInId ? null : room.checkInId)}
+                updatingPlan={updatingPlanId === room.reservationId}
+                onChangeMealPlan={async (newPlan) => {
+                  if (!room.reservationId) return;
+                  setUpdatingPlanId(room.reservationId);
+                  try {
+                    const res = await fetch('/api/hotel/bookings', {
+                      method: 'PATCH',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ id: room.reservationId, mealPlan: newPlan }),
+                    });
+                    if (res.ok) {
+                      await fetchData();
+                    }
+                  } finally {
+                    setUpdatingPlanId(null);
+                  }
+                }}
               />
             ))}
           </div>
@@ -454,7 +474,19 @@ export default function MealDisplayPage() {
 }
 
 // ─── Room Card (Grid) ────────────────────────────────────────────────────────
-function RoomCard({ room, expanded, onToggle }: { room: RoomMealData; expanded: boolean; onToggle: () => void }) {
+function RoomCard({
+  room,
+  expanded,
+  onToggle,
+  updatingPlan,
+  onChangeMealPlan,
+}: {
+  room: RoomMealData;
+  expanded: boolean;
+  onToggle: () => void;
+  updatingPlan?: boolean;
+  onChangeMealPlan?: (newPlan: string) => void;
+}) {
   const c = MEAL_COLORS[room.mealPlanCode] || MEAL_COLORS['RO'];
 
   return (
@@ -482,7 +514,7 @@ function RoomCard({ room, expanded, onToggle }: { room: RoomMealData; expanded: 
           gap: '10px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
           {/* Room number badge */}
           <div
             style={{
@@ -507,14 +539,18 @@ function RoomCard({ room, expanded, onToggle }: { room: RoomMealData; expanded: 
               </span>
             )}
           </div>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: '0.9rem', color: '#f1f5f9' }}>{room.guestName || 'Guest'}</div>
-            <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '2px' }}>{room.roomType}</div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '4px' }}>
-              <Users size={11} color="#475569" />
-              <span style={{ fontSize: '0.68rem', color: '#475569' }}>{room.pax} Pax</span>
-              <span style={{ color: '#2d3748', fontSize: '0.68rem' }}>·</span>
-              <span style={{ fontSize: '0.68rem', color: '#475569' }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontWeight: 700, fontSize: '0.95rem', color: '#f1f5f9', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {room.guestName || 'Guest'}
+            </div>
+            <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {room.roomType}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', whiteSpace: 'nowrap' }}>
+              <Users size={11} color="#64748b" />
+              <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>{room.pax} Pax</span>
+              <span style={{ color: '#334155', fontSize: '0.7rem' }}>·</span>
+              <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
                 CO: {new Date(room.expectedCheckoutAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
               </span>
             </div>
@@ -563,6 +599,48 @@ function RoomCard({ room, expanded, onToggle }: { room: RoomMealData; expanded: 
           )}
         </div>
       </div>
+
+      {/* Meal Plan Quick Change Bar */}
+      {room.reservationId && onChangeMealPlan && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            padding: '8px 16px',
+            borderBottom: `1px solid ${c.border}`,
+            background: 'rgba(255,255,255,0.02)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+          }}
+        >
+          <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            Meal Plan
+          </span>
+          <select
+            value={room.mealPlanCode}
+            disabled={updatingPlan}
+            onChange={(e) => onChangeMealPlan(e.target.value)}
+            title="Change Guest Meal Plan"
+            style={{
+              background: '#0f172a',
+              color: '#e2e8f0',
+              border: '1px solid rgba(255,255,255,0.15)',
+              borderRadius: '8px',
+              padding: '5px 10px',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            <option value="EP">EP (Room Only)</option>
+            <option value="CP">CP (Breakfast)</option>
+            <option value="MAP">MAP (Half Board)</option>
+            <option value="AP">AP (Full Board)</option>
+            <option value="RO">RO (Room Only)</option>
+          </select>
+        </div>
+      )}
 
       {/* Room Service Summary */}
       <div style={{ padding: '10px 16px 12px' }}>

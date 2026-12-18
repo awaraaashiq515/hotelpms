@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { Search, Plus, Power, Monitor, Clock, History, Bell, Menu, Phone, Lock, X, Wine, AlertTriangle, Music2 } from 'lucide-react';
+import { Search, Plus, Power, Monitor, Clock, History, Bell, Menu, Phone, Lock, X, Wine, AlertTriangle, Music2, BedDouble, Utensils } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useSidebar } from '@/context/sidebar-context';
 import { useTheme } from '@/components/providers/ThemeProvider';
@@ -354,6 +354,28 @@ export const TopNavbar: React.FC = () => {
                 </div>
               )}
             </div>
+          )}
+
+          {property?.restaurantPosEnabled !== false && (
+            <>
+              <Button
+                className="bg-amber-600 hover:bg-amber-700 text-white font-bold h-10 w-10 md:w-auto px-0 md:px-4 rounded-xl shadow-lg shadow-amber-200 dark:shadow-none transition-all uppercase tracking-tighter text-[11px] flex items-center justify-center"
+                onClick={() => router.push(p ? `${p}/room-orders` : '/hotel/pos/room-orders')}
+                title="Room Order"
+              >
+                <BedDouble size={16} className="md:mr-2" />
+                <span className="hidden md:inline">Room Order</span>
+              </Button>
+
+              <Button
+                className="bg-rose-600 hover:bg-rose-700 text-white font-bold h-10 w-10 md:w-auto px-0 md:px-4 rounded-xl shadow-lg shadow-rose-200 dark:shadow-none transition-all uppercase tracking-tighter text-[11px] flex items-center justify-center"
+                onClick={() => router.push(p ? `${p}/meal-display` : '/hotel/pos/meal-display')}
+                title="Meal Plans"
+              >
+                <Utensils size={16} className="md:mr-2" />
+                <span className="hidden md:inline">Meal Plans</span>
+              </Button>
+            </>
           )}
         </div>
 

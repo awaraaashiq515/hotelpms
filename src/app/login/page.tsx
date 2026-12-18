@@ -274,11 +274,16 @@ export default function LoginPage() {
         router.push(propCode ? `/kitchen-portal/${propCode}` : '/kitchen-portal');
       } else if (
         role === 'POSSYSTEM' ||
-        role.toLowerCase().includes('restaurant pos') ||
-        (data.user.designation && data.user.designation.toLowerCase().includes('restaurant pos'))
+        role === 'POSUSER' ||
+        role === 'POS_USER' ||
+        role.toLowerCase().includes('pos') ||
+        (data.user.designation && (
+          data.user.designation.toLowerCase().includes('restaurant pos') ||
+          data.user.designation.toLowerCase().includes('pos')
+        ))
       ) {
         const propCode = data.user.propertyCode;
-        router.push(propCode ? `/${propCode}/billing` : '/operations');
+        router.push(propCode ? `/${propCode}/live-overview` : '/operations');
       } else {
         // All other roles (Waiter, Cook, Staff, etc.) → staff-portal
         const propCode = data.user.propertyCode?.toLowerCase();
