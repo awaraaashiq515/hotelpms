@@ -272,6 +272,24 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next()
   }
 
+  // OrderMint Agent standalone app & auth API bypasses dashboard redirect logic
+  if (pathname.startsWith('/agent-portal') || pathname.startsWith('/api/agent-portal')) {
+    return NextResponse.next()
+  }
+
+  // Block admin/PMS routes when inside the dedicated OrderMint Agent App
+  if (
+    userAgent.includes('OrderMintAgentApp') &&
+    (pathname === '/hotel' ||
+      pathname.startsWith('/hotel/') ||
+      pathname === '/admin' ||
+      pathname.startsWith('/admin/') ||
+      pathname.startsWith('/hoteladmin') ||
+      pathname.startsWith('/restaurantadmin'))
+  ) {
+    return NextResponse.redirect(new URL('/agent-portal', request.url))
+  }
+
   // Block admin/PMS routes when inside the dedicated OrderMint Staff App
   const isStaffAppMode =
     userAgent.includes('OrderMintStaffApp') ||

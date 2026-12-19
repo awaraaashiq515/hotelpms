@@ -97,12 +97,17 @@ interface FolioBillingSummary {
 export interface RoomOrderFullPageViewProps {
   basePosPath?: string;
   backPath?: string;
+  tablesPath?: string;
+  propertyCode?: string;
 }
 
 export function RoomOrderFullPageView({
   basePosPath = '/hotel/pos',
   backPath = '/hotel',
+  tablesPath,
+  propertyCode,
 }: RoomOrderFullPageViewProps) {
+  const resolvedTablesPath = tablesPath || `${basePosPath}/tables`;
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);
@@ -131,20 +136,41 @@ export function RoomOrderFullPageView({
     else setLoading(true);
 
     try {
+      const propertyQuery = propertyCode ? `propertyCode=${encodeURIComponent(propertyCode)}` : '';
+      const boardUrl = propertyQuery ? `/api/hotel/rooms/board?${propertyQuery}` : '/api/hotel/rooms/board';
+      const ordersUrl = `/api/hotel/room-service?date=all&status=PENDING,CONFIRMED,OPEN,PLACED,ACCEPTED,IN_KITCHEN,KOT_RUNNING,PREPARING,IN_PROGRESS,HOLD,BILL_PRINTED,READY,SERVED,COMPLETED,PAID,SETTLED${propertyQuery ? `&${propertyQuery}` : ''}`;
+
       // Fetch rooms board and today's room service orders in parallel
       const [res, ordersRes] = await Promise.all([
-        fetch('/api/hotel/rooms/board'),
-        fetch('/api/hotel/room-service?status=PENDING,CONFIRMED,OPEN,KOT_RUNNING,PREPARING,IN_PROGRESS,READY,SERVED,COMPLETED,PAID,SETTLED')
+        fetch(boardUrl),
+        fetch(ordersUrl)
           .then((r) => r.json())
           .catch(() => ({ success: false, data: [] })),
       ]);
       const data = await res.json();
 
-      if (ordersRes?.success && Array.isArray(ordersRes.data)) {
-        setRoomOrdersList(ordersRes.data);
-      } else if (Array.isArray(ordersRes)) {
-        setRoomOrdersList(ordersRes);
-      }
+      const rawOrders: RoomServiceOrderSummary[] =
+        ordersRes?.success && Array.isArray(ordersRes.data)
+          ? ordersRes.data
+          : Array.isArray(ordersRes)
+            ? ordersRes
+            : [];
+
+      const loadedRooms: RoomOrderItem[] = data.success && data.data?.rooms ? data.data.rooms : [];
+      const occupiedRoomIds = new Set(
+        loadedRooms
+          .filter((r) => r.status === 'OCCUPIED' || Boolean(r.activeGuest))
+          .map((r) => r.id)
+      );
+      const todayStr = new Date().toDateString();
+      const relevantOrders = rawOrders.filter((o) => {
+        const st = (o.status || '').toUpperCase();
+        const isSettled = ['COMPLETED', 'PAID', 'SETTLED'].includes(st);
+        if (!isSettled) return true; // Keep all active/unsettled orders regardless of date
+        if (o.roomId && occupiedRoomIds.has(o.roomId)) return true; // Keep in-house guest stay orders
+        return new Date(o.createdAt).toDateString() === todayStr; // Otherwise today's settled orders
+      });
+      setRoomOrdersList(relevantOrders);
 
       if (data.success && data.data?.rooms) {
         setRooms(data.data.rooms);
@@ -407,7 +433,7 @@ export function RoomOrderFullPageView({
           </button>
 
           <Link
-            href={`${basePosPath}/tables`}
+            href={resolvedTablesPath}
             className="h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-[10px] sm:text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 sm:gap-2 transition-all whitespace-nowrap shrink-0 shadow-sm"
           >
             <LayoutGrid size={13} className="text-amber-400 shrink-0 sm:w-[14px] sm:h-[14px]" />
@@ -617,23 +643,38 @@ export function RoomOrderFullPageView({
         ) : filteredRooms.length === 0 ? (
           <div className="min-h-[400px] flex flex-col items-center justify-center p-8 border border-dashed border-white/10 rounded-3xl text-center bg-[#090e1a]/40">
             <AlertCircle size={44} className="text-slate-600 mb-2" />
-            <h3 className="text-base font-bold text-white">No rooms matched your criteria</h3>
+            <h3 className="text-base font-bold text-white">
+              {rooms.length === 0 ? 'No rooms configured' : 'No rooms matched your criteria'}
+            </h3>
             <p className="text-xs text-slate-400 max-w-sm mt-1">
-              {searchQuery
-                ? `No room or guest matches "${searchQuery}". Please check the spelling or room number.`
-                : 'No rooms match the selected floor or status filters.'}
+              {rooms.length === 0
+                ? 'You can still place a walk-in or counter order without selecting a room.'
+                : searchQuery
+                  ? `No room or guest matches "${searchQuery}". Please check the spelling or room number.`
+                  : 'No rooms match the selected floor or status filters.'}
             </p>
-            <button
-              onClick={() => {
-                setSearchQuery('');
-                setStatusFilter('ALL');
-                setSelectedFloor('ALL');
-                setSelectedRoomType('ALL');
-              }}
-              className="mt-4 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/30"
-            >
-              Reset Filters
-            </button>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+              {rooms.length > 0 && (
+                <button
+                  onClick={() => {
+                    setSearchQuery('');
+                    setStatusFilter('ALL');
+                    setSelectedFloor('ALL');
+                    setSelectedRoomType('ALL');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition-all shadow-md shadow-indigo-600/30"
+                >
+                  Reset Filters
+                </button>
+              )}
+              <Link
+                href={`${basePosPath}/billing`}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-600/30 flex items-center gap-1.5"
+              >
+                <Plus size={14} />
+                <span>Order Without Room (Express Counter)</span>
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 sm:gap-3.5 md:gap-4">

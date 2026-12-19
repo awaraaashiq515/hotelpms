@@ -69,6 +69,7 @@ tsconfig.check.json
 android/keystore.properties
 android/display-keystore.properties
 android/staff-keystore.properties
+android/agent-keystore.properties
 android/local.properties
 
 /backups

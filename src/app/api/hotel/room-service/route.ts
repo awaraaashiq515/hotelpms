@@ -64,6 +64,49 @@ export async function GET(request: NextRequest) {
     if (!resolvedPropertyId) return apiError(new Error('No property context'), 400);
     const propertyIds = [resolvedPropertyId];
 
+    // Include linked Hotel / Restaurant property IDs when organization is attached (not BOTH_SEPARATE)
+    const resolvedProperty = await prisma.property.findUnique({
+      where: { id: resolvedPropertyId },
+      include: { organization: { select: { businessType: true } } },
+    }).catch(() => null);
+
+    if (resolvedProperty && resolvedProperty.organizationId && resolvedProperty.organization?.businessType !== 'BOTH_SEPARATE') {
+      const isHotel = resolvedProperty.hmsEnabled || resolvedProperty.type === 'HOTEL';
+      if (!isHotel) {
+        const orgHotels = await prisma.property.findMany({
+          where: {
+            organizationId: resolvedProperty.organizationId,
+            OR: [{ hmsEnabled: true }, { type: 'HOTEL' }],
+          },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, city: true, code: true },
+        });
+        const matchedHotel =
+          orgHotels.find((h) => resolvedProperty.city && h.city && h.city.toLowerCase() === resolvedProperty.city.toLowerCase()) ||
+          orgHotels.find((h) => resolvedProperty.code && h.code && resolvedProperty.code.toLowerCase().startsWith(h.code.toLowerCase())) ||
+          orgHotels[0];
+        if (matchedHotel && !propertyIds.includes(matchedHotel.id)) {
+          propertyIds.push(matchedHotel.id);
+        }
+      } else {
+        const orgRestaurants = await prisma.property.findMany({
+          where: {
+            organizationId: resolvedProperty.organizationId,
+            hmsEnabled: false,
+            type: { not: 'HOTEL' },
+          },
+          select: { id: true, city: true, code: true },
+        });
+        for (const r of orgRestaurants) {
+          const cityMatch = resolvedProperty.city && r.city && r.city.toLowerCase() === resolvedProperty.city.toLowerCase();
+          const codeMatch = resolvedProperty.code && r.code && r.code.toLowerCase().startsWith(resolvedProperty.code.toLowerCase());
+          if (cityMatch || codeMatch || orgRestaurants.length === 1) {
+            if (!propertyIds.includes(r.id)) propertyIds.push(r.id);
+          }
+        }
+      }
+    }
+
     // Resolve status filter
     let statusFilter: any = undefined;
     if (status) {
@@ -126,14 +169,28 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
+    // Lookup room numbers by roomId as fallback when tableNo / deliveryInstructions don't include it
+    const roomIds = Array.from(new Set(orders.map((o: any) => o.roomId).filter(Boolean))) as string[];
+    const roomMap = new Map<string, string>();
+    if (roomIds.length > 0) {
+      const rooms = await prisma.room.findMany({
+        where: { id: { in: roomIds } },
+        select: { id: true, roomNumber: true },
+      });
+      rooms.forEach((r) => roomMap.set(r.id, r.roomNumber));
+    }
+
     // Shape response into RoomServiceOrder format
     const shaped = orders.map((o: any) => {
       const sm = o.staffMember || o.servedBy?.staffMember;
+      const resolvedRoomNumber =
+        extractRoomFromInstructions(o.deliveryInstructions, o.tableNo) ||
+        (o.roomId ? roomMap.get(o.roomId) || '' : '');
       return {
         id: o.id,
         orderNo: o.orderNo || o.id.slice(-6).toUpperCase(),
         roomId: o.roomId || null,
-        roomNumber: extractRoomFromInstructions(o.deliveryInstructions, o.tableNo),
+        roomNumber: resolvedRoomNumber,
         guestName: o.guest ? `${o.guest.firstName} ${o.guest.lastName || ''}`.trim() : null,
         orderType: o.orderType || 'ROOM_SERVICE',
         tableNo: o.tableNo || null,

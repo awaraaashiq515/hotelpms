@@ -203,6 +203,7 @@ export default function RestaurantPosView({
   const propertyCode = params?.propertyCode as string | undefined;
   const p = isHotelMode ? '/hotel/pos' : (propertyCode ? `/${propertyCode}` : '');
   const tablesPath = isHotelMode ? '/hotel/pos/tables' : `${p}/operations/tables`;
+  const roomOrdersPath = isHotelMode ? '/hotel/pos/room-orders' : `${p}/room-orders`;
   const operationsPath = isHotelMode ? '/hotel' : `${p}/operations`;
   const basePath = terminalMode === 'BAR' ? '/bar-pos' : terminalMode === 'CAFE' ? '/cafe-pos' : '/billing';
   const tableId = searchParams.get('tableId');
@@ -957,7 +958,7 @@ export default function RestaurantPosView({
         fetchActiveOrder();
         fetchAllActiveOrders();
         // Redirect to appropriate operations page
-        router.push(parkingSlotId ? `${p}/operations/parking` : tablesPath);
+        router.push(parkingSlotId ? `${p}/operations/parking` : orderType === 'ROOM_SERVICE' ? roomOrdersPath : tablesPath);
       }
     } catch (err) {
       addToast('error', actionType === 'HOLD' ? 'Failed to hold order' : 'Failed to save order');
@@ -1121,7 +1122,7 @@ export default function RestaurantPosView({
 
         // If showModal is false, it means we want to save and redirect immediately (Save & KOT flow)
         if (!showModal) {
-          router.push(parkingSlotId ? `${p}/operations/parking` : tablesPath);
+          router.push(parkingSlotId ? `${p}/operations/parking` : orderType === 'ROOM_SERVICE' ? roomOrdersPath : tablesPath);
         }
       }
     } catch (err) {
@@ -1316,7 +1317,7 @@ export default function RestaurantPosView({
         // Data for final print is already in billData, but status is now settled
         fetchAllActiveOrders();
 
-        const isTakeawayOrDelivery = orderType === 'PICKUP' || orderType === 'DELIVERY' || (!tableId && !parkingSlotId);
+        const isTakeawayOrDelivery = orderType === 'PICKUP' || orderType === 'DELIVERY' || (!tableId && !parkingSlotId && orderType !== 'ROOM_SERVICE');
         
         if (isTakeawayOrDelivery) {
           // Reset states to prepare for next order
@@ -1336,8 +1337,8 @@ export default function RestaurantPosView({
           // Clear query params by replacing route
           router.replace(`${p}${basePath}`);
         } else {
-          // Immediate redirect to operations for Dine-in
-          router.push(parkingSlotId ? `${p}/operations/parking` : tablesPath);
+          // Immediate redirect to operations for Dine-in / Room Service
+          router.push(parkingSlotId ? `${p}/operations/parking` : orderType === 'ROOM_SERVICE' ? roomOrdersPath : tablesPath);
         }
       } else {
         addToast('error', result.message || 'Settlement failed');
@@ -3727,7 +3728,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
           kot={kotData} 
           onClose={() => {
             setIsKotOpen(false);
-            router.push(tablesPath);
+            router.push(parkingSlotId ? `${p}/operations/parking` : orderType === 'ROOM_SERVICE' ? roomOrdersPath : tablesPath);
           }} 
         />
       )}
@@ -3742,7 +3743,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
             setAutoPrint(false);
             // After successful settlement (not proforma), redirect back to operations or start new order
             if (!isProforma) {
-              const isTakeawayOrDelivery = orderType === 'PICKUP' || orderType === 'DELIVERY' || (!tableId && !parkingSlotId);
+              const isTakeawayOrDelivery = orderType === 'PICKUP' || orderType === 'DELIVERY' || (!tableId && !parkingSlotId && orderType !== 'ROOM_SERVICE');
               if (isTakeawayOrDelivery) {
                 setCart([]);
                 setActiveOrder(null);
@@ -3761,7 +3762,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                 
                 router.replace(`${p}${basePath}`);
               } else {
-                router.push(parkingSlotId ? `${p}/operations/parking` : tablesPath);
+                router.push(parkingSlotId ? `${p}/operations/parking` : orderType === 'ROOM_SERVICE' ? roomOrdersPath : tablesPath);
               }
             }
         }} 

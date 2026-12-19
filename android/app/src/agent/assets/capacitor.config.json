@@ -1,0 +1,15 @@
+{
+	"appId": "com.ordermint.agent",
+	"appName": "OrderMint Agent",
+	"webDir": "public",
+	"server": {
+		"androidScheme": "https",
+		"cleartext": true,
+		"url": "https://ordermintpms.in/agent-portal",
+		"allowNavigation": [
+			"ordermintpms.in",
+			"*.ordermintpms.in"
+		]
+	},
+	"appendUserAgent": "Capacitor OrderMintAgentApp"
+}

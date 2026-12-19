@@ -27,6 +27,7 @@ const posOrderSchema = z.object({
   parkingSlotId: z.string().optional(),
   vehicleNumber: z.string().optional(),
   roomId: z.string().optional(),
+  roomServiceRoomNo: z.string().optional(),
   folioId: z.string().optional(),
   driverId: z.string().nullable().optional(),
   guestId: z.string().nullable().optional(),
@@ -62,7 +63,7 @@ export async function POST(request: NextRequest) {
     // Map PICKUP to TAKEAWAY for compatibility with the billing page
     if (body.orderType === 'PICKUP') body.orderType = 'TAKEAWAY';
     const parsed = posOrderSchema.parse(body)
-    const { items = [], ...parsedData } = parsed;
+    const { items = [], roomServiceRoomNo, ...parsedData } = parsed;
 
     // Auto-fill propertyId from session if not provided
     const propertyId = parsedData.propertyId || session?.propertyId;
@@ -81,8 +82,25 @@ export async function POST(request: NextRequest) {
     const driverId = parsedData.driverId || undefined;
     const deliveryRiderId = isDelivery ? (parsedData.driverId || undefined) : undefined;
 
+    // Resolve tableNo for ROOM_SERVICE orders so room number is always persisted
+    let resolvedTableNo = parsedData.tableNo;
+    if (parsedData.orderType === 'ROOM_SERVICE' && !resolvedTableNo) {
+      if (roomServiceRoomNo) {
+        resolvedTableNo = /^Room\s+/i.test(roomServiceRoomNo) ? roomServiceRoomNo : `Room ${roomServiceRoomNo}`;
+      } else if (parsedData.roomId) {
+        const roomRec = await prisma.room.findUnique({
+          where: { id: parsedData.roomId },
+          select: { roomNumber: true },
+        });
+        if (roomRec?.roomNumber) {
+          resolvedTableNo = `Room ${roomRec.roomNumber}`;
+        }
+      }
+    }
+
     const orderData = {
       ...parsedData,
+      tableNo: resolvedTableNo,
       propertyId,
       outletId,
       driverId,
@@ -287,6 +305,7 @@ export async function POST(request: NextRequest) {
           deliveryLat: orderData.deliveryLat,
           deliveryLng: orderData.deliveryLng,
           staffMemberId: orderData.staffMemberId || undefined,
+          tableNo: orderData.tableNo || undefined,
           roomId: orderData.roomId || undefined,
           folioId: orderData.folioId || undefined,
         }

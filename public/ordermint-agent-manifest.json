@@ -1,0 +1,26 @@
+{
+  "id": "/agent-portal",
+  "name": "OrderMint Agent",
+  "short_name": "OrderMint Agent",
+  "description": "Dedicated Travel Agent Portal App for OrderMint PMS — Room Availability, Bookings & Commissions",
+  "start_url": "/agent-portal",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#060913",
+  "theme_color": "#3ee89e",
+  "icons": [
+    {
+      "src": "/ordermint-agent-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/ordermint-agent-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

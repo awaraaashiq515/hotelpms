@@ -18,6 +18,12 @@ if (staffKeystorePropertiesFile.exists()) {
     staffKeystoreProperties.load(new FileInputStream(staffKeystorePropertiesFile))
 }
 
+def agentKeystorePropertiesFile = rootProject.file("agent-keystore.properties")
+def agentKeystoreProperties = new Properties()
+if (agentKeystorePropertiesFile.exists()) {
+    agentKeystoreProperties.load(new FileInputStream(agentKeystorePropertiesFile))
+}
+
 android {
     namespace = "com.ordermint.pos"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -59,6 +65,14 @@ android {
                 keyPassword staffKeystoreProperties['keyPassword']
             }
         }
+        agentRelease {
+            if (agentKeystorePropertiesFile.exists()) {
+                storeFile file(agentKeystoreProperties['storeFile'])
+                storePassword agentKeystoreProperties['storePassword']
+                keyAlias agentKeystoreProperties['keyAlias']
+                keyPassword agentKeystoreProperties['keyPassword']
+            }
+        }
     }
     flavorDimensions += "app"
     productFlavors {
@@ -80,6 +94,12 @@ android {
             versionCode 4
             versionName "1.3"
         }
+        agent {
+            dimension "app"
+            applicationId "com.ordermint.agent"
+            versionCode 1
+            versionName "1.0"
+        }
     }
     buildTypes {
         release {
@@ -93,6 +113,8 @@ android {
             flavor.signingConfig signingConfigs.displayRelease
         } else if (flavor.name == "staff" && signingConfigs.findByName("staffRelease")) {
             flavor.signingConfig signingConfigs.staffRelease
+        } else if (flavor.name == "agent" && signingConfigs.findByName("agentRelease")) {
+            flavor.signingConfig signingConfigs.agentRelease
         }
     }
     applicationVariants.all { variant ->
@@ -101,6 +123,8 @@ android {
                 outputFileName = "OrderMintLiveDisplay.apk"
             } else if (variant.flavorName == "staff") {
                 outputFileName = "OrderMintStaff.apk"
+            } else if (variant.flavorName == "agent") {
+                outputFileName = "OrderMintAgent.apk"
             } else {
                 outputFileName = "OrderMintPMS.apk"
             }
