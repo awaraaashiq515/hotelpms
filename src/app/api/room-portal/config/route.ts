@@ -1,3 +1,4 @@
+import { guardSession } from '@/lib/api-guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
@@ -107,28 +108,24 @@ export async function GET(request: NextRequest) {
 // PATCH: Admin update config (supports admin session and Bearer token)
 export async function PATCH(request: NextRequest) {
   try {
-    const session = await getSession();
-    const authHeader = request.headers.get('Authorization') || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
-    const cookieSession = request.cookies.get('session')?.value;
-
-    let isAuthorized = !!session || !!cookieSession;
-
-    if (!isAuthorized && token) {
-      const { payload } = await jwtVerify(token, getJwtKey(), { algorithms: ['HS256'] }).catch(() => ({ payload: null }));
-      if (payload && (payload as any).id) isAuthorized = true;
-    }
-
+    // SEC-18: a real staff login for that hotel (or a valid Bearer token for it).
+    // Before, any cookie named "session" — even a made-up value — counted as logged in,
+    // and with no propertyId the first hotel in the database was updated.
     const body = await request.json();
     const { propertyId, id, createdAt, updatedAt, ...rawUpdates } = body;
-
-    let targetPropertyId = propertyId;
-    if (!targetPropertyId && session) {
-      targetPropertyId = (session as any).currentPropertyId || (session as any).propertyId;
-    }
-    if (!targetPropertyId) {
-      const anyProp = await prisma.property.findFirst({ select: { id: true } });
-      if (anyProp) targetPropertyId = anyProp.id;
+    let targetPropertyId: string | null = null;
+    const g = await guardSession({ propertyId: propertyId || null });
+    if (!g.denied) {
+      targetPropertyId = g.propertyId;
+    } else {
+      const authHeader = request.headers.get('Authorization') || '';
+      const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+      const { payload } = token
+        ? await jwtVerify(token, getJwtKey(), { algorithms: ['HS256'] }).catch(() => ({ payload: null as any }))
+        : { payload: null as any };
+      const tokenProp = payload ? String((payload as any).propertyId || '') : '';
+      if (!payload || !(payload as any).id || !tokenProp || (propertyId && propertyId !== tokenProp)) return g.denied;
+      targetPropertyId = tokenProp;
     }
 
     if (!targetPropertyId) {

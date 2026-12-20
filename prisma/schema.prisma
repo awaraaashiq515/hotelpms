@@ -397,6 +397,10 @@ model Guest {
   loyaltyLogs         LoyaltyLog[]
   coupons             Coupon[]
   tipTransactions     TipTransaction[]
+  // PERF-03 (audit 20 Dec 2026)
+  @@index([organizationId, createdAt])
+  @@index([organizationId, email])
+  @@index([organizationId, mobile])
 }
 
 model GuestDocument {
@@ -515,6 +519,10 @@ model Reservation {
   rooms               ReservationRoom[]
 
   @@index([propertyId, deletedAt])
+  // PERF-03 (audit 20 Dec 2026)
+  @@index([propertyId, status, arrivalDate])
+  @@index([propertyId, departureDate])
+  @@index([guestId])
 }
 
 model ReservationRoom {
@@ -593,6 +601,8 @@ model FolioTransaction {
   sacCode      String?
   netAmount    Float
   folio        Folio    @relation(fields: [folioId], references: [id])
+  // PERF-03 (audit 20 Dec 2026)
+  @@index([folioId, txnDate])
 }
 
 model Outlet {
@@ -1454,6 +1464,8 @@ model AuditLog {
   createdAt  DateTime @default(now())
   user       User?    @relation(fields: [userId], references: [id])
   property   Property @relation(fields: [propertyId], references: [id])
+  // PERF-03 (audit 20 Dec 2026)
+  @@index([propertyId, createdAt])
 }
 
 model WebsiteSlider {

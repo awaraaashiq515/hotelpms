@@ -1,3 +1,4 @@
+import { denyBikeVendor, denyAnonymousBike } from '@/lib/bike-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { maskAadhaar } from '@/lib/hotel/security-utils';
@@ -18,6 +19,7 @@ export async function GET(req: NextRequest) {
     if (!vendorId) {
       return NextResponse.json({ success: false, message: 'vendorId is required.' }, { status: 400 });
     }
+    { const __d = await denyBikeVendor(req, vendorId); if (__d) return __d; }
 
     const where: any = { vendorId };
     if (status) where.status = status;
@@ -117,6 +119,7 @@ export async function PATCH(req: NextRequest) {
 
     const booking = await prisma.rentalBikeBooking.findUnique({ where: { id } });
     if (!booking) return NextResponse.json({ success: false, message: 'Booking not found' }, { status: 404 });
+    { const __d = await denyBikeVendor(req, booking.vendorId); if (__d) return __d; }
 
     const data: any = {};
     if (status) data.status = status;

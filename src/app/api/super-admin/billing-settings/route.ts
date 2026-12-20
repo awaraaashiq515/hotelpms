@@ -1,3 +1,4 @@
+import { hasPlaceholderPaymentValues } from '@/lib/payment-settings';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
@@ -9,26 +10,12 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    let settings = await prisma.paymentSetting.findUnique({
+    const settings = await prisma.paymentSetting.findUnique({
       where: { id: 'system' }
     });
 
-    if (!settings) {
-      // Auto-provision with defaults
-      settings = await prisma.paymentSetting.create({
-        data: {
-          id: 'system',
-          upiId: 'pay@ordermint',
-          upiName: 'OrderMint PMS',
-          bankName: 'OrderMint Global Bank',
-          bankAccount: '1200384819283',
-          bankIfsc: 'ORDM0001092',
-          bankSwift: 'ORDMININBB'
-        }
-      });
-    }
-
-    return NextResponse.json({ success: true, data: settings });
+    // PAY-03: no made-up bank/UPI defaults; flag the old placeholder values so the owner replaces them
+    return NextResponse.json({ success: true, data: settings ?? { id: 'system', upiId: '', upiName: '', bankName: '', bankAccount: '', bankIfsc: '', bankSwift: '' }, placeholder: hasPlaceholderPaymentValues(settings) });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message || 'Server error' }, { status: 500 });
   }
@@ -48,20 +35,20 @@ export async function PUT(req: NextRequest) {
       where: { id: 'system' },
       create: {
         id: 'system',
-        upiId: upiId || 'pay@ordermint',
-        upiName: upiName || 'OrderMint PMS',
-        bankName: bankName || 'OrderMint Global Bank',
-        bankAccount: bankAccount || '1200384819283',
-        bankIfsc: bankIfsc || 'ORDM0001092',
-        bankSwift: bankSwift || 'ORDMININBB'
+        upiId: String(upiId ?? '').trim(),
+        upiName: String(upiName ?? '').trim(),
+        bankName: String(bankName ?? '').trim(),
+        bankAccount: String(bankAccount ?? '').trim(),
+        bankIfsc: String(bankIfsc ?? '').trim(),
+        bankSwift: String(bankSwift ?? '').trim()
       },
       update: {
-        upiId: upiId || 'pay@ordermint',
-        upiName: upiName || 'OrderMint PMS',
-        bankName: bankName || 'OrderMint Global Bank',
-        bankAccount: bankAccount || '1200384819283',
-        bankIfsc: bankIfsc || 'ORDM0001092',
-        bankSwift: bankSwift || 'ORDMININBB'
+        upiId: String(upiId ?? '').trim(),
+        upiName: String(upiName ?? '').trim(),
+        bankName: String(bankName ?? '').trim(),
+        bankAccount: String(bankAccount ?? '').trim(),
+        bankIfsc: String(bankIfsc ?? '').trim(),
+        bankSwift: String(bankSwift ?? '').trim()
       }
     });
 

@@ -1,3 +1,5 @@
+import { guardSession } from '@/lib/api-guard';
+import { getSession } from '@/lib/session';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { syncOrderToInventory } from '@/lib/b2b-inventory-sync';
@@ -26,6 +28,9 @@ export async function POST(request: Request) {
     if (!propertyId || !supplierId || !items || items.length === 0) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
+    // SEC-11: only staff of that hotel may place its purchase orders
+    const g = await guardSession({ propertyId });
+    if (g.denied) return g.denied;
 
     const isInstantDelivery = requestedStatus === 'DELIVERED' || autoReceive === true;
     const initialStatus = isInstantDelivery ? 'DELIVERED' : 'PENDING';
@@ -155,6 +160,9 @@ export async function POST(request: Request) {
 // Get orders for a property or supplier
 export async function GET(request: Request) {
   try {
+    // SEC-11: sign-in required (was open to anyone on the internet)
+    const __session = await getSession().catch(() => null);
+    if (!__session) return NextResponse.json({ success: false, error: 'Unauthorized', message: 'Unauthorized' }, { status: 401 });
     const { searchParams } = new URL(request.url);
     const propertyId = searchParams.get('propertyId');
     const supplierId = searchParams.get('supplierId');
@@ -174,16 +182,21 @@ export async function GET(request: Request) {
           property: true
         }
       });
-      // Dispatch Meta WhatsApp PO template if requested (and not an instant walk-in receipt)
-    let whatsappStatus: any = null;
-    if (sendWhatsApp === true && !isInstantDelivery) {
-      whatsappStatus = await dispatchPurchaseOrderWhatsApp(order.id).catch((err) => ({
-        success: false,
-        error: err?.message || 'WhatsApp dispatch failed',
-      }));
+      // QA-12: the WhatsApp dispatch that was here used POST-only variables and threw on every order lookup
+      if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+      if (order.propertyId) {
+        const og = await guardSession({ propertyId: order.propertyId });
+        if (og.denied && !['SUPPLIER', 'B2B_SUPPLIER', 'SUPER_ADMIN'].includes(String(__session?.role))) return og.denied;
+      }
+      return NextResponse.json(order);
     }
 
-    return NextResponse.json({ ...order, whatsappStatus });
+    if (!propertyId && !supplierId) {
+      return NextResponse.json({ error: 'propertyId or supplierId is required' }, { status: 400 });
+    }
+    if (propertyId) {
+      const pg = await guardSession({ propertyId });
+      if (pg.denied) return pg.denied;
     }
 
     const orders = await prisma.b2BOrder.findMany({
@@ -225,6 +238,9 @@ export async function GET(request: Request) {
 // Update order status (used by hotel receiver or supplier)
 export async function PATCH(request: Request) {
   try {
+    // SEC-11: sign-in required (was open to anyone on the internet)
+    const __session = await getSession().catch(() => null);
+    if (!__session) return NextResponse.json({ success: false, error: 'Unauthorized', message: 'Unauthorized' }, { status: 401 });
     const body = await request.json();
     const { orderId, status, note, rating, comments } = body;
 

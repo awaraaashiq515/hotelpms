@@ -8,7 +8,8 @@ import {
   getRateForCategory,
   normalizeMessageCategory,
 } from '@/lib/message-quota';
-import { getRazorpayConfig, verifyRazorpaySignature } from '@/lib/razorpay';
+import { createRazorpayClient, getRazorpayConfig, verifyRazorpaySignature } from '@/lib/razorpay';
+import { rechargeFromPaidOrder } from '@/lib/razorpay-recharge';
 
 export async function POST(req: NextRequest) {
   try {
@@ -59,18 +60,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // If this is a message credit recharge for an organization, credit immediately
+    // If this is a message credit recharge for an organization, credit immediately.
+    // PAY-01/02: what is credited comes from the order Razorpay holds (amount paid + notes
+    // written at create-order), never from packId / customMessages in this request, and a
+    // payment can be claimed once across all organisations.
     let creditedMessages = 0;
     if (session.organizationId && (packId || customMessages !== undefined)) {
       const existing = await prisma.messageRechargeRequest.findFirst({
-        where: {
-          organizationId: session.organizationId,
-          paymentReference: String(razorpay_payment_id),
-          status: 'APPROVED',
-        },
+        where: { paymentReference: String(razorpay_payment_id), status: 'APPROVED' },
       });
 
       if (existing) {
+        if (existing.organizationId !== session.organizationId) {
+          return NextResponse.json({ success: false, error: 'This payment has already been used.' }, { status: 409 });
+        }
         return NextResponse.json({
           success: true,
           verified: true,
@@ -79,39 +82,20 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      const quotaConfig = await getMessageQuotaConfig();
-      let messageCount = 0;
-      let amount = 0;
-      let packName = 'Razorpay Top-Up';
-
-      if (packId) {
-        const pack = quotaConfig.packs.find((p) => p.id === packId);
-        if (!pack) {
-          return NextResponse.json(
-            { success: false, error: 'Selected message pack not found.' },
-            { status: 400 }
-          );
-        }
-        messageCount = pack.messages;
-        amount = pack.price;
-        const catLabel = getCategoryLabel(pack.category || category);
-        packName = pack.category && pack.category !== 'ALL' ? `${pack.name} [${catLabel}]` : pack.name;
-      } else {
-        messageCount = Math.floor(Number(customMessages) || 0);
-        if (messageCount < quotaConfig.minRechargeCount) {
-          return NextResponse.json(
-            {
-              success: false,
-              error: `Minimum custom recharge is ${quotaConfig.minRechargeCount} messages.`,
-            },
-            { status: 400 }
-          );
-        }
-        const normalizedCat = normalizeMessageCategory(category);
-        const unitRate = getRateForCategory(quotaConfig, normalizedCat);
-        amount = Math.round(messageCount * unitRate * 100) / 100;
-        packName = `${getCategoryLabel(normalizedCat)} · Custom (${messageCount.toLocaleString()} Messages)`;
+      let rzpOrder: any = null;
+      try {
+        rzpOrder = await createRazorpayClient(rzpConfig.keyId, rzpConfig.keySecret).orders.fetch(String(razorpay_order_id));
+      } catch (e: any) {
+        console.error('[verify-payment] could not fetch Razorpay order', e?.message || e);
       }
+      const paidRecharge = rechargeFromPaidOrder(rzpOrder, session.organizationId);
+      if (!paidRecharge.ok) {
+        return NextResponse.json({ success: false, error: paidRecharge.error }, { status: paidRecharge.status });
+      }
+      const messageCount = paidRecharge.messageCount;
+      const amount = paidRecharge.amountInr;
+      let packName = paidRecharge.packName;
+      void getCategoryLabel; void getMessageQuotaConfig; void getRateForCategory; void normalizeMessageCategory; void category;
 
       const propertyId = await resolveAdminProperty(session, prisma);
 

@@ -1,3 +1,4 @@
+import { denyAnonymousBike } from '@/lib/bike-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
@@ -5,6 +6,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
+    // SEC-15: enquiries carry customers' names and phone numbers — signed-in vendors / staff only
+    { const __d = await denyAnonymousBike(); if (__d) return __d; }
     const { searchParams } = new URL(req.url);
     const rawVendorId = searchParams.get('vendorId');
     const vendorId = (rawVendorId && rawVendorId !== 'undefined' && rawVendorId !== 'null') ? rawVendorId : null;
@@ -185,6 +188,7 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
+    { const __d = await denyAnonymousBike(); if (__d) return __d; }
     const body = await req.json();
     const { id, action, assignedBikeId, quotedPrice, reason } = body;
 

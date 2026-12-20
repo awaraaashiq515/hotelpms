@@ -281,15 +281,14 @@ export async function checkAndConsumeMessageQuota({
       const freeRemaining = Math.max(0, effectiveFreeLimit - (org.freeMessagesUsed || 0));
       const paidBalance = Math.max(0, org.paidMessageBalance || 0);
 
-      if (freeRemaining > 0) {
+      // PERF/QA-14: conditional updates, so two messages sent at the same moment cannot both
+      // spend the last credit (a read-then-decrement let the balance go below zero).
+      const tookFree = freeRemaining > 0 && (await tx.organization.updateMany({
+        where: { id: resolvedOrgId, freeMessagesUsed: { lt: effectiveFreeLimit } },
+        data: { freeMessagesUsed: { increment: 1 }, totalMessagesSent: { increment: 1 } },
+      })).count === 1;
+      if (tookFree) {
         const newTotalRemaining = freeRemaining - 1 + paidBalance;
-        await tx.organization.update({
-          where: { id: resolvedOrgId },
-          data: {
-            freeMessagesUsed: { increment: 1 },
-            totalMessagesSent: { increment: 1 },
-          },
-        });
         await tx.messageLog.create({
           data: {
             organizationId: resolvedOrgId,
@@ -325,15 +324,12 @@ export async function checkAndConsumeMessageQuota({
         };
       }
 
-      if (paidBalance > 0) {
+      const tookPaid = paidBalance > 0 && (await tx.organization.updateMany({
+        where: { id: resolvedOrgId, paidMessageBalance: { gt: 0 } },
+        data: { paidMessageBalance: { decrement: 1 }, totalMessagesSent: { increment: 1 } },
+      })).count === 1;
+      if (tookPaid) {
         const newTotalRemaining = paidBalance - 1;
-        await tx.organization.update({
-          where: { id: resolvedOrgId },
-          data: {
-            paidMessageBalance: { decrement: 1 },
-            totalMessagesSent: { increment: 1 },
-          },
-        });
         await tx.messageLog.create({
           data: {
             organizationId: resolvedOrgId,

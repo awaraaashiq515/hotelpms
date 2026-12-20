@@ -1,3 +1,4 @@
+import { publicPaymentSettings } from '@/lib/payment-settings'
 import { getSession } from '@/lib/session'
 import { prisma } from '@/lib/prisma'
 import { redirect } from 'next/navigation'
@@ -41,22 +42,7 @@ export default async function PaymentPendingPage() {
   }
 
   // Fetch payment settings from database
-  let paymentSettings = await prisma.paymentSetting.findUnique({
-    where: { id: 'system' }
-  })
-
-  if (!paymentSettings) {
-    paymentSettings = {
-      id: 'system',
-      upiId: 'pay@ordermint',
-      upiName: 'OrderMint PMS',
-      bankName: 'OrderMint Global Bank',
-      bankAccount: '1200384819283',
-      bankIfsc: 'ORDM0001092',
-      bankSwift: 'ORDMININBB',
-      updatedAt: new Date()
-    }
-  }
+  const paymentSettings = { ...publicPaymentSettings(await prisma.paymentSetting.findUnique({ where: { id: 'system' } })), id: 'system', updatedAt: new Date() } as any
 
   return (
     <PaymentPendingClient 

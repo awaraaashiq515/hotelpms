@@ -1,3 +1,4 @@
+import { guardSession } from '@/lib/api-guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { GoogleGenerativeAI } from '@google/generative-ai';
@@ -344,6 +345,11 @@ function processHotelRuleEngine(message: string, guestName: string, roomNumber: 
 // ── GET: Fetch Active Sessions, Knowledge & Stats ────────────
 export async function GET(request: NextRequest) {
   try {
+    // SEC-10: staff only, and only their own hotel's guests and chats
+    const g = await guardSession({ propertyId: request.nextUrl.searchParams.get('propertyId') });
+    if (g.denied) return g.denied;
+    const scopedPropertyId = g.propertyId;
+    if (!scopedPropertyId) return NextResponse.json({ success: false, message: 'No hotel selected' }, { status: 400 });
     let sessions = [...DEFAULT_SESSIONS];
 
     // Try to load any real checked-in reservations from Prisma to enhance sessions
@@ -351,6 +357,7 @@ export async function GET(request: NextRequest) {
       const activeReservations = await prisma.reservation.findMany({
         where: {
           deletedAt: null,
+          propertyId: scopedPropertyId,
           status: { in: ['CHECKED_IN', 'CONFIRMED'] }
         },
         include: {
@@ -422,6 +429,7 @@ export async function GET(request: NextRequest) {
     try {
       const chatLogs = await prisma.roomPortalActivityLog.findMany({
         where: {
+          propertyId: scopedPropertyId,
           action: { in: ['GUEST_MESSAGE', 'CONCIERGE_REPLY'] },
         },
         orderBy: { createdAt: 'asc' },
@@ -561,11 +569,15 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
+    // SEC-10: staff only; the hotel comes from the login, never from the request
+    const g = await guardSession({ propertyId: body?.propertyId ?? null });
+    if (g.denied) return g.denied;
+    const propertyId = g.propertyId;
+    if (!propertyId) return NextResponse.json({ success: false, message: 'No hotel selected' }, { status: 400 });
     const { 
       message, 
       guestName = 'Guest', 
       roomNumber = '101', 
-      propertyId, 
       language = 'en',
       knowledgeSettings,
       action: requestAction,
@@ -598,6 +610,7 @@ export async function POST(request: NextRequest) {
         // 1. Look up the latest guest message for this exact roomNumber
         const latestGuestLog = await prisma.roomPortalActivityLog.findFirst({
           where: {
+            propertyId,
             action: 'GUEST_MESSAGE',
             details: { contains: `"roomNumber":"${roomNumber}"` },
           },
@@ -616,6 +629,7 @@ export async function POST(request: NextRequest) {
           const activeReservation = await prisma.reservation.findFirst({
             where: {
               deletedAt: null,
+              propertyId,
               rooms: { some: { room: { roomNumber: String(roomNumber) } } },
               status: { in: ['CHECKED_IN', 'CONFIRMED'] },
             },
@@ -633,7 +647,7 @@ export async function POST(request: NextRequest) {
         // 3. Fallback to any room record with this roomNumber
         if (!targetRoomId) {
           const roomRecord = await prisma.room.findFirst({
-            where: { roomNumber: String(roomNumber) },
+            where: { roomNumber: String(roomNumber), propertyId },
             select: { id: true, propertyId: true },
           });
           targetRoomId = roomRecord?.id || null;
@@ -805,6 +819,8 @@ Instructions:
 // ── PATCH: Update Session Status or Settings ─────────────────
 export async function PATCH(request: NextRequest) {
   try {
+    const g = await guardSession();
+    if (g.denied) return g.denied;
     const body = await request.json();
     const { action, sessionId, status, knowledgeSettings } = body;
 

@@ -1,8 +1,13 @@
+import { guardSession } from '@/lib/api-guard';
+import { getSession } from '@/lib/session';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
 // GET /api/tips — Admin: sabhi tips list
 export async function GET(req: NextRequest) {
+    // SEC-11: sign-in required (was open to anyone on the internet)
+    const __session = await getSession().catch(() => null);
+    if (!__session) return NextResponse.json({ success: false, error: 'Unauthorized', message: 'Unauthorized' }, { status: 401 });
   const { searchParams } = new URL(req.url);
   const propertyId = searchParams.get('propertyId');
   const staffMemberId = searchParams.get('staffMemberId');
@@ -13,6 +18,8 @@ export async function GET(req: NextRequest) {
   if (!propertyId) {
     return NextResponse.json({ success: false, message: 'propertyId required' }, { status: 400 });
   }
+  const g = await guardSession({ propertyId });
+  if (g.denied) return g.denied;
 
   const where: Record<string, unknown> = { propertyId };
   if (staffMemberId) where.staffMemberId = staffMemberId;

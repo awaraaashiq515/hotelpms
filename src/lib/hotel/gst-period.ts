@@ -112,7 +112,10 @@ export function turnoverSplit(docs: ExportDoc[]): TurnoverSplit & { nilExempt: n
         if (l.nilKind === 'EXEMPT') t.nilExempt = r(t.nilExempt + v); else t.nonGst = r(t.nonGst + v);
         continue;
       }
-      if (l.rate === 5 && String(l.sac || '').startsWith('9963')) t.noItc = r(t.noItc + v); else t.withItc = r(t.withItc + v);
+      // G-43: 5% accommodation / restaurant service is the no-ITC scheme. POS lines are restaurant
+      // service whatever code the menu item carries.
+      const noItcScheme = l.rate === 5 && (d.source === 'POS' || String(l.sac || '').startsWith('9963'));
+      if (noItcScheme) t.noItc = r(t.noItc + v); else t.withItc = r(t.withItc + v);
       const half = Math.round((l.tax / 2) * 100) / 100;
       t.taxableWithTax.taxable = r(t.taxableWithTax.taxable + v);
       if (d.interState) t.taxableWithTax.igst = r(t.taxableWithTax.igst + sign * l.tax);

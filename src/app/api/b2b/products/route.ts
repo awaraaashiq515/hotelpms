@@ -1,3 +1,4 @@
+import { getSession } from '@/lib/session';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
@@ -28,6 +29,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    // SEC-11: sign-in required (was open to anyone on the internet)
+    const __session = await getSession().catch(() => null);
+    if (!__session) return NextResponse.json({ success: false, error: 'Unauthorized', message: 'Unauthorized' }, { status: 401 });
     const body = await request.json();
     const { supplierId, name, description, price, unit, category, image, discount, gstRate, hsnCode, taxType, stockQuantity } = body;
 
@@ -61,6 +65,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    // SEC-11: sign-in required (was open to anyone on the internet)
+    const __session = await getSession().catch(() => null);
+    if (!__session) return NextResponse.json({ success: false, error: 'Unauthorized', message: 'Unauthorized' }, { status: 401 });
     const body = await request.json();
     const { id, name, description, price, unit, category, image, discount, gstRate, hsnCode, taxType, stockQuantity } = body;
 
@@ -94,6 +101,9 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    // SEC-11: sign-in required (was open to anyone on the internet)
+    const __session = await getSession().catch(() => null);
+    if (!__session) return NextResponse.json({ success: false, error: 'Unauthorized', message: 'Unauthorized' }, { status: 401 });
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 
