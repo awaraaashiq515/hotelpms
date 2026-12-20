@@ -1046,7 +1046,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                       }`}>
                         {latestOrder.sourceType === 'TABLE'
                           ? `Table ${latestOrder.tableName || 'Dine-In'}`
-                          : `Room ${latestOrder.roomNumber || 'Room Order'}`}
+                          : (latestOrder.roomNumber ? `Room ${latestOrder.roomNumber}` : 'Room Order')}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
                         #{latestOrder.orderNo}
