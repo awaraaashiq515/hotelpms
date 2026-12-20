@@ -220,3 +220,21 @@ describe('SEC-18 room-tablet config needs a real login', () => {
     expect(db.property.findFirst).not.toHaveBeenCalled();
   });
 });
+
+describe('G-42/G-43 restaurant sales are service at 5% without ITC', async () => {
+  const { restaurantSac } = await import('../../src/lib/hotel/gstr1-export');
+  const { turnoverSplit } = await import('../../src/lib/hotel/gst-period');
+  it('a goods HSN on a menu item is reported as restaurant SAC 996331', () => {
+    expect(restaurantSac('2106')).toBe('996331');
+    expect(restaurantSac('')).toBe('996331');
+    expect(restaurantSac('996332')).toBe('996332');
+  });
+  it('5% POS sales count as no-ITC turnover in the Rule 42 ratio', () => {
+    const t = turnoverSplit([
+      { docNo: 'B1', date: '2026-12-10', total: 105, source: 'POS', lines: [{ rate: 5, taxable: 100, tax: 5, sac: '2106' }] },
+      { docNo: 'S1', date: '2026-12-10', total: 118, source: 'HOTEL', lines: [{ rate: 18, taxable: 100, tax: 18, sac: '999722' }] },
+    ] as any)
+    expect(t.noItc).toBe(100)
+    expect(t.withItc).toBe(100)
+  })
+})

@@ -34,6 +34,15 @@ export function splitIntraState(tax: number) {
   return { camt, samt: r2(tax - camt) };
 }
 
+/**
+ * G-42: food and drink served by a restaurant is a supply of service (SAC 9963xx), even when the
+ * menu item carries a goods HSN (2106, 1905...). Keep a SAC the item already has; otherwise 996331.
+ */
+export function restaurantSac(code?: string | null): string {
+  const c = String(code || '').trim()
+  return /^99\d{4}$/.test(c) ? c : '996331'
+}
+
 export interface RateLine { rate: number; taxable: number; tax: number; sac: string; qty?: number; desc?: string; nilKind?: 'EXEMPT' | 'NON_GST' }
 
 export interface ExportDoc {
@@ -61,7 +70,7 @@ export function posOrderLines(order: { items: PosItemIn[]; grandTotal?: number |
     const tax = Number(it.taxAmount) || 0;
     const amount = Number(it.totalAmount) || 0;
     const inclusive = String(it.product?.taxType || '').toUpperCase() === 'INCLUSIVE';
-    return { it, tax, base: Math.max(0, inclusive ? amount - tax : amount), sac: String(it.product?.hsnCode || '996331').trim() || '996331' };
+    return { it, tax, base: Math.max(0, inclusive ? amount - tax : amount), sac: restaurantSac(it.product?.hsnCode) };
   });
   // Bill discounts are spread over the lines: scale each line's value by what was actually billed.
   const preTotal = items.reduce((s, x) => s + x.base, 0);
