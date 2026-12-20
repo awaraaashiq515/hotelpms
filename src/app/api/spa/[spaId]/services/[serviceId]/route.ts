@@ -1,3 +1,4 @@
+import { denySpaAccess } from '@/lib/spa-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
@@ -8,6 +9,8 @@ export async function PATCH(
 ) {
   try {
     const { spaId, serviceId } = await params;
+    const __denied = await denySpaAccess(req, spaId);
+    if (__denied) return __denied;
     const body = await req.json();
 
     // spaId was already part of this route's own path but was never used
@@ -46,6 +49,8 @@ export async function DELETE(
 ) {
   try {
     const { spaId, serviceId } = await params;
+    const __denied = await denySpaAccess(req, spaId);
+    if (__denied) return __denied;
 
     // Same gap as PATCH: delete by serviceId alone, with the spaId in the
     // route path never checked against the service's own spaId.

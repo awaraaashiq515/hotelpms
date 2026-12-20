@@ -1,3 +1,4 @@
+import { getSession } from '@/lib/session';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
@@ -6,6 +7,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    // SEC-11: sign-in required (was open to anyone on the internet)
+    const __session = await getSession().catch(() => null);
+    if (!__session) return NextResponse.json({ success: false, error: 'Unauthorized', message: 'Unauthorized' }, { status: 401 });
     const { id: orderId } = await params;
     const order = await prisma.posOrder.findFirst({
       where: { deletedAt: null, id: orderId },

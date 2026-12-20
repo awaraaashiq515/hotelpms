@@ -1,3 +1,4 @@
+import { guardSession } from '@/lib/api-guard';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
@@ -9,7 +10,9 @@ export async function GET(request: NextRequest) {
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const { searchParams } = new URL(request.url);
-    const propertyId = searchParams.get('propertyId') || (session as any).propertyId;
+    const g = await guardSession({ propertyId: searchParams.get('propertyId') || (session as any).propertyId });
+    if (g.denied) return g.denied;
+    const propertyId = g.propertyId;
     if (!propertyId) {
       return apiResponse({ enabled: true });
     }
@@ -28,7 +31,9 @@ export async function POST(request: NextRequest) {
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const body = await request.json();
-    const propertyId = body.propertyId || (session as any).propertyId;
+    const g = await guardSession({ propertyId: body.propertyId || (session as any).propertyId });
+    if (g.denied) return g.denied;
+    const propertyId = g.propertyId;
     if (!propertyId) return apiError(new Error('propertyId is required'), 400);
 
     const enabled = Boolean(body.enabled);

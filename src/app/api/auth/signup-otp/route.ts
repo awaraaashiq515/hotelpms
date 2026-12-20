@@ -4,6 +4,9 @@ import { encrypt, decrypt } from '@/lib/session';
 import { sendWhatsAppMessage, sendMetaWhatsAppTemplate } from '@/lib/whatsapp';
 import { toWhatsAppNumber } from '@/lib/phone';
 import { prisma } from '@/lib/prisma';
+import { randomInt } from 'crypto';
+import { hit, reset } from '@/lib/rate-limit';
+import { otpHash, sameHash } from '@/lib/signup-otp';
 
 function normalizePhone(raw: string): string {
   const digits = String(raw || '').replace(/[^0-9]/g, '');
@@ -27,13 +30,19 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'send') {
-      const otp = String(Math.floor(100000 + Math.random() * 900000));
+      // At most 3 OTPs per number per 10 minutes (each one is a paid WhatsApp/SMS message)
+      if (!hit(`signup-otp-send:${normalized}`, 3, 10 * 60_000).allowed) {
+        return NextResponse.json({ success: false, error: 'Too many OTP requests. Please wait 10 minutes and try again.' }, { status: 429 });
+      }
+      const otp = String(randomInt(100000, 1000000));
       const exp = Date.now() + 10 * 60 * 1000; // 10 minutes
-      const otpToken = await encrypt({ phone: normalized, otp, otpExpiresAt: exp });
+      const otpToken = await encrypt({ phone: normalized, otpHash: otpHash(normalized, otp), otpExpiresAt: exp });
+      reset(`signup-otp-verify:${normalized}`);
 
       const cookieStore = await cookies();
       cookieStore.set('signup_otp', otpToken, {
         httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
         sameSite: 'lax',
         path: '/',
         maxAge: 600,
@@ -118,7 +127,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      console.log(`[Signup OTP] Phone=${normalized} | OTP=${otp} | Via=${sentVia} ${dispatchNote ? `(${dispatchNote})` : ''}`);
+      console.log(`[Signup OTP] Phone=******${normalized.slice(-4)} | Via=${sentVia} ${dispatchNote ? `(${dispatchNote})` : ''}`);
 
       return NextResponse.json({
         success: true,
@@ -174,9 +183,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (String(decoded.otp) !== enteredOtp) {
+    if (!hit(`signup-otp-verify:${normalized}`, 5, 10 * 60_000).allowed) {
+      return NextResponse.json({ success: false, error: 'Too many wrong attempts. Please request a new OTP.' }, { status: 429 });
+    }
+    const expected = decoded.otpHash ? String(decoded.otpHash) : '';
+    if (!expected || !sameHash(expected, otpHash(normalized, enteredOtp))) {
       return NextResponse.json({ success: false, error: 'Incorrect OTP. Please try again.' }, { status: 400 });
     }
+    reset(`signup-otp-verify:${normalized}`);
 
     const verifiedToken = await encrypt({
       phone: normalized,

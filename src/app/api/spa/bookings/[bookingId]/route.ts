@@ -1,3 +1,4 @@
+import { denySpaAccess } from '@/lib/spa-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
@@ -18,6 +19,8 @@ export async function PATCH(
     if (!body.spaId) {
       return NextResponse.json({ error: 'spaId is required' }, { status: 400 });
     }
+    const __denied = await denySpaAccess(req, String(body.spaId));
+    if (__denied) return __denied;
     const existingBooking = await prisma.spaBooking.findFirst({ where: { id: bookingId, spaId: body.spaId } });
     if (!existingBooking) {
       return NextResponse.json({ error: 'Booking not found' }, { status: 404 });
@@ -62,6 +65,8 @@ export async function DELETE(
     if (!spaId) {
       return NextResponse.json({ error: 'spaId is required' }, { status: 400 });
     }
+    const __denied = await denySpaAccess(req, spaId);
+    if (__denied) return __denied;
     const existingBooking = await prisma.spaBooking.findFirst({ where: { id: bookingId, spaId } });
     if (!existingBooking) {
       return NextResponse.json({ error: 'Booking not found' }, { status: 404 });

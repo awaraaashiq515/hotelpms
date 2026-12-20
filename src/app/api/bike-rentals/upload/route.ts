@@ -1,3 +1,4 @@
+import { denyBikeVendor, denyAnonymousBike } from '@/lib/bike-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { writeFile } from 'fs/promises';
 import { join } from 'path';
@@ -7,6 +8,7 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   try {
+    { const __d = await denyAnonymousBike(); if (__d) return __d; }
     const contentType = req.headers.get('content-type') || '';
 
     // Ensure public/uploads directory exists

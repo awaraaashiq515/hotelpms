@@ -1,3 +1,4 @@
+import { guardSession } from '@/lib/api-guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
@@ -15,6 +16,8 @@ export async function GET(req: NextRequest) {
     if (!propertyId) {
       return NextResponse.json({ error: 'Property ID is required' }, { status: 400 });
     }
+    const g = await guardSession({ propertyId });
+    if (g.denied) return g.denied;
 
     const printers = await prisma.printer.findMany({
       where: { propertyId },
@@ -57,6 +60,7 @@ export async function POST(req: NextRequest) {
     if (!propertyId || !name || !connectionType) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
+    { const g = await guardSession({ propertyId }); if (g.denied) return g.denied; }
 
     // If this is set as billing printer, unset others
     if (isBilling) {

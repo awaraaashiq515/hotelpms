@@ -1,3 +1,4 @@
+import { guardSession } from '@/lib/api-guard';
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
@@ -11,7 +12,9 @@ export async function POST(request: NextRequest) {
         const body = await request.json();
         const { driverId, action, propertyId: bodyPropertyId } = body;
 
-        const propertyId = (session as any).propertyId || bodyPropertyId;
+        const g = await guardSession({ propertyId: (session as any).propertyId || bodyPropertyId });
+        if (g.denied) return g.denied;
+        const propertyId = g.propertyId;
         if (!propertyId) return apiError(new Error("Property ID is required"), 400);
 
         // ── MARK_GIVEN: mark all pending reward payouts as PAID ──────────────

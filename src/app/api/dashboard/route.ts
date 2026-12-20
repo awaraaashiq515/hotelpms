@@ -1,15 +1,23 @@
+import { NextResponse } from 'next/server'
+import { guardSession } from '@/lib/api-guard'
+import { getSession } from '@/lib/session';
 import { NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
 
 export async function GET(request: NextRequest) {
   try {
+    // SEC-11: sign-in required (was open to anyone on the internet)
+    const __session = await getSession().catch(() => null);
+    if (!__session) return NextResponse.json({ success: false, error: 'Unauthorized', message: 'Unauthorized' }, { status: 401 });
     const { searchParams } = new URL(request.url)
     const propertyId = searchParams.get('propertyId')
 
     if (!propertyId) {
       return apiError(new Error('propertyId is required'), 400)
     }
+    const g = await guardSession({ propertyId })
+    if (g.denied) return g.denied
 
     // Calculate dates for "Today"
     const todayStart = new Date()

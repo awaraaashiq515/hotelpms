@@ -1,3 +1,4 @@
+import { denySpaAccess } from '@/lib/spa-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
@@ -5,6 +6,8 @@ import { prisma } from '@/lib/prisma';
 export async function GET(req: NextRequest, { params }: { params: Promise<{ spaId: string }> }) {
   try {
     const { spaId } = await params;
+    const __denied = await denySpaAccess(req, spaId);
+    if (__denied) return __denied;
     const { searchParams } = new URL(req.url);
     const date = searchParams.get('date'); // YYYY-MM-DD filter
     const status = searchParams.get('status');
@@ -62,6 +65,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ spaI
 export async function POST(req: NextRequest, { params }: { params: Promise<{ spaId: string }> }) {
   try {
     const { spaId } = await params;
+    const __denied = await denySpaAccess(req, spaId);
+    if (__denied) return __denied;
     const body = await req.json();
     const {
       serviceId,

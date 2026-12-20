@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
-import crypto from 'crypto';
+import { signSpaToken, SPA_COOKIE } from '@/lib/spa-auth';
 
 // POST /api/spa/auth — Email & Password login for Spa Owner
 export async function POST(req: NextRequest) {
@@ -49,10 +49,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Generate random token for session storage
-    const token = crypto.randomBytes(32).toString('hex');
+    // SEC-14: a signed token the spa APIs can check (was a random string nobody verified)
+    const token = await signSpaToken(spa.id);
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       success: true,
       token,
       spa: {
@@ -66,6 +66,8 @@ export async function POST(req: NextRequest) {
         commissionPct: spa.commissionPct,
       },
     });
+    res.cookies.set(SPA_COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 8 * 60 * 60, secure: process.env.NODE_ENV === 'production' });
+    return res;
   } catch (error) {
     console.error('[POST /api/spa/auth]', error);
     return NextResponse.json(

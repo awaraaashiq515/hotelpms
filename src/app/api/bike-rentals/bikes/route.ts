@@ -1,3 +1,4 @@
+import { denyBikeVendor, denyAnonymousBike } from '@/lib/bike-auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
@@ -43,6 +44,7 @@ export async function POST(req: NextRequest) {
       helmetsProvided = 1, fuelIncluded = false, photoUrl,
     } = body;
 
+    { const __d = await denyBikeVendor(req, vendorId); if (__d) return __d; }
     if (!vendorId || !model || !plateNumber) {
       return NextResponse.json(
         { success: false, message: 'Vendor ID, model, and plate number are required' },
@@ -102,6 +104,7 @@ export async function PATCH(req: NextRequest) {
     if (!vendorId) {
       return NextResponse.json({ success: false, message: 'Vendor ID is required' }, { status: 400 });
     }
+    { const __d = await denyBikeVendor(req, vendorId); if (__d) return __d; }
 
     // Previously this updated by bike id alone with no ownership check, so
     // any vendor (or any unauthenticated caller) could change another
@@ -147,6 +150,7 @@ export async function DELETE(req: NextRequest) {
     if (!vendorId) {
       return NextResponse.json({ success: false, message: 'Vendor ID is required' }, { status: 400 });
     }
+    { const __d = await denyBikeVendor(req, vendorId); if (__d) return __d; }
 
     // Same ownership gap as PATCH: deleting by id alone let any vendor
     // remove another vendor's bike from the fleet.

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { secureJson } from '@/lib/secure-json';
+import { withBikeCookie } from '@/lib/bike-auth';
 import crypto from 'crypto';
 import { getSession } from '@/lib/session';
 import { comparePassword } from '@/lib/auth';
@@ -74,7 +75,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    return secureJson({
+    return withBikeCookie(vendor.id, {
       success: true,
       authenticated: true,
       vendor: {
@@ -141,7 +142,7 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      return secureJson({
+      return withBikeCookie(vendor.id, {
         success: true,
         message: 'Registration successful! Welcome to Bike Rental Portal.',
         vendor: { id: vendor.id, name: vendor.name, phone: vendor.phone, email: vendor.email, shopName: vendor.shopName, city: vendor.city },
@@ -240,7 +241,7 @@ export async function POST(req: NextRequest) {
       return secureJson({ success: false, message: 'Your vendor account is inactive. Please contact admin.' }, { status: 403 });
     }
 
-    return secureJson({
+    return withBikeCookie(vendor.id, {
       success: true,
       message: 'Login successful',
       vendor: {
