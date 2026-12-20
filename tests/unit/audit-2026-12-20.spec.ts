@@ -238,3 +238,21 @@ describe('G-42/G-43 restaurant sales are service at 5% without ITC', async () =>
     expect(t.withItc).toBe(100)
   })
 })
+
+describe('PAY-03/04 no made-up payment details', async () => {
+  const { publicPaymentSettings } = await import('../../src/lib/payment-settings');
+  it('the old placeholder bank and UPI values count as not set', () => {
+    const r = publicPaymentSettings({ upiId: 'pay@ordermint', upiName: 'OrderMint PMS', bankName: 'OrderMint Global Bank', bankAccount: '1200384819283', bankIfsc: 'ORDM0001092', bankSwift: 'ORDMININBB' });
+    expect(r).toMatchObject({ upiId: null, bankAccount: null, bankIfsc: null, configured: false });
+  });
+  it('real details pass through; a malformed IFSC hides the bank block', () => {
+    expect(publicPaymentSettings({ upiId: 'ordermint@okicici', bankName: 'HDFC Bank', bankAccount: '50200012345678', bankIfsc: 'HDFC0001234' })).toMatchObject({ upiId: 'ordermint@okicici', bankIfsc: 'HDFC0001234', configured: true });
+    expect(publicPaymentSettings({ bankName: 'X', bankAccount: '1', bankIfsc: 'BAD' })).toMatchObject({ bankAccount: null, configured: false });
+  });
+  it('no guest or hotel payment screen falls back to pay@ordermint', async () => {
+    const fs = await import('fs');
+    for (const f of ['src/app/staff-portal/[propertyCode]/page.tsx', 'src/app/room-portal/dashboard/room-service/page.tsx', 'src/components/hotel/MessageCreditsPanel.tsx', 'src/app/payment-pending/PaymentPendingClient.tsx', 'src/app/api/super-admin/billing-settings/route.ts', 'src/app/api/public/billing-settings/route.ts']) {
+      expect(fs.readFileSync(join(__dirname, '../../', f), 'utf8')).not.toMatch(/\|\| 'pay@ordermint'|ORDM0001092/);
+    }
+  });
+});

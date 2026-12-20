@@ -183,8 +183,8 @@ export function MessageCreditsPanel({
     ? selectedPack.price
     : Math.round(checkoutMessages * activeCategoryRate * 100) / 100;
 
-  const upiId = paymentSettings?.upiId || 'pay@ordermint';
-  const upiName = paymentSettings?.upiName || 'OrderMint PMS';
+  const upiId = paymentSettings?.upiId || '';
+  const upiName = paymentSettings?.upiName || 'OrderMint';
   const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${checkoutAmount}&cu=INR&tn=${encodeURIComponent(`Msg-${checkoutMessages}`)}`;
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiUrl)}`;
 
@@ -774,7 +774,11 @@ export function MessageCreditsPanel({
               {paymentMode === 'UPI' ? (
                 <div className="p-3 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col items-center gap-2.5">
                   <div className="bg-white p-2 rounded-xl">
+                    {upiId ? (
                     <img src={qrCodeUrl} alt="UPI QR Code" className="w-36 h-36" />
+                    ) : (
+                      <p className="text-xs text-amber-300 p-3 max-w-[200px]">UPI payment details are not set up yet. Please contact support@ordermint.in to pay.</p>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 text-xs text-slate-300">
                     <span className="font-mono font-bold">{upiId}</span>

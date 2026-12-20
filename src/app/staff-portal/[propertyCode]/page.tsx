@@ -236,7 +236,7 @@ function OrderCard({ order, wtToken, onDone, onBroadcast, upiId, upiName, user }
   const [tipAmount, setTipAmount] = useState(0);
   const [tipInput, setTipInput] = useState('');
   const totalWithTip = order.grandTotal + tipAmount;
-  const activeUpiId = upiId || 'pay@ordermint';
+  const activeUpiId = upiId || ''; // PAY-04: no made-up UPI fallback
   const activeUpiName = upiName || 'OrderMint PMS';
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(`upi://pay?pa=${activeUpiId}&pn=${encodeURIComponent(activeUpiName)}&am=${totalWithTip.toFixed(2)}&cu=INR`)}`;
 
@@ -595,7 +595,11 @@ function OrderCard({ order, wtToken, onDone, onBroadcast, upiId, upiName, user }
 
               {/* ── QR Code ── */}
               <div style={{ fontSize: 11, color: '#fbbf24', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 10 }}>Scan to Pay ₹{totalWithTip.toFixed(0)}</div>
+              {activeUpiId ? (
               <img src={qrCodeUrl} alt="UPI QR" style={{ width: 180, height: 180, margin: '0 auto', borderRadius: 10, border: '4px solid #fff', display: 'block' }} />
+              ) : (
+                <p style={{ fontSize: 12, color: '#fbbf24', textAlign: 'center', padding: 12 }}>This hotel has not set a UPI ID. Collect cash or card, or add the UPI ID in Hotel Settings.</p>
+              )}
               <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 10, marginBottom: 14 }}>{activeUpiId}</div>
 
               <button onClick={async () => { 

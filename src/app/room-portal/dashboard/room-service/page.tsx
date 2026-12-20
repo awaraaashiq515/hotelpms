@@ -1198,7 +1198,15 @@ export default function RoomServicePage() {
 
                 {isGroupBooking && (() => {
                   const payableAmt = (cartTotal + Math.round(cartTotal * 0.05)).toFixed(2);
-                  const activeUpi = propertyUpiId || 'pay@ordermint';
+                  // PAY-04: never fall back to a made-up UPI ID — the guest's money would not reach the hotel
+                  const activeUpi = propertyUpiId || '';
+                  if (!activeUpi) {
+                    return (
+                      <div style={{ marginBottom: '14px', padding: '14px', borderRadius: '14px', background: 'rgba(245, 158, 11, 0.12)', border: '1.5px solid rgba(245, 158, 11, 0.4)', fontSize: '12px', color: '#fcd34d' }}>
+                        Online payment is not set up for this hotel yet. Please call the front desk to pay ₹{payableAmt} for this order.
+                      </div>
+                    );
+                  }
                   const activeUpiName = propertyUpiName || 'Hotel Room Service';
                   const upiParams = `pa=${encodeURIComponent(activeUpi)}&pn=${encodeURIComponent(activeUpiName)}&am=${payableAmt}&cu=INR&tn=${encodeURIComponent('Room Service Order')}`;
 

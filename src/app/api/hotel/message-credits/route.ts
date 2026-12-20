@@ -1,3 +1,4 @@
+import { publicPaymentSettings } from '@/lib/payment-settings';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
@@ -50,14 +51,7 @@ export async function GET() {
           enabled: rzpConfig.enabled && Boolean(rzpConfig.keyId && rzpConfig.keySecret),
           keyId: rzpConfig.enabled ? rzpConfig.keyId : '',
         },
-        paymentSettings: paymentSettings || {
-          upiId: 'pay@ordermint',
-          upiName: 'OrderMint PMS',
-          bankName: 'OrderMint Global Bank',
-          bankAccount: '1200384819283',
-          bankIfsc: 'ORDM0001092',
-          bankSwift: 'ORDMININBB',
-        },
+        paymentSettings: publicPaymentSettings(paymentSettings),
         recharges,
         logs,
       },

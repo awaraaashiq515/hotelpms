@@ -92,8 +92,8 @@ export default function PaymentPendingClient({
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
   // UPI configuration
-  const upiId = paymentSettings?.upiId || 'pay@ordermint';
-  const upiName = paymentSettings?.upiName || 'OrderMint PMS';
+  const upiId = paymentSettings?.upiId || '';
+  const upiName = paymentSettings?.upiName || 'OrderMint';
   const upiUrl = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${paymentAmount}&cu=INR&tn=${encodeURIComponent(`Sub-${org.name}`)}`;
   const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(upiUrl)}`;
 
@@ -360,7 +360,11 @@ export default function PaymentPendingClient({
                   <div className="flex flex-col items-center p-6 rounded-2xl border border-white/10 bg-white/5 text-center">
                     <div className="bg-white p-3 rounded-xl shadow-lg border border-white/10 flex justify-center items-center">
                       {/* Using the simple free high-performance qr server */}
+                      {upiId ? (
                       <img src={qrCodeUrl} alt="UPI QR Code" className="w-[200px] h-[200px]" />
+                      ) : (
+                        <p className="text-xs text-amber-300 p-3 max-w-[200px]">UPI payment details are not set up yet. Please contact support@ordermint.in to pay.</p>
+                      )}
                     </div>
                     <div className="mt-4">
                       <p className="text-xs text-slate-400 font-semibold uppercase tracking-wider">OrderMint PMS UPI ID</p>
@@ -393,15 +397,15 @@ export default function PaymentPendingClient({
                     <div className="grid grid-cols-2 gap-y-3 gap-x-4 text-xs pt-1 border-t border-white/5">
                       <div>
                         <span className="text-[10px] text-slate-500 uppercase tracking-wide block">Bank Name</span>
-                        <span className="text-slate-300 font-semibold">{paymentSettings?.bankName || 'OrderMint Global Bank'}</span>
+                        <span className="text-slate-300 font-semibold">{paymentSettings?.bankName || 'Not set up — contact support@ordermint.in'}</span>
                       </div>
                       <div>
                         <span className="text-[10px] text-slate-500 uppercase tracking-wide block">Account Number</span>
                         <div className="flex items-center gap-1.5">
-                          <span className="text-slate-300 font-semibold font-mono">{paymentSettings?.bankAccount || '1200384819283'}</span>
+                          <span className="text-slate-300 font-semibold font-mono">{paymentSettings?.bankAccount || '—'}</span>
                           <button
                             type="button"
-                            onClick={() => copyToClipboard(paymentSettings?.bankAccount || '1200384819283', 'acc')}
+                            onClick={() => copyToClipboard(paymentSettings?.bankAccount || '', 'acc')}
                             className="text-slate-500 hover:text-white transition-colors"
                           >
                             {copiedText === 'acc' ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
@@ -411,10 +415,10 @@ export default function PaymentPendingClient({
                       <div>
                         <span className="text-[10px] text-slate-500 uppercase tracking-wide block">IFSC Code</span>
                         <div className="flex items-center gap-1.5">
-                          <span className="text-slate-300 font-semibold font-mono">{paymentSettings?.bankIfsc || 'ORDM0001092'}</span>
+                          <span className="text-slate-300 font-semibold font-mono">{paymentSettings?.bankIfsc || '—'}</span>
                           <button
                             type="button"
-                            onClick={() => copyToClipboard(paymentSettings?.bankIfsc || 'ORDM0001092', 'ifsc')}
+                            onClick={() => copyToClipboard(paymentSettings?.bankIfsc || '', 'ifsc')}
                             className="text-slate-500 hover:text-white transition-colors"
                           >
                             {copiedText === 'ifsc' ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
@@ -423,7 +427,7 @@ export default function PaymentPendingClient({
                       </div>
                       <div>
                         <span className="text-[10px] text-slate-500 uppercase tracking-wide block">Swift Code</span>
-                        <span className="text-slate-300 font-semibold font-mono">{paymentSettings?.bankSwift || 'ORDMININBB'}</span>
+                        <span className="text-slate-300 font-semibold font-mono">{paymentSettings?.bankSwift || '—'}</span>
                       </div>
                     </div>
 
