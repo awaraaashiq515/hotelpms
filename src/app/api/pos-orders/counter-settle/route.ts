@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { guardSession } from '@/lib/api-guard';
 
 export async function POST(request: NextRequest) {
   try {
@@ -9,20 +10,36 @@ export async function POST(request: NextRequest) {
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const body = await request.json();
-    const { orderId, paymentMethod, tipAmount, guestName } = body;
+    const { orderId, paymentMethod, tipAmount } = body;
 
     if (!orderId) return apiError(new Error('orderId is required'), 400);
 
+    // SEC-22: the order must belong to a hotel this user may act for
+    const target = await prisma.posOrder.findFirst({
+      where: { deletedAt: null, id: orderId },
+      select: { propertyId: true },
+    });
+    if (!target) return apiError(new Error('Order not found'), 404);
+    const guard = await guardSession({ propertyId: target.propertyId });
+    if (guard.denied) return guard.denied;
+
     const result = await prisma.$transaction(async (tx: any) => {
       const order = await tx.posOrder.findFirst({
-        where: { deletedAt: null, id: orderId },
+        where: { deletedAt: null, id: orderId, propertyId: target.propertyId },
         include: { guest: true },
       });
 
       if (!order) throw new Error('Order not found');
       if (order.status === 'SETTLED') return { success: true, message: 'Already settled' };
 
-      const tip = parseFloat(tipAmount) || 0;
+      // POS-02: claim the order before any money is recorded, so a double press settles once
+      const claimed = await tx.posOrder.updateMany({
+        where: { id: order.id, status: { not: 'SETTLED' } },
+        data: { status: 'SETTLED', paymentRequested: false },
+      });
+      if (claimed.count === 0) return { success: true, message: 'Already settled' };
+
+      const tip = Math.max(0, parseFloat(tipAmount) || 0);
       const totalPaid = order.grandTotal + tip;
 
       // Find payment mode
@@ -66,18 +83,6 @@ export async function POST(request: NextRequest) {
           status: 'COMPLETED',
           settlementDate: new Date(),
           paymentModeId: payMode?.id || null,
-        },
-      });
-
-      // Update order
-      await tx.posOrder.update({
-        where: { id: order.id },
-        data: {
-          status: 'SETTLED',
-          paymentRequested: false,
-          ...(guestName && !order.guestId
-            ? {}
-            : {}),
         },
       });
 

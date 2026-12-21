@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { apiError, apiResponse, getMultiTenantWhere } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { guardSession } from '@/lib/api-guard';
+import { posSettleTotals } from '@/lib/pos-settle';
 
 // Reuse the same order schema as the create endpoint
 const orderItemSchema = z.object({
@@ -37,7 +39,10 @@ export async function POST(request: NextRequest) {
     const { items, paymentModeId, ...orderData } = parsed;
 
     // Resolve property & outlet like the create endpoint
-    const propertyId = orderData.propertyId || session.propertyId;
+    // POS-03: only a hotel this user may act for
+    const guard = await guardSession({ propertyId: orderData.propertyId || session.propertyId });
+    if (guard.denied) return guard.denied;
+    const propertyId = guard.propertyId;
     if (!propertyId) return apiError(new Error('Property ID missing'), 400);
     let outletId = orderData.outletId;
     if (!outletId) {
@@ -52,6 +57,7 @@ export async function POST(request: NextRequest) {
       existingOrder = await prisma.posOrder.findFirst({
         where: {
           deletedAt: null,
+          propertyId,
           restaurantTableId: orderData.restaurantTableId,
           status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] },
         },
@@ -74,7 +80,11 @@ export async function POST(request: NextRequest) {
             where: { id: existingItem.id },
             data: {
               quantity: existingItem.quantity + item.quantity,
-              totalAmount: (existingItem.quantity + item.quantity) * item.unitPrice,
+              discountAmount: (existingItem.discountAmount || 0) + item.discountAmount,
+              taxAmount: (existingItem.taxAmount || 0) + item.taxAmount,
+              totalAmount: (existingItem.quantity + item.quantity) * item.unitPrice
+                - ((existingItem.discountAmount || 0) + item.discountAmount)
+                + ((existingItem.taxAmount || 0) + item.taxAmount),
             },
           });
         } else {
@@ -87,9 +97,8 @@ export async function POST(request: NextRequest) {
 
     // Recalculate totals
     const allItems = await prisma.posOrderItem.findMany({ where: { posOrderId: existingOrder.id } });
-    const subtotal = allItems.reduce((sum: number, i: any) => sum + i.totalAmount, 0);
-    const taxAmount = subtotal * 0.05; // simple tax rule
-    const grandTotal = subtotal + taxAmount;
+    // G-49: each line keeps its own GST (5% or 18%), as the create endpoint does — no flat 5%
+    const { subtotal, taxAmount, discountAmount, grandTotal } = posSettleTotals(allItems);
 
     // Update order status to SETTLED and totals
     const settledOrder = await prisma.posOrder.update({
@@ -98,6 +107,7 @@ export async function POST(request: NextRequest) {
         status: 'SETTLED', 
         subtotal, 
         taxAmount, 
+        discountAmount,
         grandTotal,
         guestId: orderData.guestId || undefined,
         guestCount: orderData.guestCount,
