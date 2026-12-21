@@ -283,7 +283,7 @@ export default function LoginPage() {
         ))
       ) {
         const propCode = data.user.propertyCode;
-        router.push(propCode ? `/${propCode}/live-overview` : '/operations');
+        router.push(propCode ? `/${propCode}/operations` : '/operations');
       } else {
         // All other roles (Waiter, Cook, Staff, etc.) → staff-portal
         const propCode = data.user.propertyCode?.toLowerCase();

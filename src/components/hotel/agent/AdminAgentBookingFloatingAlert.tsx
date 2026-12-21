@@ -138,6 +138,9 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
   const [pendingBookings, setPendingBookings] = useState<AgentBooking[]>([]);
+  const [pendingPartnerRequests, setPendingPartnerRequests] = useState<any[]>([]);
+  const knownPartnerRequestIdsRef = useRef<Set<string>>(new Set());
+  const isFirstPartnerReqLoadRef = useRef(true);
   const [pendingOrders, setPendingOrders] = useState<RoomOrder[]>([]);
   const [pendingRequests, setPendingRequests] = useState<GuestRequestAlert[]>([]);
   const [pendingMessages, setPendingMessages] = useState<GuestMessageAlert[]>([]);
@@ -181,6 +184,60 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
       toast.success('🔊 Front Desk Alert Bell Enabled! (Chime Tested)');
     } else {
       toast.info('🔇 Front Desk Bell Muted');
+    }
+  };
+
+  const fetchPendingPartnerRequests = useCallback(async () => {
+    try {
+      const res = await fetch('/api/hotel/agent-requests');
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json.success && Array.isArray(json.data)) {
+        const list = json.data;
+        if (!isFirstPartnerReqLoadRef.current) {
+          const newlyArrived = list.filter((r: any) => !knownPartnerRequestIdsRef.current.has(r.id));
+          if (newlyArrived.length > 0) {
+            playNotificationSound('agent_booking', 1.4);
+            setIsExpanded(true);
+            setIsDismissed(false);
+            setActiveTab('agent');
+            const latest = newlyArrived[0];
+            toast.info('🤝 New Agent Partnership Request!', {
+              description: `${latest.agent?.name || 'Travel Agent'} (${latest.agent?.agentCode || ''}) requested calendar & booking access.`,
+              duration: 9000,
+              action: {
+                label: 'Review',
+                onClick: () => router.push('/hotel/agents'),
+              },
+            });
+          }
+        }
+        list.forEach((r: any) => knownPartnerRequestIdsRef.current.add(r.id));
+        setPendingPartnerRequests(list);
+        isFirstPartnerReqLoadRef.current = false;
+      }
+    } catch { }
+  }, [router]);
+
+  const handlePartnerRequestDecision = async (agentId: string, action: 'APPROVE' | 'REJECT') => {
+    setActionLoadingId(agentId);
+    try {
+      const res = await fetch('/api/hotel/agent-requests', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agentId, action }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        toast.success(action === 'APPROVE' ? '✅ Agent approved!' : 'Partnership request declined.');
+        setPendingPartnerRequests((prev) => prev.filter((r) => r.agentId !== agentId));
+      } else {
+        toast.error(json.message || 'Action failed.');
+      }
+    } catch {
+      toast.error('Network error.');
+    } finally {
+      setActionLoadingId(null);
     }
   };
 
@@ -556,6 +613,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
 
   useEffect(() => {
     fetchPendingBookings();
+    fetchPendingPartnerRequests();
     fetchPendingOrders();
     fetchPendingMessages();
     fetchPendingEmailBookings();
@@ -589,6 +647,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
 
     const interval = setInterval(() => {
       fetchPendingBookings();
+      fetchPendingPartnerRequests();
       fetchPendingOrders();
       fetchPendingRequests();
       fetchPendingMessages();
@@ -601,7 +660,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
       if (bc) bc.close();
       clearInterval(interval);
     };
-  }, [fetchPendingBookings, fetchPendingOrders, fetchPendingRequests, fetchPendingMessages, fetchPendingEmailBookings, triggerAutoGmailSync, handleNewGuestMessage]);
+  }, [fetchPendingBookings, fetchPendingPartnerRequests, fetchPendingOrders, fetchPendingRequests, fetchPendingMessages, fetchPendingEmailBookings, triggerAutoGmailSync, handleNewGuestMessage]);
 
   // Adjust default tab when items update
   useEffect(() => {
@@ -695,13 +754,14 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
     }
   };
 
-  const totalCount = pendingBookings.length + pendingOrders.length + pendingRequests.length + pendingMessages.length + pendingEmailBookings.length;
+  const totalCount = pendingBookings.length + pendingPartnerRequests.length + pendingOrders.length + pendingRequests.length + pendingMessages.length + pendingEmailBookings.length;
 
   // PMS-28: the dismissal lived only in this component, so the popup came back on every page.
   // Remember it for this browser session for the same set of pending items; anything new
   // (a different set) shows the popup again.
   const pendingSig = [
-    ...pendingBookings.map((x: any) => `b:${x.id}`), ...pendingOrders.map((x: any) => `o:${x.id}`),
+    ...pendingBookings.map((x: any) => `b:${x.id}`), ...pendingPartnerRequests.map((x: any) => `pr:${x.id}`),
+    ...pendingOrders.map((x: any) => `o:${x.id}`),
     ...pendingRequests.map((x: any) => `r:${x.id}`), ...pendingMessages.map((x: any) => `m:${x.id}`),
     ...pendingEmailBookings.map((x: any) => `e:${x.id}`),
   ].sort().join('|');
@@ -716,12 +776,12 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
   };
   // Show a tab that has items (it could open on an empty tab: "0 booking awaiting …")
   useEffect(() => {
-    const counts: Record<string, number> = { orders: pendingOrders.length, requests: pendingRequests.length, messages: pendingMessages.length, agent: pendingBookings.length, email: pendingEmailBookings.length };
+    const counts: Record<string, number> = { orders: pendingOrders.length, requests: pendingRequests.length, messages: pendingMessages.length, agent: pendingBookings.length + pendingPartnerRequests.length, email: pendingEmailBookings.length };
     if (totalCount > 0 && !counts[activeTab]) {
       const first = (['orders', 'requests', 'messages', 'agent', 'email'] as const).find((k) => counts[k] > 0);
       if (first) setActiveTab(first);
     }
-  }, [activeTab, totalCount, pendingOrders.length, pendingRequests.length, pendingMessages.length, pendingBookings.length, pendingEmailBookings.length]);
+  }, [activeTab, totalCount, pendingOrders.length, pendingRequests.length, pendingMessages.length, pendingBookings.length, pendingPartnerRequests.length, pendingEmailBookings.length]);
 
   if (!mounted || totalCount === 0 || isDismissed) {
     return null;
@@ -822,7 +882,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                     <span>Messages ({pendingMessages.length})</span>
                   </button>
                 )}
-                {pendingBookings.length > 0 && (
+                {(pendingBookings.length > 0 || pendingPartnerRequests.length > 0) && (
                   <button
                     type="button"
                     onClick={() => setActiveTab('agent')}
@@ -832,7 +892,7 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                       }`}
                   >
                     <Handshake size={12} className="text-indigo-400" />
-                    <span>Enquiries ({pendingBookings.length})</span>
+                    <span>Agents ({pendingBookings.length + pendingPartnerRequests.length})</span>
                   </button>
                 )}
               </div>
@@ -1269,6 +1329,54 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
             </div>
           )}
 
+          {/* ── TAB 2: AGENT PARTNERSHIP REQUESTS & BOOKINGS ── */}
+          {activeTab === 'agent' && pendingPartnerRequests.length > 0 && (
+            <div className="p-4 space-y-2.5 border-b border-slate-800/80 bg-amber-950/15 animate-in fade-in duration-200">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                  Partnership Requests ({pendingPartnerRequests.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => router.push('/hotel/agents')}
+                  className="text-[10px] font-bold text-indigo-300 hover:underline cursor-pointer"
+                >
+                  Open Agents →
+                </button>
+              </div>
+              {pendingPartnerRequests.slice(0, 2).map((req) => (
+                <div key={req.id} className="p-2.5 rounded-xl bg-slate-900/90 border border-amber-500/30 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-black text-white truncate">
+                      {req.agent?.name} <span className="text-[10px] font-mono text-violet-300">({req.agent?.agentCode})</span>
+                    </p>
+                    <p className="text-[10px] text-slate-400 truncate">
+                      {[req.agent?.companyName, req.agent?.city, req.agent?.phone].filter(Boolean).join(' • ')}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={actionLoadingId === req.agentId}
+                      onClick={() => handlePartnerRequestDecision(req.agentId, 'APPROVE')}
+                      className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black cursor-pointer disabled:opacity-50"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionLoadingId === req.agentId}
+                      onClick={() => handlePartnerRequestDecision(req.agentId, 'REJECT')}
+                      className="h-7 px-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* ── TAB 2: AGENT BOOKING / GROUP ENQUIRY ── */}
           {activeTab === 'agent' && latestBooking && (
             <div className="p-4 space-y-3 animate-in fade-in duration-200">
@@ -1322,6 +1430,15 @@ export const AdminAgentBookingFloatingAlert: React.FC = () => {
                     <User size={10} className="text-sky-400" />
                     {latestBooking.adults} Adults {latestBooking.children > 0 ? `+ ${latestBooking.children} Kids` : ''}
                   </span>
+                  {(() => {
+                    const m = latestBooking.notes?.match(/\[MEAL_PLAN:\s*([^|\]]+?)\s*\|\s*Guests:\s*(\d+)\]/i);
+                    if (!m) return null;
+                    return (
+                      <span className="flex items-center gap-1 bg-amber-500/15 text-amber-300 px-2 py-0.5 rounded-md border border-amber-500/30 font-bold">
+                        🍽️ {m[1].trim()} · {m[2].trim()} Guests
+                      </span>
+                    );
+                  })()}
                   {latestBooking.includePoolAccess && (
                     <span className="flex items-center gap-1 bg-sky-500/15 text-sky-300 px-2 py-0.5 rounded-md border border-sky-500/30 font-bold">
                       <Waves size={10} /> Pool

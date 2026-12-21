@@ -180,12 +180,45 @@ export async function GET(request: NextRequest) {
       rooms.forEach((r) => roomMap.set(r.id, r.roomNumber));
     }
 
+    // Lookup amount edit audit logs for these orders
+    const orderIds = orders.map((o: any) => o.id);
+    const editLogsMap = new Map<string, any[]>();
+    if (orderIds.length > 0) {
+      const editLogs = await prisma.auditLog.findMany({
+        where: {
+          moduleName: 'ROOM_ORDER_AMOUNT',
+          recordId: { in: orderIds },
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+      editLogs.forEach((log) => {
+        try {
+          const parsedNew = log.newData ? JSON.parse(log.newData) : {};
+          const parsedOld = log.oldData ? JSON.parse(log.oldData) : {};
+          const list = editLogsMap.get(log.recordId) || [];
+          list.push({
+            id: log.id,
+            originalTotal: parsedNew.originalTotal ?? parsedOld.grandTotal ?? 0,
+            previousTotal: parsedNew.previousTotal ?? parsedOld.grandTotal ?? 0,
+            newTotal: parsedNew.newTotal ?? 0,
+            editedBy: parsedNew.editedBy || 'Staff',
+            reason: parsedNew.reason || '',
+            editedAt: parsedNew.editedAt || log.createdAt,
+          });
+          editLogsMap.set(log.recordId, list);
+        } catch {}
+      });
+    }
+
     // Shape response into RoomServiceOrder format
     const shaped = orders.map((o: any) => {
       const sm = o.staffMember || o.servedBy?.staffMember;
       const resolvedRoomNumber =
         extractRoomFromInstructions(o.deliveryInstructions, o.tableNo) ||
         (o.roomId ? roomMap.get(o.roomId) || '' : '');
+      const editHistory = editLogsMap.get(o.id) || [];
+      const latestEdit = editHistory.length > 0 ? editHistory[editHistory.length - 1] : null;
+      const firstEdit = editHistory.length > 0 ? editHistory[0] : null;
       return {
         id: o.id,
         orderNo: o.orderNo || o.id.slice(-6).toUpperCase(),
@@ -208,6 +241,18 @@ export async function GET(request: NextRequest) {
         subtotal: o.subtotal || 0,
         taxAmount: o.taxAmount || 0,
         totalAmount: o.grandTotal || 0,
+        amountEdit: latestEdit
+          ? {
+              originalTotal: firstEdit?.originalTotal ?? latestEdit.originalTotal,
+              previousTotal: latestEdit.previousTotal,
+              newTotal: latestEdit.newTotal,
+              editedBy: latestEdit.editedBy,
+              reason: latestEdit.reason,
+              editedAt: latestEdit.editedAt,
+              editCount: editHistory.length,
+            }
+          : null,
+        amountEditHistory: editHistory,
         specialNote: extractSpecialNoteFromInstructions(o.deliveryInstructions),
         serveTiming: extractServeTimeFromInstructions(o.deliveryInstructions),
         packagingType: extractPackagingFromInstructions(o.deliveryInstructions),
@@ -456,11 +501,159 @@ export async function PATCH(request: NextRequest) {
     if (!session && !wtUser) return apiError(new Error('Unauthorized'), 401);
 
     const body = await request.json();
-    const { id, orderId, status } = body;
+    const { id, orderId, status, action, newAmount, reason } = body;
     const targetId = id || orderId;
 
     if (!targetId) {
       return apiError(new Error('Order ID is required'), 400);
+    }
+
+    // ── Handle Order Amount Edit with Audit Trail & Folio Sync ──
+    if (action === 'EDIT_AMOUNT') {
+      const parsedAmount = Number(newAmount);
+      const trimmedReason = String(reason || '').trim();
+      if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
+        return apiError(new Error('Valid non-negative amount is required'), 400);
+      }
+      if (!trimmedReason) {
+        return apiError(new Error('Reason is required to edit order amount'), 400);
+      }
+
+      const sessionUserId = (session as any)?.userId || (session as any)?.id || null;
+      let editorName =
+        (session as any)?.fullName ||
+        (session as any)?.user?.fullName ||
+        (session as any)?.user?.name ||
+        (session as any)?.name ||
+        (wtUser as any)?.name ||
+        '';
+      if (!editorName && sessionUserId) {
+        const userRec = await prisma.user.findUnique({
+          where: { id: sessionUserId },
+          select: { fullName: true, email: true },
+        }).catch(() => null);
+        editorName = userRec?.fullName || userRec?.email || '';
+      }
+      if (!editorName) {
+        editorName = (session as any)?.username || (session as any)?.role || 'Staff';
+      }
+
+      const editResult = await prisma.$transaction(async (tx: any) => {
+        const existingOrder = await tx.posOrder.findUnique({
+          where: { id: targetId },
+          select: {
+            id: true,
+            orderNo: true,
+            propertyId: true,
+            folioId: true,
+            subtotal: true,
+            taxAmount: true,
+            grandTotal: true,
+          },
+        });
+        if (!existingOrder) {
+          throw new Error('Order not found');
+        }
+
+        const firstEditLog = await tx.auditLog.findFirst({
+          where: { moduleName: 'ROOM_ORDER_AMOUNT', recordId: targetId },
+          orderBy: { createdAt: 'asc' },
+          select: { oldData: true, newData: true },
+        });
+        let originalTotal = existingOrder.grandTotal || 0;
+        if (firstEditLog) {
+          try {
+            const parsedFirstNew = firstEditLog.newData ? JSON.parse(firstEditLog.newData) : {};
+            const parsedFirstOld = firstEditLog.oldData ? JSON.parse(firstEditLog.oldData) : {};
+            originalTotal = parsedFirstNew.originalTotal ?? parsedFirstOld.grandTotal ?? originalTotal;
+          } catch {}
+        }
+
+        const previousTotal = existingOrder.grandTotal || 0;
+        const basePlusTax = (existingOrder.subtotal || 0) + (existingOrder.taxAmount || 0);
+        const computedDiscount = parsedAmount < basePlusTax ? Math.max(0, basePlusTax - parsedAmount) : 0;
+
+        const updatedOrder = await tx.posOrder.update({
+          where: { id: targetId },
+          data: {
+            grandTotal: parsedAmount,
+            discountAmount: computedDiscount,
+          },
+        });
+
+        // Sync linked FolioTransaction & Folio totals if posted to folio
+        if (existingOrder.folioId) {
+          const existingFolioTxn = await tx.folioTransaction.findFirst({
+            where: {
+              folioId: existingOrder.folioId,
+              sourceRefId: targetId,
+              sourceModule: 'POS',
+            },
+          });
+          if (existingFolioTxn) {
+            const baseDesc = (existingFolioTxn.description || `Room Service Order #${existingOrder.orderNo}`).split(' [Edited:')[0];
+            await tx.folioTransaction.update({
+              where: { id: existingFolioTxn.id },
+              data: {
+                debitAmount: parsedAmount,
+                netAmount: parsedAmount,
+                description: `${baseDesc} [Edited: ₹${previousTotal} → ₹${parsedAmount} by ${editorName}]`,
+              },
+            });
+            const allFolioTxns = await tx.folioTransaction.findMany({
+              where: { folioId: existingOrder.folioId },
+            });
+            const totalCharges = allFolioTxns.reduce((s: number, t: any) => s + (t.debitAmount || 0), 0);
+            const totalPayments = allFolioTxns.reduce((s: number, t: any) => s + (t.creditAmount || 0), 0);
+            await tx.folio.update({
+              where: { id: existingOrder.folioId },
+              data: {
+                totalCharges,
+                totalPayments,
+                closingBalance: totalCharges - totalPayments,
+              },
+            });
+          }
+        }
+
+        const editedAt = new Date().toISOString();
+        await tx.auditLog.create({
+          data: {
+            propertyId: existingOrder.propertyId,
+            userId: sessionUserId,
+            moduleName: 'ROOM_ORDER_AMOUNT',
+            actionType: 'EDIT_AMOUNT',
+            recordId: targetId,
+            oldData: JSON.stringify({ grandTotal: previousTotal }),
+            newData: JSON.stringify({
+              originalTotal,
+              previousTotal,
+              newTotal: parsedAmount,
+              editedBy: editorName,
+              reason: trimmedReason,
+              editedAt,
+            }),
+          },
+        });
+
+        return {
+          order: updatedOrder,
+          amountEdit: {
+            originalTotal,
+            previousTotal,
+            newTotal: parsedAmount,
+            editedBy: editorName,
+            reason: trimmedReason,
+            editedAt,
+          },
+        };
+      });
+
+      return NextResponse.json({
+        success: true,
+        message: 'Order amount updated successfully',
+        data: editResult,
+      });
     }
 
     const updated = await prisma.posOrder.update({

@@ -86,6 +86,18 @@ function extractRequestedRoomCount(roomType: string, notes?: string): number {
   return 1;
 }
 
+function parseMealPlan(notes?: string | null): { type: string; guests: string } | null {
+  if (!notes) return null;
+  const m = notes.match(/\[MEAL_PLAN:\s*([^|\]]+?)\s*\|\s*Guests:\s*(\d+)\]/i);
+  if (!m) return null;
+  return { type: m[1].trim(), guests: m[2].trim() };
+}
+
+function stripMealPlanTag(notes?: string | null): string {
+  if (!notes) return '';
+  return notes.replace(/\n?\[MEAL_PLAN:[^\]]+\]/gi, '').trim();
+}
+
 function Row({ label, val, highlight }: { label: string; val?: string | number; highlight?: boolean }) {
   return (
     <div className="flex justify-between items-start gap-2">
@@ -97,6 +109,7 @@ function Row({ label, val, highlight }: { label: string; val?: string | number; 
 
 export default function AgentBookingsPage() {
   const [bookings, setBookings] = useState<AgentBooking[]>([]);
+  const [pendingAgentRequestsCount, setPendingAgentRequestsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -138,6 +151,12 @@ export default function AgentBookingsPage() {
     load();
     loadRooms();
     loadVisibility();
+    fetch('/api/hotel/agent-requests?status=PENDING')
+      .then((r) => r.json())
+      .then((j) => {
+        if (j.success && Array.isArray(j.data)) setPendingAgentRequestsCount(j.data.length);
+      })
+      .catch(() => {});
 
     // Auto-polling every 12 seconds so new agent & group bookings ring the front desk bell in real-time
     const interval = setInterval(() => {
@@ -381,6 +400,18 @@ export default function AgentBookingsPage() {
           <button onClick={() => load(false)} className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white text-xs font-bold transition-all">
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh
           </button>
+          <Link
+            href="/hotel/agent-requests"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 hover:text-amber-200 text-xs font-black transition-all shadow-sm"
+          >
+            <Bell size={13} className="text-amber-400" />
+            <span>Agent Requests</span>
+            {pendingAgentRequestsCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black leading-none">
+                {pendingAgentRequestsCount}
+              </span>
+            )}
+          </Link>
           <Link href="/hotel/agents" className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold transition-all shadow-lg shadow-violet-900/30">
             <Users size={13} /> Manage Agents <ArrowUpRight size={11} />
           </Link>
@@ -547,6 +578,15 @@ export default function AgentBookingsPage() {
                         <span className="flex items-center gap-1"><Calendar size={9} /> {fmtShort(b.checkIn)} → {fmtShort(b.checkOut)} <span className="text-slate-600">({n}N)</span></span>
                         <span className="flex items-center gap-1"><Users size={9} /> {b.adults}A{b.children > 0 ? `+${b.children}C` : ''}</span>
                         <span className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-[9px] font-bold text-slate-300">{b.roomType}</span>
+                        {(() => {
+                          const mp = parseMealPlan(b.notes);
+                          if (!mp) return null;
+                          return (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[9px] font-black text-amber-300">
+                              🍽️ {mp.type} · {mp.guests} Guests
+                            </span>
+                          );
+                        })()}
                         {b.assignedRooms && b.assignedRooms.length > 0 ? (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[9px] font-black text-emerald-300">
                             <BedDouble size={9} />
@@ -601,6 +641,11 @@ export default function AgentBookingsPage() {
                           highlight={Boolean(b.assignedRooms?.length || b.assignedRoom)}
                         />
                         <Row label="Guests"      val={`${b.adults}A${b.children > 0 ? ` + ${b.children}C` : ''}`} />
+                        {(() => {
+                          const mp = parseMealPlan(b.notes);
+                          if (!mp) return null;
+                          return <Row label="Meal Plan" val={`${mp.type} (${mp.guests} Guests)`} highlight />;
+                        })()}
                         {b.guestNationality && <Row label="Nationality" val={b.guestNationality} />}
                         {b.includePoolAccess && <Row label="Pool" val="✓ Included" highlight />}
                         {b.includeSpaPackage && <Row label="Spa" val="✓ Included" highlight />}
@@ -628,10 +673,10 @@ export default function AgentBookingsPage() {
                             {b.notes.split('[KYC VERIFIED:')[1]?.replace(']', '') || b.notes}
                           </p>
                         </div>
-                      ) : b.notes ? (
+                      ) : stripMealPlanTag(b.notes) ? (
                         <div className="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 text-[11px] text-slate-400 whitespace-pre-line">
                           <span className="font-bold text-slate-300 block mb-1">Enquiry Notes:</span>
-                          {b.notes}
+                          {stripMealPlanTag(b.notes)}
                         </div>
                       ) : null}
                       {b.specialRequests && (

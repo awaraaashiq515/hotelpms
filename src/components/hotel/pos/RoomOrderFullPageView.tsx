@@ -8,7 +8,7 @@ import {
   ArrowRight, Sparkles, Building, RefreshCw, AlertCircle,
   LayoutGrid, ArrowLeft, Plus, ShieldCheck, Utensils,
   ChevronRight, Filter, DoorOpen, Phone, Calendar, Clock,
-  ClipboardList, Eye, Receipt, ShoppingBag, Layers
+  ClipboardList, Eye, Receipt, ShoppingBag, Layers, Pencil, Check
 } from 'lucide-react';
 
 export interface RoomServiceOrderItem {
@@ -19,6 +19,16 @@ export interface RoomServiceOrderItem {
   unitPrice: number;
   lineTotal: number;
   note?: string | null;
+}
+
+export interface RoomOrderAmountEdit {
+  originalTotal: number;
+  previousTotal: number;
+  newTotal: number;
+  editedBy: string;
+  reason: string;
+  editedAt: string;
+  editCount?: number;
 }
 
 export interface RoomServiceOrderSummary {
@@ -34,6 +44,8 @@ export interface RoomServiceOrderSummary {
   subtotal: number;
   taxAmount: number;
   totalAmount: number;
+  amountEdit?: RoomOrderAmountEdit | null;
+  amountEditHistory?: Array<RoomOrderAmountEdit & { id: string }>;
   specialNote?: string;
   serveTiming?: string;
   packagingType?: string;
@@ -126,9 +138,82 @@ export function RoomOrderFullPageView({
   const [modalTab, setModalTab] = useState<'ORDERS' | 'BILLING'>('ORDERS');
   const [folioBillingData, setFolioBillingData] = useState<FolioBillingSummary | null>(null);
   const [folioLoading, setFolioLoading] = useState(false);
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+  const [editAmountInput, setEditAmountInput] = useState<string>('');
+  const [editReasonInput, setEditReasonInput] = useState<string>('');
+  const [editSaving, setEditSaving] = useState<boolean>(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const ordersDialogRef = useRef<HTMLDialogElement>(null);
   const pressedOutsideRef = useRef(false);
   const dialogTitleId = useId();
+
+  const startEditOrderAmount = (order: RoomServiceOrderSummary) => {
+    setEditingOrderId(order.id);
+    setEditAmountInput(String(order.totalAmount ?? 0));
+    setEditReasonInput('');
+    setEditError(null);
+  };
+
+  const cancelEditOrderAmount = () => {
+    setEditingOrderId(null);
+    setEditAmountInput('');
+    setEditReasonInput('');
+    setEditError(null);
+  };
+
+  const handleSaveOrderAmount = async (order: RoomServiceOrderSummary) => {
+    const parsedAmount = Number(editAmountInput);
+    const trimmedReason = editReasonInput.trim();
+    if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
+      setEditError('Please enter a valid non-negative amount.');
+      return;
+    }
+    if (!trimmedReason) {
+      setEditError('Please enter a reason for changing the amount.');
+      return;
+    }
+
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      const res = await fetch('/api/hotel/room-service', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'EDIT_AMOUNT',
+          orderId: order.id,
+          newAmount: parsedAmount,
+          reason: trimmedReason,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setEditError(data?.message || data?.error || 'Failed to update amount.');
+        return;
+      }
+
+      setEditingOrderId(null);
+      setEditAmountInput('');
+      setEditReasonInput('');
+
+      // Refresh room orders & board + folio breakdown so totals update everywhere
+      await loadRoomsData(true);
+      if (selectedRoomForOrders?.activeGuest?.reservationId) {
+        fetch(`/api/hotel/folios?reservationId=${encodeURIComponent(selectedRoomForOrders.activeGuest.reservationId)}`)
+          .then((r) => r.json())
+          .then((fRes) => {
+            if (fRes?.success && fRes.data) {
+              setFolioBillingData(fRes.data);
+            }
+          })
+          .catch(() => {});
+      }
+    } catch {
+      setEditError('Network error while saving updated amount.');
+    } finally {
+      setEditSaving(false);
+    }
+  };
 
   // Load Rooms Data
   const loadRoomsData = async (isManualRefresh = false) => {
@@ -1262,15 +1347,140 @@ export function RoomOrderFullPageView({
                           </div>
                         </div>
 
-                        <div className="text-right">
-                          <p className="text-base font-black text-white tabular-nums">
-                            ₹{(Number(order.totalAmount) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
-                          </p>
+                        <div className="text-right flex flex-col items-end gap-1">
+                          <div className="flex items-center gap-2">
+                            <p className="text-base font-black text-white tabular-nums">
+                              ₹{(Number(order.totalAmount) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                editingOrderId === order.id
+                                  ? cancelEditOrderAmount()
+                                  : startEditOrderAmount(order)
+                              }
+                              title="Edit Order Amount"
+                              className="h-6 px-2 rounded-lg bg-slate-800 hover:bg-amber-500/20 border border-slate-700 hover:border-amber-500/50 text-slate-300 hover:text-amber-300 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
+                            >
+                              <Pencil size={10} />
+                              <span>Edit</span>
+                            </button>
+                          </div>
                           <p className="text-[10px] font-semibold text-slate-500">
                             {order.items.reduce((acc, item) => acc + (item.qty || 0), 0)} item(s)
                           </p>
                         </div>
                       </div>
+
+                      {/* Inline Edit Amount Form */}
+                      {editingOrderId === order.id && (
+                        <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 p-3 space-y-2.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-amber-300 uppercase tracking-wider">
+                              Edit Order Amount
+                            </span>
+                            <span className="text-slate-300 tabular-nums">
+                              Current: <strong className="text-white">₹{(Number(order.totalAmount) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</strong>
+                              {order.amountEdit && (
+                                <span className="text-slate-400 ml-1.5">
+                                  (Original: ₹{Number(order.amountEdit.originalTotal).toLocaleString('en-IN', { maximumFractionDigits: 2 })})
+                                </span>
+                              )}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div>
+                              <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+                                New Amount (₹)
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={editAmountInput}
+                                onChange={(e) => setEditAmountInput(e.target.value)}
+                                className="w-full h-9 px-2.5 rounded-lg bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none text-xs font-bold text-white tabular-nums"
+                                placeholder="e.g. 150"
+                              />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
+                                Reason for Amount Change *
+                              </label>
+                              <input
+                                type="text"
+                                value={editReasonInput}
+                                onChange={(e) => setEditReasonInput(e.target.value)}
+                                className="w-full h-9 px-2.5 rounded-lg bg-slate-900 border border-slate-700 focus:border-amber-400 focus:outline-none text-xs text-white placeholder:text-slate-500"
+                                placeholder="e.g. Guest discount / complimentary item / billing correction"
+                              />
+                            </div>
+                          </div>
+
+                          {editError && (
+                            <p className="text-[11px] font-semibold text-rose-400">
+                              {editError}
+                            </p>
+                          )}
+
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={cancelEditOrderAmount}
+                              disabled={editSaving}
+                              className="h-8 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveOrderAmount(order)}
+                              disabled={editSaving}
+                              className="h-8 px-3.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Check size={13} />
+                              <span>{editSaving ? 'Saving...' : 'Save Amount'}</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Edited Amount Audit Trail Banner */}
+                      {order.amountEdit && (
+                        <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 px-3 py-2 text-[11px] space-y-1">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="font-black text-amber-300 uppercase tracking-wider text-[10px]">
+                              Amount Edited{order.amountEdit.editCount && order.amountEdit.editCount > 1 ? ` (${order.amountEdit.editCount}×)` : ''}
+                            </span>
+                            <span className="text-slate-200 font-bold tabular-nums">
+                              <span className="line-through text-slate-400 mr-1.5">
+                                Original ₹{Number(order.amountEdit.originalTotal).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                              </span>
+                              →{' '}
+                              <span className="text-emerald-300">
+                                ₹{Number(order.totalAmount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                              </span>
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 flex-wrap text-slate-300">
+                            <span>
+                              Edited by: <strong className="text-white">{order.amountEdit.editedBy}</strong>
+                            </span>
+                            <span className="text-slate-400 text-[10px]">
+                              {new Date(order.amountEdit.editedAt).toLocaleString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </div>
+                          <p className="text-amber-200/90">
+                            Reason: <span className="text-white font-medium">{order.amountEdit.reason}</span>
+                          </p>
+                        </div>
+                      )}
 
                       {/* Order Items */}
                       <div className="rounded-xl bg-slate-900/70 border border-white/5 divide-y divide-white/5">

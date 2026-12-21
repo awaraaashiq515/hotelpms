@@ -33,6 +33,9 @@ interface HotelProperty {
   poolTimings?: string; gymTimings?: string;
   totalRooms: number; availableRooms: number; occupiedRooms: number;
   hideBillsEverywhere?: boolean;
+  isHomeOrg?: boolean;
+  isApproved?: boolean;
+  approvalStatus?: 'APPROVED' | 'PENDING' | 'REJECTED' | 'NONE';
   roomTypes: RoomType[];
 }
 
@@ -189,6 +192,7 @@ export default function AgentPortal() {
     numberOfRooms: 1,
     roomQuantities: {} as Record<string, number>,
     specialRequests: '', notes: '',
+    includeMealPlan: false, mealPlanType: 'CP (Breakfast)', mealPlanGuests: '2',
     includePoolAccess: false, poolPassCount: '1',
     includeSpaPackage: false, spaServiceType: 'Full Body Ayurvedic Massage (60 min)',
   });
@@ -349,7 +353,102 @@ export default function AgentPortal() {
   };
 
   // ── Open Hotel ─────────────────────────────────────────────────────────────
+  const [requestingHotelId, setRequestingHotelId] = useState<string | null>(null);
+  const [commissionFormHotel, setCommissionFormHotel] = useState<HotelProperty | null>(null);
+  const [commissionRateInput, setCommissionRateInput] = useState<string>('10');
+  const [offeredPriceInput, setOfferedPriceInput] = useState<string>('');
+  const [commissionNoteInput, setCommissionNoteInput] = useState<string>('');
+
+  const openCommissionForm = (hotel: HotelProperty) => {
+    setCommissionFormHotel(hotel);
+    setCommissionRateInput(String(agent?.commissionRate || 10));
+    setOfferedPriceInput('');
+    setCommissionNoteInput('');
+  };
+
+  const handleRequestPartnership = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!agent?.id || !commissionFormHotel) return;
+    const hotel = commissionFormHotel;
+    setRequestingHotelId(hotel.id);
+    try {
+      const res = await fetch('/api/agent-portal/partnership-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          agentId: agent.id,
+          propertyId: hotel.id,
+          requestedCommissionRate: Number(commissionRateInput) || 10,
+          offeredPrice: offeredPriceInput ? Number(offeredPriceInput) : undefined,
+          note: commissionNoteInput.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        toast.success(json.message || `Commission approval request sent to ${hotel.name}!`);
+        setHotels((prev) =>
+          prev.map((h) =>
+            h.id === hotel.id
+              ? {
+                  ...h,
+                  approvalStatus: json.approvalStatus || 'PENDING',
+                  isApproved: json.approvalStatus === 'APPROVED',
+                }
+              : h
+          )
+        );
+        setCommissionFormHotel(null);
+      } else {
+        toast.error(json.message || 'Failed to send commission request.');
+      }
+    } catch {
+      toast.error('Network error while sending request.');
+    } finally {
+      setRequestingHotelId(null);
+    }
+  };
+
+  const openDirectBookingForHotel = (hotel: HotelProperty) => {
+    setSelectedHotel(hotel);
+    const firstRt = hotel.roomTypes?.[0];
+    const selectedRt = firstRt?.name || 'Standard';
+    const initRate = firstRt?.baseRate || 0;
+    const initialQty: Record<string, number> = {};
+    if (hotel.roomTypes) {
+      hotel.roomTypes.forEach((r) => {
+        initialQty[r.name] = r.name === selectedRt ? 1 : 0;
+      });
+    } else {
+      initialQty[selectedRt] = 1;
+    }
+    const todayStr = new Date().toISOString().split('T')[0];
+    const tmrw = new Date();
+    tmrw.setDate(tmrw.getDate() + 1);
+    const tmrwStr = tmrw.toISOString().split('T')[0];
+
+    setBookingForm((f) => ({
+      ...f,
+      roomType: selectedRt,
+      numberOfRooms: 1,
+      roomQuantities: initialQty,
+      checkIn: todayStr,
+      checkOut: tmrwStr,
+      totalAmount: initRate ? String(initRate) : '',
+      notes: '',
+      adults: '2',
+    }));
+    setView('book');
+  };
+
   const openHotel = async (hotel: HotelProperty, defaultTab: 'calendar' | 'floormap' = 'calendar') => {
+    if (hotel.isApproved === false) {
+      toast.info(
+        hotel.approvalStatus === 'PENDING'
+          ? `Waiting for ${hotel.name} to approve your request and set calendar access.`
+          : `Please submit the approval form to ${hotel.name} to unlock their calendar.`
+      );
+      return;
+    }
     setSelectedHotel(hotel);
     setView('hotel-detail');
     setHotelDetailTab(defaultTab);
@@ -546,6 +645,11 @@ export default function AgentPortal() {
         notesWithKyc = notesWithKyc ? `${notesWithKyc}\n${kycBadge}` : kycBadge;
       }
 
+      if (bookingForm.includeMealPlan) {
+        const mealTag = `[MEAL_PLAN: ${bookingForm.mealPlanType} | Guests: ${bookingForm.mealPlanGuests || '1'}]`;
+        notesWithKyc = notesWithKyc ? `${notesWithKyc}\n${mealTag}` : mealTag;
+      }
+
       if (bookingForm.numberOfRooms > 1 && !notesWithKyc.includes('[ROOMS:')) {
         const roomsTag = `[ROOMS: ${bookingForm.roomType}]`;
         notesWithKyc = notesWithKyc ? `${notesWithKyc}\n${roomsTag}` : roomsTag;
@@ -562,6 +666,7 @@ export default function AgentPortal() {
           checkIn: bookingForm.checkIn, checkOut: bookingForm.checkOut,
           roomType: bookingForm.roomType, totalAmount: Number(bookingForm.totalAmount) || 0,
           notes: notesWithKyc, specialRequests: bookingForm.specialRequests,
+          mealPlan: bookingForm.includeMealPlan ? { type: bookingForm.mealPlanType, guests: Number(bookingForm.mealPlanGuests) || 1 } : null,
           includePoolAccess: bookingForm.includePoolAccess,
           includeSpaPackage: bookingForm.includeSpaPackage,
           poolPassCount: Number(bookingForm.poolPassCount) || 1,
@@ -571,14 +676,20 @@ export default function AgentPortal() {
       });
       const j = await res.json();
       if (j.success) {
-        const activeRate = (selectedHotel as any)?.commissionRate ?? agent.commissionRate;
+        const isCommApproved = selectedHotel.isApproved !== false;
+        const activeRate = isCommApproved ? ((selectedHotel as any)?.commissionRate ?? agent.commissionRate) : 0;
         const comm = ((Number(bookingForm.totalAmount) * activeRate) / 100).toFixed(0);
-        toast.success(`Booking submitted! Commission: ₹${comm} @ ${activeRate}%`);
+        toast.success(
+          isCommApproved
+            ? `Booking submitted! Commission: ₹${comm} @ ${activeRate}%`
+            : 'Booking request submitted! (0% commission — Request Commission Approval for commission)'
+        );
         setBookingForm({
           guestName: '', guestPhone: '', guestEmail: '', guestNationality: 'Indian',
           adults: '1', children: '0', checkIn: '', checkOut: '', roomType: '', totalAmount: '',
           numberOfRooms: 1, roomQuantities: {},
           specialRequests: '', notes: '',
+          includeMealPlan: false, mealPlanType: 'CP (Breakfast)', mealPlanGuests: '2',
           includePoolAccess: false, poolPassCount: '1',
           includeSpaPackage: false, spaServiceType: 'Full Body Ayurvedic Massage (60 min)',
         });
@@ -1057,9 +1168,14 @@ export default function AgentPortal() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  {filteredHotels.map(hotel => (
-                    <div key={hotel.id} onClick={() => openHotel(hotel)}
-                      className="group bg-[#090f1e] border border-slate-800 rounded-3xl overflow-hidden cursor-pointer hover:border-violet-500/50 hover:shadow-xl hover:shadow-violet-900/20 transition-all duration-300">
+                  {filteredHotels.map(hotel => {
+                    const isApproved = hotel.isApproved !== false;
+                    const isPending = hotel.approvalStatus === 'PENDING';
+                    const isRejected = hotel.approvalStatus === 'REJECTED';
+
+                    return (
+                    <div key={hotel.id} onClick={() => isApproved && openHotel(hotel)}
+                      className={`group bg-[#090f1e] border border-slate-800 rounded-3xl overflow-hidden transition-all duration-300 ${isApproved ? 'cursor-pointer hover:border-violet-500/50 hover:shadow-xl hover:shadow-violet-900/20' : 'hover:border-amber-500/35'}`}>
                       {/* Banner */}
                       <div className="h-28 bg-gradient-to-br from-violet-900/40 to-slate-900 flex items-center justify-center relative overflow-hidden">
                         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(139,92,246,0.15)_0%,_transparent_70%)]" />
@@ -1070,6 +1186,21 @@ export default function AgentPortal() {
                             <span className="text-2xl font-black text-violet-300">{hotel.name[0]}</span>
                           </div>
                         )}
+                        <div className="absolute top-3 left-3">
+                          {isApproved ? (
+                            <span className="px-2.5 py-1 rounded-xl text-[9.5px] font-black border bg-emerald-500/15 text-emerald-300 border-emerald-500/30 flex items-center gap-1">
+                              <BadgeCheck size={11} /> Commission Active
+                            </span>
+                          ) : isPending ? (
+                            <span className="px-2.5 py-1 rounded-xl text-[9.5px] font-black border bg-amber-500/15 text-amber-300 border-amber-500/30 flex items-center gap-1">
+                              <Clock size={11} /> Commission Pending
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-1 rounded-xl text-[9.5px] font-black border bg-slate-800/90 text-slate-300 border-slate-700 flex items-center gap-1">
+                              <IndianRupee size={10} /> No Commission
+                            </span>
+                          )}
+                        </div>
                         <div className={`absolute top-3 right-3 px-2.5 py-1 rounded-xl text-[10px] font-black border ${hotel.availableRooms > 0 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-rose-500/20 text-rose-300 border-rose-500/30'}`}>
                           {hotel.availableRooms > 0 ? `${hotel.availableRooms} Available` : 'Fully Booked'}
                         </div>
@@ -1114,33 +1245,71 @@ export default function AgentPortal() {
                             {hotel.roomTypes.length > 3 && <span className="text-[9px] font-bold px-2 py-0.5 rounded-lg bg-slate-800 text-slate-500">+{hotel.roomTypes.length - 3}</span>}
                           </div>
                         )}
-                        <div className="flex items-center justify-between pt-2 border-t border-slate-800 gap-2">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openHotel(hotel, 'calendar');
-                            }}
-                            className="flex-1 py-2 px-3 rounded-xl bg-violet-600/20 hover:bg-violet-600 text-violet-300 hover:text-white border border-violet-500/30 text-[11px] font-black transition-all flex items-center justify-center gap-1.5 shadow-sm"
-                          >
-                            <Calendar size={13} className="text-violet-400" />
-                            <span>1-Month Calendar</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openHotel(hotel, 'floormap');
-                            }}
-                            className="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700 text-[11px] font-bold transition-all flex items-center gap-1"
-                          >
-                            <Building2 size={13} />
-                            <span>Live Rooms</span>
-                          </button>
+                        <div className="space-y-2 pt-2 border-t border-slate-800">
+                          {isApproved ? (
+                            <div className="flex items-center justify-between gap-2">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openHotel(hotel, 'calendar');
+                                }}
+                                className="flex-1 py-2 px-3 rounded-xl bg-violet-600/20 hover:bg-violet-600 text-violet-300 hover:text-white border border-violet-500/30 text-[11px] font-black transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                              >
+                                <Calendar size={13} className="text-violet-400" />
+                                <span>1-Month Calendar</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openHotel(hotel, 'floormap');
+                                }}
+                                className="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700 text-[11px] font-bold transition-all flex items-center gap-1"
+                              >
+                                <Building2 size={13} />
+                                <span>Live Rooms</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="space-y-2">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openDirectBookingForHotel(hotel);
+                                }}
+                                className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-[11px] font-black transition-all flex items-center justify-center gap-1.5 shadow-md shadow-violet-600/25 cursor-pointer"
+                              >
+                                <Bed size={13} />
+                                <span>Book Room (Send Request)</span>
+                              </button>
+
+                              {isPending ? (
+                                <div className="w-full py-2 px-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10.5px] font-bold flex items-center justify-center gap-1.5">
+                                  <Clock size={12} />
+                                  <span>Approval Pending — Calendar Locked</span>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openCommissionForm(hotel);
+                                  }}
+                                  className="w-full py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 text-[10.5px] font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                                >
+                                  <Handshake size={12} />
+                                  <span>{isRejected ? 'Re-Apply for Commission & Calendar' : 'Apply for Commission & Calendar'}</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </>
@@ -1621,7 +1790,11 @@ export default function AgentPortal() {
             </div>
             <div className="ml-auto text-right">
               <p className="text-[10px] text-slate-400">Your commission</p>
-              <p className="text-base font-black text-violet-400">{(selectedHotel as any)?.commissionRate ?? agent.commissionRate}%</p>
+              <p className={`text-base font-black ${selectedHotel.isApproved !== false ? 'text-violet-400' : 'text-amber-400'}`}>
+                {selectedHotel.isApproved !== false
+                  ? `${(selectedHotel as any)?.commissionRate ?? agent.commissionRate}%`
+                  : '0% (No Approval)'}
+              </p>
             </div>
           </div>
           {/* Booking Type Switcher */}
@@ -1900,9 +2073,64 @@ export default function AgentPortal() {
               </div>
             </div>
 
-            {/* Pool & Spa Add-ons Section */}
+            {/* Pool, Meal Plan & Spa Add-ons Section */}
             <div className="bg-[#090f1e] border border-slate-800 rounded-2xl p-4 space-y-3">
-              <p className="text-[10px] font-black text-violet-400 uppercase tracking-wider">Hotel Add-Ons & Packages</p>
+              <p className="text-[10px] font-black text-violet-400 uppercase tracking-wider">Hotel Add-Ons, Meal Plan &amp; Packages</p>
+
+              {/* Meal Plan & Guests Toggle */}
+              <div className="bg-[#050a14] border border-slate-800 rounded-xl p-3 space-y-2.5">
+                <label className="flex items-center justify-between cursor-pointer">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-lg bg-amber-950/40 border border-amber-500/30 flex items-center justify-center">
+                      <Coffee size={16} className="text-amber-400" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-black text-white">Meal Plan (Guests Count)</p>
+                      <p className="text-[9px] text-slate-400">Select meal plan type &amp; how many guests</p>
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={bookingForm.includeMealPlan}
+                    onChange={e => setBookingForm(f => ({
+                      ...f,
+                      includeMealPlan: e.target.checked,
+                      mealPlanGuests: String((Number(f.adults) || 1) + (Number(f.children) || 0)),
+                    }))}
+                    className="w-4 h-4 rounded border-slate-700 text-amber-500 focus:ring-amber-500 bg-[#090f1e]"
+                  />
+                </label>
+
+                {bookingForm.includeMealPlan && (
+                  <div className="pt-2 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-400 block mb-1">Meal Plan Type</label>
+                      <select
+                        value={bookingForm.mealPlanType}
+                        onChange={e => setBookingForm(f => ({ ...f, mealPlanType: e.target.value }))}
+                        className="w-full bg-[#090f1e] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500"
+                      >
+                        <option value="EP (Room Only)">EP (Room Only)</option>
+                        <option value="CP (Breakfast)">CP (Breakfast Included)</option>
+                        <option value="MAP (Breakfast + Dinner)">MAP (Breakfast + Dinner)</option>
+                        <option value="AP (All Meals)">AP (Breakfast + Lunch + Dinner)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-400 block mb-1">No. of Guests for Meal</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="200"
+                        value={bookingForm.mealPlanGuests}
+                        onChange={e => setBookingForm(f => ({ ...f, mealPlanGuests: e.target.value }))}
+                        className="w-full bg-[#090f1e] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-amber-500"
+                        placeholder="e.g. 4"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {/* Swimming Pool Access Toggle */}
               <div className="bg-[#050a14] border border-slate-800 rounded-xl p-3 space-y-2">
@@ -2563,6 +2791,113 @@ export default function AgentPortal() {
             );
           }}
         />
+      )}
+
+      {/* ─── COMMISSION APPROVAL REQUEST FORM MODAL ─── */}
+      {commissionFormHotel && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setCommissionFormHotel(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-[#090f1e] border border-amber-500/35 p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-300 shrink-0">
+                  <Handshake size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">Apply for Commission Approval</h3>
+                  <p className="text-xs text-slate-400 mt-0.5">{commissionFormHotel.name}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCommissionFormHotel(null)}
+                className="p-2 rounded-xl bg-slate-800/80 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-300 bg-slate-900/90 border border-slate-800 rounded-xl p-3">
+              You can already view this hotel&apos;s calendar and send booking requests anytime. Submit this form if you want the hotel to approve <strong className="text-amber-300">agent commission</strong> on your bookings.
+            </p>
+
+            <form onSubmit={handleRequestPartnership} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
+                    Requested Commission (%) *
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="50"
+                    step="0.5"
+                    required
+                    value={commissionRateInput}
+                    onChange={(e) => setCommissionRateInput(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl bg-slate-900 border border-slate-700 focus:border-amber-500 focus:outline-none text-sm font-bold text-white"
+                    placeholder="e.g. 10"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
+                    Offered Price / Budget (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="50"
+                    value={offeredPriceInput}
+                    onChange={(e) => setOfferedPriceInput(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl bg-slate-900 border border-slate-700 focus:border-amber-500 focus:outline-none text-sm font-bold text-white"
+                    placeholder="e.g. 2500 (your offer)"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
+                  Agency / Partnership Note (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={commissionNoteInput}
+                  onChange={(e) => setCommissionNoteInput(e.target.value)}
+                  className="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 focus:border-amber-500 focus:outline-none text-xs text-white placeholder:text-slate-500"
+                  placeholder="Share your agency details, expected monthly bookings, or remarks for the hotel..."
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCommissionFormHotel(null)}
+                  className="h-10 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={requestingHotelId === commissionFormHotel.id}
+                  className="h-10 px-5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {requestingHotelId === commissionFormHotel.id ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Handshake size={14} />
+                  )}
+                  <span>{requestingHotelId === commissionFormHotel.id ? 'Submitting...' : 'Submit Commission Request'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

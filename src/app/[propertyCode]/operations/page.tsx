@@ -63,6 +63,7 @@ import {
 import { useRouter, useParams } from 'next/navigation';
 import { useSidebar } from '@/context/sidebar-context';
 import { LiveClock } from '@/components/hotel/ui/LiveClock';
+import { RestaurantPosWorkspace } from '@/components/pos/RestaurantPosWorkspace';
 
 interface DashboardAction {
   label: string;
@@ -80,7 +81,7 @@ export default function OperationsPage() {
   const p = propertyCode ? `/${propertyCode}` : '';
 
   const router = useRouter();
-  const { setOpen } = useSidebar();
+  const { setOpen, toggle } = useSidebar();
   const [session, setSession] = useState<any>(null);
   const [property, setProperty] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -126,8 +127,11 @@ export default function OperationsPage() {
   }, []);
 
   useEffect(() => {
-    setOpen(false);
-    return () => setOpen(true);
+    const raf = requestAnimationFrame(() => setOpen(false));
+    return () => {
+      cancelAnimationFrame(raf);
+      setOpen(true);
+    };
   }, [setOpen]);
 
   useEffect(() => {
@@ -497,176 +501,47 @@ export default function OperationsPage() {
   };
 
   return (
-    <div className="space-y-10 pb-20">
-      <PageHeader
-        title="Operations Command Center"
-        subtitle={isAdmin ? "Centralized management for your entire business portfolio." : "Direct access to terminal controls and order management."}
-        actions={
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => window.open(`/staff-portal${p}`, '_blank')}
-              className="hidden md:flex items-center gap-2 px-4 py-2.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/20 dark:hover:bg-indigo-900/40 border border-indigo-200 dark:border-indigo-800/50 text-indigo-700 dark:text-indigo-400 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors shadow-sm cursor-pointer"
-            >
-              <Tablet className="w-4 h-4" />
-              Staff Portal
-            </button>
-            <div className="relative w-full md:w-72 lg:w-80 group">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 w-4 h-4 transition-colors group-focus-within:text-pos-primary" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={handleSearchKeyDown}
-                  placeholder="Search operations..."
-                  className="w-full pl-9 pr-8 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm hover:border-slate-300 dark:hover:border-slate-700 focus:border-pos-primary dark:focus:border-pos-primary focus:ring-4 focus:ring-pos-primary/10 dark:focus:ring-pos-primary/20 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 text-xs font-semibold transition-all outline-none"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300 transition-all cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        }
-      />
-
-      {/* Real-time Search Results Grid */}
-      {searchQuery.trim() !== '' && (
-        <section className="space-y-6 bg-slate-50/50 dark:bg-slate-900/10 p-6 rounded-[32px] border border-dashed border-slate-200 dark:border-slate-850/80 transition-all duration-300">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className="h-6 w-1 bg-pos-primary rounded-full animate-pulse"></div>
-              <h2 className="text-sm font-black section-heading uppercase tracking-[0.2em] text-pos-primary">Search Results ({filteredActions.length})</h2>
-            </div>
-            <button
-              onClick={() => setSearchQuery('')}
-              className="text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-pos-primary transition-colors cursor-pointer"
-            >
-              Clear Search
-            </button>
-          </div>
-          {filteredActions.length > 0 ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6 animate-in fade-in slide-in-from-top-2 duration-200">
-              {filteredActions.map((action) => (
-                <div key={`${action.category}-${action.label}`} className="relative group">
-                  <ActionTile icon={action.icon} label={action.label} path={action.path} badge={getBadgeForAction(action.label)} lateStatus={getLateStatusForAction(action.label)} />
-                  <span className="absolute top-2 right-2 text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-slate-100/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 opacity-60 group-hover:opacity-100 transition-opacity">
-                    {action.category.split(' ')[0]}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-12 text-center space-y-3">
-              <div className="p-3 bg-slate-100 dark:bg-slate-800/50 rounded-2xl text-slate-400 dark:text-slate-500">
-                <Search className="w-6 h-6" />
-              </div>
-              <p className="text-sm font-semibold text-slate-650 dark:text-slate-400">No operations found matching &quot;{searchQuery}&quot;</p>
-              <p className="text-[11px] text-slate-400 uppercase tracking-wider">Try typing &quot;billing&quot;, &quot;inventory&quot;, or &quot;report&quot;</p>
-            </div>
-          )}
-        </section>
-      )}
-
+    <div className="space-y-4 pb-20">
       {/* Main Categories Panel */}
       {searchQuery.trim() === '' && (
-        <div className="space-y-12 animate-in fade-in duration-300">
-          
-          {/* 1. POS Billing */}
-          <OperationsCategorySection
-            configKey="posBilling"
-            actions={visiblePosBilling}
-            getBadgeForAction={getBadgeForAction}
-            getLateStatusForAction={getLateStatusForAction}
-          />
-
-          {/* 2. Screen Displays */}
-          <OperationsCategorySection
-            configKey="displays"
-            actions={visibleDisplays}
-            getBadgeForAction={getBadgeForAction}
-            getLateStatusForAction={getLateStatusForAction}
-          />
-
-          {/* 3. Orders & Table Control */}
-          <OperationsCategorySection
-            configKey="orderControl"
-            actions={visibleOrderControl}
-            getBadgeForAction={getBadgeForAction}
-            getLateStatusForAction={getLateStatusForAction}
-          />
-
-          {/* 4. Billing & Payments */}
-          <OperationsCategorySection
-            configKey="billingPayments"
-            actions={visibleBillingPayments}
-            getBadgeForAction={getBadgeForAction}
-            getLateStatusForAction={getLateStatusForAction}
-          />
-
-          {/* 5. Staff & Attendance */}
-          <OperationsCategorySection
-            configKey="staff"
-            actions={visibleStaff}
-            getBadgeForAction={getBadgeForAction}
-            getLateStatusForAction={getLateStatusForAction}
-          />
-
-          {/* 6. Inventory & Menu Setup */}
-          <OperationsCategorySection
-            configKey="menuInventory"
-            actions={visibleMenuInventory}
-            getBadgeForAction={getBadgeForAction}
-            getLateStatusForAction={getLateStatusForAction}
-          />
-
-          {/* 7. Delivery & Logistics */}
-          <OperationsCategorySection
-            configKey="delivery"
-            actions={visibleDelivery}
-            getBadgeForAction={getBadgeForAction}
-            getLateStatusForAction={getLateStatusForAction}
-          />
-
-          {/* 9. Reports & Analytics */}
-          <OperationsCategorySection
-            configKey="reportsAnalytics"
-            actions={visibleReportsAnalytics}
-            getBadgeForAction={getBadgeForAction}
-            getLateStatusForAction={getLateStatusForAction}
-          />
-
-          {/* 10. CRM & Loyalty */}
-          <OperationsCategorySection
-            configKey="crm"
-            actions={visibleCRM}
-            getBadgeForAction={getBadgeForAction}
-            getLateStatusForAction={getLateStatusForAction}
-          />
-
-          {/* 11. B2B Supply Chain */}
-          <OperationsCategorySection
-            configKey="b2b"
-            actions={visibleB2B}
-            getBadgeForAction={getBadgeForAction}
-            getLateStatusForAction={getLateStatusForAction}
-          />
-
-          {/* 12. Store Settings & Setup */}
-          <OperationsCategorySection
-            configKey="systemSettings"
-            actions={visibleSystemSettings}
-            getBadgeForAction={getBadgeForAction}
-            getLateStatusForAction={getLateStatusForAction}
-          />
-
-
-
+        <div className="space-y-8 animate-in fade-in duration-300">
+          {/* ── RESTAURANT & POS WORKSPACE (Same design as Hotel Restaurant & POS) ── */}
+          <section className="rounded-3xl bg-[#070b14]/90 border border-orange-500/25 p-4 sm:p-5 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-white/10">
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={toggle}
+                  className="w-8 h-8 rounded-xl bg-slate-900 border border-slate-800 hover:border-orange-500/50 flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer"
+                  title="Toggle Navigation Sidebar"
+                >
+                  <Menu size={16} />
+                </button>
+                <span className="w-2.5 h-2.5 rounded-full bg-orange-400 shadow-[0_0_8px_rgba(251,146,60,0.7)]" />
+                <h2 className="text-xs sm:text-sm font-black uppercase tracking-[0.18em] text-orange-400">
+                  Restaurant &amp; POS
+                </h2>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => window.open(`/staff-portal${p}`, '_blank')}
+                  className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-indigo-900/30 hover:bg-indigo-900/50 border border-indigo-700/50 text-indigo-300 rounded-xl font-bold text-[10px] uppercase tracking-wider transition-colors cursor-pointer"
+                >
+                  <Tablet className="w-3.5 h-3.5" />
+                  <span>Staff Portal</span>
+                </button>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  {property?.name || propertyCode}
+                </span>
+              </div>
+            </div>
+            <RestaurantPosWorkspace
+              propertyCode={propertyCode}
+              barPosEnabled={barPosEnabled}
+              cafePosEnabled={cafePosEnabled}
+            />
+          </section>
         </div>
       )}
     </div>

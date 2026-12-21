@@ -112,7 +112,10 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({ children, sessio
     );
   }
 
-  const navBar = isHotelAdminRoute || (!isPos) ? <DashboardAdminTopNavbar /> : <TopNavbar />;
+  const isOperationsPage = relativePath === '/operations';
+  const navBar = isOperationsPage
+    ? null
+    : isHotelAdminRoute || (!isPos) ? <DashboardAdminTopNavbar /> : <TopNavbar />;
   const sideBar = isHotelAdminRoute
     ? <HotelAdminSidebar />
     : isPos
@@ -126,7 +129,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({ children, sessio
     >
       {navBar}
       
-      <div className="flex flex-1 overflow-hidden h-[calc(100vh-64px)] lg:h-[calc(100vh-80px)]">
+      <div className={`flex flex-1 overflow-hidden ${isOperationsPage ? 'h-screen' : 'h-[calc(100vh-64px)] lg:h-[calc(100vh-80px)]'}`}>
         {sideBar}
         
         {(() => {

@@ -24,11 +24,12 @@ import {
   X,
   Volume2,
   VolumeX,
-  Users
+  Users,
+  ArrowLeft
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
-import { useRouter } from 'next/navigation';
+import { useRouter, useParams } from 'next/navigation';
 
 interface Notification {
   id: string;
@@ -49,6 +50,9 @@ export default function NotificationsPage() {
   const [typeFilter, setTypeFilter] = useState<string>('ALL'); // ALL, ORDER, KITCHEN, PAYMENT
   const [autoClear, setAutoClear] = useState<string>('off');
   const router = useRouter();
+  const params = useParams();
+  const propertyCode = params?.propertyCode as string | undefined;
+  const backHref = propertyCode ? `/${propertyCode}/operations` : '/operations';
 
   const fetchNotifications = useCallback(async (showLoading = false) => {
     if (showLoading) setLoading(true);
@@ -204,6 +208,14 @@ export default function NotificationsPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-1">
             <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => router.push(backHref)}
+                className="w-10 h-10 bg-white dark:bg-slate-900 rounded-xl flex items-center justify-center shadow-sm border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all cursor-pointer active:scale-95"
+                title="Back to Operations"
+              >
+                <ArrowLeft size={18} />
+              </button>
               <div className="w-12 h-12 bg-white dark:bg-slate-900 rounded-2xl flex items-center justify-center shadow-sm border border-slate-200 dark:border-slate-800">
                 <Bell size={24} className="text-pos-primary animate-pulse" />
               </div>

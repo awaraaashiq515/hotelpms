@@ -279,6 +279,18 @@ export function POList({
                         <span>WhatsApp</span>
                       </button>
 
+                      {/* View Vendor PDF */}
+                      <a
+                        href={`/po/${po.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-2.5 py-1.5 rounded-xl bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 font-bold text-[11px] flex items-center gap-1 transition shadow-sm"
+                        title="Open Vendor PO & Download PDF"
+                      >
+                        <FileText size={12} />
+                        <span>PDF</span>
+                      </a>
+
                       {/* View Slip */}
                       <button
                         type="button"

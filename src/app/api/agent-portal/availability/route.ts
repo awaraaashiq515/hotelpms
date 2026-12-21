@@ -21,6 +21,7 @@ export async function GET(request: NextRequest) {
       where: { id: propertyId },
       select: {
         id: true,
+        organizationId: true,
         name: true,
         code: true,
         city: true,
@@ -45,24 +46,49 @@ export async function GET(request: NextRequest) {
     let agentRelationCommission = 10.0;
 
     if (agentId) {
-      const rel = await prisma.agentHotelRelation.findUnique({
-        where: {
-          agentId_propertyId: {
-            agentId,
-            propertyId,
+      const [rel, agent] = await Promise.all([
+        prisma.agentHotelRelation.findUnique({
+          where: {
+            agentId_propertyId: {
+              agentId,
+              propertyId,
+            },
           },
-        },
-        select: {
-          allowedDaysAhead: true,
-          commissionRate: true,
-          isBlocked: true,
-          blockedReason: true,
-        },
-      });
+          select: {
+            allowedDaysAhead: true,
+            commissionRate: true,
+            isBlocked: true,
+            blockedReason: true,
+          },
+        }),
+        prisma.travelAgent.findUnique({
+          where: { id: agentId },
+          select: {
+            property: { select: { organizationId: true } },
+          },
+        }),
+      ]);
+
+      const isHomeOrg = Boolean(agent?.property?.organizationId && agent.property.organizationId === property.organizationId);
 
       if (rel?.isBlocked) {
         return NextResponse.json(
-          { success: false, message: rel.blockedReason || 'You are blocked from viewing this property.' },
+          {
+            success: false,
+            message:
+              rel.blockedReason === 'PARTNERSHIP_PENDING'
+                ? 'Your approval request is pending. Calendar unlocks once the hotel approves.'
+                : rel.blockedReason === 'PARTNERSHIP_REJECTED'
+                  ? 'Your approval request was declined by this hotel.'
+                  : rel.blockedReason || 'You are blocked from viewing this property.',
+          },
+          { status: 403 }
+        );
+      }
+
+      if (!rel && !isHomeOrg) {
+        return NextResponse.json(
+          { success: false, message: 'Hotel approval is required before viewing this hotel calendar.' },
           { status: 403 }
         );
       }

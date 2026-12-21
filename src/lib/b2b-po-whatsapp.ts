@@ -82,7 +82,8 @@ export async function dispatchPurchaseOrderWhatsApp(orderId: string) {
     templateName: 'hotel_purchase_order',
     languageCode: 'en',
     parameters: templateParams,
-    propertyId: order.propertyId,
+    buttonUrlParameter: order.id,
+    propertyId: order.propertyId ?? undefined,
     trigger: 'purchaseOrderVendor',
   });
 
@@ -99,7 +100,8 @@ export async function dispatchPurchaseOrderWhatsApp(orderId: string) {
       templateName: 'hotel_purchase_order',
       languageCode: 'en_US',
       parameters: templateParams,
-      propertyId: order.propertyId,
+      buttonUrlParameter: order.id,
+      propertyId: order.propertyId ?? undefined,
       trigger: 'purchaseOrderVendor',
     });
   }

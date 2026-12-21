@@ -15,10 +15,8 @@ export async function GET(request: NextRequest) {
 
     // Get blocked property IDs and custom commission rates for this agent if agentId provided
     const blockedPropertyIds: string[] = [];
-    const relationsMap: Record<string, { commissionRate: number; isBlocked: boolean }> = {};
-    const allowedPartnerPropertyIds: string[] = [];
+    const relationsMap: Record<string, { commissionRate: number; isBlocked: boolean; blockedReason?: string | null }> = {};
     let organizationId: string | null = null;
-    let hasExplicitPropertyConstraint = false;
 
     let agent: any = null;
 
@@ -30,7 +28,7 @@ export async function GET(request: NextRequest) {
             select: { id: true, organizationId: true, type: true },
           },
           hotelRelations: {
-            select: { propertyId: true, commissionRate: true, isBlocked: true },
+            select: { propertyId: true, commissionRate: true, isBlocked: true, blockedReason: true },
           },
         },
       });
@@ -38,14 +36,16 @@ export async function GET(request: NextRequest) {
       if (agent) {
         if (agent.property?.organizationId) {
           organizationId = agent.property.organizationId;
-          hasExplicitPropertyConstraint = true;
         }
         agent.hotelRelations.forEach((r: any) => {
-          relationsMap[r.propertyId] = { commissionRate: r.commissionRate, isBlocked: r.isBlocked };
-          if (r.isBlocked) {
+          relationsMap[r.propertyId] = {
+            commissionRate: r.commissionRate,
+            isBlocked: r.isBlocked,
+            blockedReason: r.blockedReason,
+          };
+          // Only hide manually blocked properties; keep PARTNERSHIP_PENDING / PARTNERSHIP_REJECTED visible so agent sees status
+          if (r.isBlocked && r.blockedReason !== 'PARTNERSHIP_PENDING' && r.blockedReason !== 'PARTNERSHIP_REJECTED') {
             blockedPropertyIds.push(r.propertyId);
-          } else {
-            allowedPartnerPropertyIds.push(r.propertyId);
           }
         });
       }
@@ -58,7 +58,6 @@ export async function GET(request: NextRequest) {
       });
       if (prop?.organizationId) {
         organizationId = prop.organizationId;
-        hasExplicitPropertyConstraint = true;
       }
     }
 
@@ -99,32 +98,12 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // 3. Organization Scoping:
-    // When agent is registered under a specific owner/hotel organization, show only properties
-    // belonging to their owner's organization (plus any allowed partner properties).
-    if (organizationId) {
-      if (allowedPartnerPropertyIds.length > 0) {
-        whereConditions.push({
-          OR: [
-            { organizationId: organizationId },
-            { id: { in: allowedPartnerPropertyIds } },
-          ],
-        });
-      } else {
-        whereConditions.push({
-          organizationId: organizationId,
-        });
-      }
-    } else {
-      // Unauthenticated / fallback: only show properties with active users (excludes dead/orphaned test orgs)
-      whereConditions.push({
-        organization: {
-          users: {
-            some: { isActive: true },
-          },
-        },
-      });
-    }
+    // 3. Show all hotel properties that have at least 1 room; calendar access is gated by approval status
+    whereConditions.push({
+      rooms: {
+        some: {},
+      },
+    });
 
     const [properties, websiteLogoUrl] = await Promise.all([
       prisma.property.findMany({
@@ -133,6 +112,7 @@ export async function GET(request: NextRequest) {
         },
         select: {
           id: true,
+          organizationId: true,
           name: true,
           city: true,
           state: true,
@@ -180,6 +160,21 @@ export async function GET(request: NextRequest) {
       const rel = relationsMap[prop.id];
       const agentCommission = agent?.commissionRate || 10.0;
       const hideBillsEverywhere = await isAgentPortalBillHidden(prop.id);
+      const isHomeOrg = Boolean(organizationId && prop.organizationId === organizationId);
+
+      let approvalStatus: 'APPROVED' | 'PENDING' | 'REJECTED' | 'NONE' = 'NONE';
+      if (rel) {
+        if (!rel.isBlocked) {
+          approvalStatus = 'APPROVED';
+        } else if (rel.blockedReason === 'PARTNERSHIP_PENDING') {
+          approvalStatus = 'PENDING';
+        } else if (rel.blockedReason === 'PARTNERSHIP_REJECTED') {
+          approvalStatus = 'REJECTED';
+        }
+      } else if (isHomeOrg) {
+        approvalStatus = 'APPROVED';
+      }
+      const isApproved = approvalStatus === 'APPROVED';
 
       return {
         ...prop,
@@ -189,6 +184,9 @@ export async function GET(request: NextRequest) {
         occupiedRooms: statsMap['OCCUPIED'] || 0,
         commissionRate: rel ? rel.commissionRate : agentCommission,
         hideBillsEverywhere,
+        isHomeOrg,
+        isApproved,
+        approvalStatus,
         roomTypes,
       };
     }));

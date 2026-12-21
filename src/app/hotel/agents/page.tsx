@@ -60,6 +60,9 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; 
 // ─── Component ───────────────────────────────────────────────────────────────
 export default function AgentsPage() {
   const [agents, setAgents] = useState<TravelAgent[]>([]);
+  const [partnerRequests, setPartnerRequests] = useState<any[]>([]);
+  const [approvalSettings, setApprovalSettings] = useState<Record<string, { commissionRate: string; allowedDaysAhead: string }>>({});
+  const [requestActionId, setRequestActionId] = useState<string | null>(null);
   const [bookings, setBookings] = useState<any[]>([]);
   const [summary, setSummary] = useState<any>({});
   const [loading, setLoading] = useState(true);
@@ -87,17 +90,20 @@ export default function AgentsPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [agentsRes, bookingsRes] = await Promise.all([
+      const [agentsRes, bookingsRes, reqRes] = await Promise.all([
         fetch('/api/hotel/agents'),
         fetch('/api/hotel/agent-bookings'),
+        fetch('/api/hotel/agent-requests'),
       ]);
       const agentsJson = await agentsRes.json();
       const bookingsJson = await bookingsRes.json();
+      const reqJson = await reqRes.json();
       if (agentsJson.success) {
         setAgents(agentsJson.data || []);
         setSummary(agentsJson.summary || {});
       }
       if (bookingsJson.success) setBookings(bookingsJson.data || []);
+      if (reqJson.success) setPartnerRequests(reqJson.data || []);
     } catch {
       toast.error('Failed to load data.');
     } finally {
@@ -357,6 +363,158 @@ export default function AgentsPage() {
       {/* ─── Tab 1: Agent Directory ─────────────────────────────── */}
       {tab === 'agents' && (
         <div className="space-y-4">
+          {/* Pending Agent Partnership Requests */}
+          {partnerRequests.length > 0 && (
+            <div className="bg-gradient-to-r from-amber-950/40 via-slate-900 to-violet-950/40 border border-amber-500/40 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
+                  <h3 className="text-xs font-black uppercase tracking-wider text-amber-300">
+                    Pending Partnership Requests ({partnerRequests.length})
+                  </h3>
+                </div>
+                <span className="text-[11px] text-slate-400">
+                  Approve agents to let them view your room calendar and submit bookings
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {partnerRequests.map((req) => {
+                  const cfg = approvalSettings[req.agentId] || {
+                    commissionRate: String(req.commissionRate ?? req.agent?.commissionRate ?? 10),
+                    allowedDaysAhead: String(req.allowedDaysAhead ?? 30),
+                  };
+                  return (
+                  <div
+                    key={req.id}
+                    className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-black text-white truncate">{req.agent?.name}</span>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-500/30">
+                            {req.agent?.agentCode}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                          {[req.agent?.companyName, req.agent?.city, req.agent?.phone].filter(Boolean).join(' • ')}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[9.5px] font-bold uppercase text-slate-400 block mb-1">
+                          Commission (%)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="50"
+                          step="0.5"
+                          value={cfg.commissionRate}
+                          onChange={(e) =>
+                            setApprovalSettings((prev) => ({
+                              ...prev,
+                              [req.agentId]: { ...cfg, commissionRate: e.target.value },
+                            }))
+                          }
+                          className="w-full h-8 px-2.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white focus:border-emerald-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[9.5px] font-bold uppercase text-slate-400 block mb-1">
+                          Calendar Days
+                        </label>
+                        <select
+                          value={cfg.allowedDaysAhead}
+                          onChange={(e) =>
+                            setApprovalSettings((prev) => ({
+                              ...prev,
+                              [req.agentId]: { ...cfg, allowedDaysAhead: e.target.value },
+                            }))
+                          }
+                          className="w-full h-8 px-2 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white focus:border-emerald-500 focus:outline-none cursor-pointer"
+                        >
+                          <option value="7">7 Days</option>
+                          <option value="15">15 Days</option>
+                          <option value="30">30 Days (1 Month)</option>
+                          <option value="60">60 Days (2 Months)</option>
+                          <option value="90">90 Days (3 Months)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={requestActionId === req.agentId}
+                        onClick={async () => {
+                          setRequestActionId(req.agentId);
+                          try {
+                            const res = await fetch('/api/hotel/agent-requests', {
+                              method: 'PATCH',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                agentId: req.agentId,
+                                action: 'APPROVE',
+                                commissionRate: Number(cfg.commissionRate) || 10,
+                                allowedDaysAhead: parseInt(cfg.allowedDaysAhead, 10) || 30,
+                              }),
+                            });
+                            const json = await res.json();
+                            if (json.success) {
+                              toast.success(json.message || 'Agent approved!');
+                              loadData();
+                            } else {
+                              toast.error(json.message || 'Failed to approve');
+                            }
+                          } catch {
+                            toast.error('Network error');
+                          } finally {
+                            setRequestActionId(null);
+                          }
+                        }}
+                        className="h-8 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        Approve &amp; Unlock Calendar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={requestActionId === req.agentId}
+                        onClick={async () => {
+                          setRequestActionId(req.agentId);
+                          try {
+                            const res = await fetch('/api/hotel/agent-requests', {
+                              method: 'PATCH',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ agentId: req.agentId, action: 'REJECT' }),
+                            });
+                            const json = await res.json();
+                            if (json.success) {
+                              toast.info('Request declined.');
+                              loadData();
+                            } else {
+                              toast.error(json.message || 'Failed to decline');
+                            }
+                          } catch {
+                            toast.error('Network error');
+                          } finally {
+                            setRequestActionId(null);
+                          }
+                        }}
+                        className="h-8 px-3 rounded-lg bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 border border-rose-500/30 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Hotel-wide Room Calendar Visibility Permission Policy */}
           <div className="bg-gradient-to-r from-violet-950/50 via-slate-900 to-indigo-950/40 border border-violet-500/30 rounded-2xl p-4 flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-3">

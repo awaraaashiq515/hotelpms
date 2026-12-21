@@ -1090,20 +1090,20 @@ export default function HotelAdminDashboard() {
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
             {staff.attendanceToday.map(member => (
-              <div key={member.id} className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#0c0e1a] border border-white/[0.06]">
+              <div key={member.id} className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#0c0e1a] border border-white/[0.06] overflow-hidden min-w-0">
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 font-black text-sm ${member.stillPresent ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-800 text-slate-500'}`}>
                   {member.name.charAt(0).toUpperCase()}
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-black text-white truncate">{member.name}</p>
-                  <p className="text-[10px] text-slate-500">{member.designation}</p>
+                  <p className="text-[10px] text-slate-500 truncate">{member.designation}</p>
                   <div className="flex items-center gap-2 mt-0.5 text-[9px] text-slate-600">
                     <span>In: {fmtTime(member.clockIn)}</span>
                     {member.clockOut && <span>· Out: {fmtTime(member.clockOut)}</span>}
                     {member.hoursWorked > 0 && <span>· {member.hoursWorked.toFixed(1)}h</span>}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <Link
                     href={`${p}/hoteladmin/chat?staffId=${member.id}`}
                     className="p-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/25 transition-all"
@@ -1128,17 +1128,17 @@ export default function HotelAdminDashboard() {
             <div className="w-2 h-2 bg-rose-500 rounded-full animate-pulse" />
             <p className="text-[11px] font-black text-rose-400 uppercase tracking-wider">Not Arrived ({staff.notArrivedCount})</p>
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
             {staff.notArrivedToday.map(member => (
-              <div key={member.id} className="flex items-center gap-3 p-3.5 rounded-2xl bg-rose-500/5 border border-rose-500/15">
-                <div className="w-10 h-10 rounded-xl bg-rose-500/10 flex items-center justify-center shrink-0 font-black text-sm text-rose-400">
+              <div key={member.id} className="flex items-center gap-2.5 p-3 rounded-2xl bg-rose-500/5 border border-rose-500/15 overflow-hidden min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-rose-500/10 flex items-center justify-center shrink-0 font-black text-sm text-rose-400">
                   {member.name.charAt(0).toUpperCase()}
                 </div>
-                <div className="flex-1">
-                  <p className="text-sm font-black text-white">{member.name}</p>
-                  <p className="text-[10px] text-slate-500">{member.designation}</p>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-black text-white truncate">{member.name}</p>
+                  <p className="text-[10px] text-slate-500 truncate">{member.designation}</p>
                 </div>
-                <span className="text-[9px] font-black px-2 py-1 rounded-lg bg-rose-500/15 text-rose-400 border border-rose-500/25 whitespace-nowrap">
+                <span className="text-[9px] font-black px-2 py-1 rounded-lg bg-rose-500/15 text-rose-400 border border-rose-500/25 whitespace-nowrap shrink-0">
                   ✗ Absent
                 </span>
               </div>

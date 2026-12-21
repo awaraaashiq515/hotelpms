@@ -207,7 +207,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Check-out date must be strictly after check-in date.' }, { status: 400 });
     }
 
-    const agent = await prisma.travelAgent.findUnique({ where: { id: agentId } });
+    const agent = await prisma.travelAgent.findUnique({
+      where: { id: agentId },
+      include: { property: { select: { organizationId: true } } },
+    });
     if (!agent) {
       return NextResponse.json({ success: false, message: 'Agent not found.' }, { status: 404 });
     }
@@ -222,6 +225,11 @@ export async function POST(request: NextRequest) {
     if (!targetPropertyId) {
       return NextResponse.json({ success: false, message: 'propertyId is required.' }, { status: 400 });
     }
+
+    const property = await prisma.property.findUnique({
+      where: { id: targetPropertyId },
+      select: { organizationId: true },
+    });
 
     // C11: Live inventory check per room type
     const totalInventory = await prisma.room.count({
@@ -261,14 +269,23 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    if (relation?.isBlocked) {
+    const isManualBlock =
+      relation?.isBlocked &&
+      relation.blockedReason !== 'PARTNERSHIP_PENDING' &&
+      relation.blockedReason !== 'PARTNERSHIP_REJECTED';
+
+    if (isManualBlock) {
       return NextResponse.json(
         { success: false, message: 'You are blocked from submitting bookings for this property.' },
         { status: 403 }
       );
     }
 
-    const effectiveCommissionRate = relation ? relation.commissionRate : agent.commissionRate;
+    const isHomeOrg = Boolean(agent.property?.organizationId && property?.organizationId && agent.property.organizationId === property.organizationId);
+    const isCommissionApproved = relation ? !relation.isBlocked : isHomeOrg;
+    const effectiveCommissionRate = isCommissionApproved
+      ? (relation ? relation.commissionRate : agent.commissionRate)
+      : 0;
     const commission = (Number(totalAmount) * effectiveCommissionRate) / 100;
 
     const booking = await prisma.agentBooking.create({
@@ -297,11 +314,14 @@ export async function POST(request: NextRequest) {
     });
 
     // Create Hotel In-App Notification
+    const mealPlanSummary = body.mealPlan?.type
+      ? ` • Meal Plan: ${body.mealPlan.type} (${body.mealPlan.guests || 1} Guests)`
+      : '';
     await prisma.notification.create({
       data: {
         propertyId: targetPropertyId,
         title: `🔔 New Agent Booking: ${guestName}`,
-        message: `${roomType} booked by ${agent.name} (${agent.agentCode}). Total: ₹${Number(totalAmount).toLocaleString('en-IN')}`,
+        message: `${roomType} booked by ${agent.name} (${agent.agentCode}). Total: ₹${Number(totalAmount).toLocaleString('en-IN')}${mealPlanSummary}`,
         type: 'AGENT_BOOKING',
         status: 'UNREAD',
         priority: 'HIGH',
@@ -488,8 +508,8 @@ export async function PATCH(request: NextRequest) {
         (updateData.status || booking.status) === 'CHECKED_IN'
           ? 'CHECKED_IN'
           : (updateData.status || booking.status) === 'COMPLETED'
-          ? 'CHECKED_OUT'
-          : 'CONFIRMED';
+            ? 'CHECKED_OUT'
+            : 'CONFIRMED';
 
       const nightsCount = Math.max(
         1,
@@ -527,8 +547,8 @@ export async function PATCH(request: NextRequest) {
 
         let guest = booking.guestPhone && orgId
           ? await prisma.guest.findFirst({
-              where: { organizationId: orgId, mobile: booking.guestPhone },
-            })
+            where: { organizationId: orgId, mobile: booking.guestPhone },
+          })
           : null;
 
         if (!guest) {
@@ -595,7 +615,7 @@ export async function PATCH(request: NextRequest) {
       await prisma.reservation.update({
         where: { id: booking.reservationId },
         data: { status: 'CANCELLED' },
-      }).catch(() => {});
+      }).catch(() => { });
     } else if (status === 'CHECKED_IN' && booking.reservationId) {
       await prisma.reservation.update({
         where: { id: booking.reservationId },
@@ -610,7 +630,7 @@ export async function PATCH(request: NextRequest) {
         await prisma.room.updateMany({
           where: { id: { in: roomIdsToOccupy } },
           data: { status: 'OCCUPIED' },
-        }).catch(() => {});
+        }).catch(() => { });
       }
     }
 
@@ -631,9 +651,9 @@ export async function PATCH(request: NextRequest) {
           : [];
         const resRecord = updated.reservationId
           ? await prisma.reservation.findFirst({
-              where: { deletedAt: null, id: updated.reservationId },
-              select: { bookingNo: true },
-            })
+            where: { deletedAt: null, id: updated.reservationId },
+            select: { bookingNo: true },
+          })
           : null;
 
         emailSent = await sendBookingConfirmationEmail({

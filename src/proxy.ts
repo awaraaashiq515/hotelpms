@@ -210,6 +210,11 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next()
   }
 
+  // Public Purchase Order view & PDF for vendors
+  if (pathname.startsWith('/po')) {
+    return NextResponse.next()
+  }
+
   // guest-portal is a public self-service portal — no auth required
   if (pathname.startsWith('/guest-portal')) {
     return NextResponse.next()
@@ -306,7 +311,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL('/staff-app', request.url))
   }
 
-  if (parts.length > 0 && !['admin', 'restaurantadmin', 'hoteladmin', 'hotel', 'login', 'register', 'expired', 'payment-pending', 'api', '_next', 'images', 'downloads', 'driver-portal', 'staff-portal', 'housekeeper-portal', 'singer-portal', 'room-portal', 'guest-portal', 'kyc-scan', 'kitchen-portal', 'master-order-display'].includes(parts[0])) {
+  if (parts.length > 0 && !['admin', 'restaurantadmin', 'hoteladmin', 'hotel', 'login', 'register', 'expired', 'payment-pending', 'api', '_next', 'images', 'downloads', 'driver-portal', 'staff-portal', 'housekeeper-portal', 'singer-portal', 'room-portal', 'guest-portal', 'kyc-scan', 'kitchen-portal', 'master-order-display', 'po'].includes(parts[0])) {
     if (dashboardRoots.includes(parts[0])) {
       // Legacy access without propertyCode
       strippedPathname = pathname
@@ -667,7 +672,7 @@ export async function proxy(request: NextRequest) {
           const requiredPerm = pathPermissionMap[matchedPath]
 
           // Special bypass for POSSYSTEM role for standard POS modules
-          const isStandardPosPath = ['/payments', '/invoices', '/billing', '/kots', '/inventory', '/products', '/categories', '/pos/gst-filing', '/pos/gst-settings'].some(
+          const isStandardPosPath = ['/payments', '/invoices', '/billing', '/kots', '/inventory', '/products', '/categories', '/settings', '/pos/gst-filing', '/pos/gst-settings'].some(
             p => strippedPathname.startsWith(p)
           )
           const shouldBypass = role === 'POSSYSTEM' && isStandardPosPath

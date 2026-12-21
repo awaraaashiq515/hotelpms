@@ -137,6 +137,48 @@ export async function GET(request: NextRequest) {
       ordersByRoom[order.roomId].push(order);
     }
 
+    // 3b. Fetch meal consumption status & history from AuditLog
+    const todayDateStr = new Date().toISOString().split('T')[0];
+    const mealLogs = await prisma.auditLog.findMany({
+      where: {
+        propertyId: { in: orderPropertyIds },
+        moduleName: 'MEAL_CONSUMPTION',
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 300,
+    });
+
+    const latestByRecordKey = new Map<string, any>();
+    for (const log of mealLogs) {
+      if (!latestByRecordKey.has(log.recordId)) {
+        try {
+          const parsed = log.newData ? JSON.parse(log.newData) : {};
+          latestByRecordKey.set(log.recordId, {
+            id: log.id,
+            ...parsed,
+            markedAt: parsed.markedAt || log.createdAt,
+          });
+        } catch {}
+      }
+    }
+
+    const mealStatusByCheckIn: Record<string, Record<string, { status: string; markedBy: string; markedAt: string }>> = {};
+    const mealHistory: any[] = [];
+    for (const [, entry] of latestByRecordKey.entries()) {
+      if (entry.date === todayDateStr && entry.checkInId && entry.mealType) {
+        if (!mealStatusByCheckIn[entry.checkInId]) mealStatusByCheckIn[entry.checkInId] = {};
+        mealStatusByCheckIn[entry.checkInId][entry.mealType] = {
+          status: entry.status,
+          markedBy: entry.markedBy || 'Staff',
+          markedAt: entry.markedAt,
+        };
+      }
+      if (entry.status === 'SERVED') {
+        mealHistory.push(entry);
+      }
+    }
+    mealHistory.sort((a, b) => new Date(b.markedAt).getTime() - new Date(a.markedAt).getTime());
+
     const mealPlanLabels: Record<string, string> = {
       RO: 'Room Only',
       CP: 'Bed & Breakfast',
@@ -198,6 +240,7 @@ export async function GET(request: NextRequest) {
         orderedItems,
         totalOrderValue: orders.reduce((s: number, o: any) => s + o.grandTotal, 0),
         orderCount: orders.length,
+        mealConsumption: mealStatusByCheckIn[ci.id] || {},
       };
     });
 
@@ -217,7 +260,77 @@ export async function GET(request: NextRequest) {
       totalPax: data.reduce((s: number, ci: any) => s + ci.pax, 0),
     };
 
-    return apiResponse({ rooms: data, summary }, 'Meal display data fetched successfully');
+    return apiResponse({ rooms: data, summary, mealHistory }, 'Meal display data fetched successfully');
+  } catch (error) {
+    return apiError(error);
+  }
+}
+
+/**
+ * POST /api/hotel/meal-display
+ * Mark a guest's meal (Breakfast / Lunch / Dinner) as SERVED or PENDING for today.
+ */
+export async function POST(request: NextRequest) {
+  try {
+    const session = await getSession();
+    if (!session) return apiError(new Error('Unauthorized'), 401);
+
+    const body = await request.json();
+    const { checkInId, roomNumber, guestName, mealPlanCode, mealType, status, pax } = body;
+
+    if (!checkInId || !mealType || !['SERVED', 'PENDING'].includes(status)) {
+      return apiError(new Error('checkInId, mealType, and valid status (SERVED | PENDING) are required'), 400);
+    }
+
+    const where = getMultiTenantWhere(session, null);
+    const propertyId = where.propertyId as string;
+    if (!propertyId) return apiError(new Error('Property ID not found'), 400);
+
+    const sessionUserId = (session as any)?.userId || (session as any)?.id || null;
+    let markedBy =
+      (session as any)?.fullName ||
+      (session as any)?.name ||
+      (session as any)?.email ||
+      '';
+    if (!markedBy && sessionUserId) {
+      const userRec = await prisma.user.findUnique({
+        where: { id: sessionUserId },
+        select: { fullName: true, email: true },
+      }).catch(() => null);
+      markedBy = userRec?.fullName || userRec?.email || '';
+    }
+    if (!markedBy) markedBy = (session as any)?.role || 'Staff';
+
+    const dateStr = new Date().toISOString().split('T')[0];
+    const recordId = `${checkInId}_${dateStr}_${mealType}`;
+    const markedAt = new Date().toISOString();
+
+    await prisma.auditLog.create({
+      data: {
+        propertyId,
+        userId: sessionUserId,
+        moduleName: 'MEAL_CONSUMPTION',
+        actionType: status === 'SERVED' ? 'MARK_SERVED' : 'MARK_PENDING',
+        recordId,
+        newData: JSON.stringify({
+          checkInId,
+          roomNumber: roomNumber || '',
+          guestName: guestName || 'Guest',
+          mealPlanCode: mealPlanCode || 'RO',
+          mealType,
+          date: dateStr,
+          status,
+          pax: Number(pax) || 1,
+          markedBy,
+          markedAt,
+        }),
+      },
+    });
+
+    return apiResponse(
+      { checkInId, mealType, status, markedBy, markedAt },
+      `Meal marked as ${status}`
+    );
   } catch (error) {
     return apiError(error);
   }

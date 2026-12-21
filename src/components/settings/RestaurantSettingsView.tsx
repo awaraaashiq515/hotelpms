@@ -265,15 +265,18 @@ export interface RestaurantSettingsViewProps {
 }
 
 export function RestaurantSettingsView({
-  backHref = '/operations',
-  printersHref = '/settings/printers',
+  backHref,
+  printersHref,
   title = 'Settings',
   propertyCodeOverride,
   hiddenTabs = [],
 }: RestaurantSettingsViewProps) {
   const router = useRouter();
   const params = useParams();
-  const propertyCode = propertyCodeOverride ?? (params?.propertyCode as string | undefined);
+  const routePropertyCode = params?.propertyCode as string | undefined;
+  const propertyCode = propertyCodeOverride ?? routePropertyCode;
+  const resolvedBackHref = backHref ?? (routePropertyCode ? `/${routePropertyCode}/operations` : '/operations');
+  const resolvedPrintersHref = printersHref ?? (routePropertyCode ? `/${routePropertyCode}/settings/printers` : '/settings/printers');
   const [activeTab, setActiveTab] = useState<TabId>('profile');
   const [session, setSession] = useState<any>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -312,7 +315,7 @@ export function RestaurantSettingsView({
       {/* ── Page Title Bar ── */}
       <div className="flex items-center gap-3 flex-shrink-0">
         <button
-          onClick={() => router.push(backHref)}
+          onClick={() => router.push(resolvedBackHref)}
           className="p-2 rounded-xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-gray-50 dark:hover:bg-slate-800 transition-all text-gray-500 hover:text-gray-800 dark:text-slate-400 dark:hover:text-white flex items-center justify-center active:scale-95"
         >
           <ArrowLeft size={16} />
@@ -490,7 +493,7 @@ export function RestaurantSettingsView({
                   Manage your thermal printers for billing and kitchen orders. Configure IP addresses, paper sizes, and roles.
                 </p>
                 <button
-                  onClick={() => router.push(printersHref)}
+                  onClick={() => router.push(resolvedPrintersHref)}
                   className="flex items-center gap-2 px-6 py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-black uppercase tracking-widest rounded-2xl transition-all shadow-md hover:shadow-lg active:scale-[0.98] text-[10px]"
                 >
                   <Printer size={16} />

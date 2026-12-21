@@ -231,7 +231,12 @@ export const Sidebar: React.FC = () => {
   };
 
 
-  const isLiveDashboard = pathname.endsWith('/restaurantadmin') || pathname.endsWith('/live-overview') || pathname.includes('/operations/delivery');
+  const isLiveDashboard =
+    pathname.endsWith('/restaurantadmin') ||
+    pathname.endsWith('/live-overview') ||
+    pathname.endsWith('/operations') ||
+    pathname.endsWith('/room-orders') ||
+    pathname.includes('/operations/delivery');
 
   return (
     <aside className={`

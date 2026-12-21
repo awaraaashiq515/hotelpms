@@ -26,6 +26,13 @@ export function parseGroupTripData(notes?: string | null): any | null {
   }
 }
 
+export function parseMealPlanFromNotes(notes?: string | null): { type: string; guests: string } | null {
+  if (!notes) return null;
+  const m = notes.match(/\[MEAL_PLAN:\s*([^|\]]+?)\s*\|\s*Guests:\s*(\d+)\]/i);
+  if (!m) return null;
+  return { type: m[1].trim(), guests: m[2].trim() };
+}
+
 export default function AgentMasterInvoiceModal({
   booking,
   agent,
@@ -36,6 +43,7 @@ export default function AgentMasterInvoiceModal({
   const [waSentSuccess, setWaSentSuccess] = useState(false);
 
   const groupData = parseGroupTripData(booking.notes);
+  const mealPlanInfo = parseMealPlanFromNotes(booking.notes);
   const hotelName = booking.property?.name || agent?.property?.name || 'Hotel Partner';
 
   const checkInDate = new Date(booking.checkIn).toLocaleDateString('en-IN', {
@@ -82,7 +90,11 @@ export default function AgentMasterInvoiceModal({
           checkIn: checkInDate,
           checkOut: checkOutDate,
           roomsSummary: booking.roomType,
-          mealPlan: groupData?.mealPlan ? `${groupData.mealPlan} Plan` : undefined,
+          mealPlan: groupData?.mealPlan
+            ? `${groupData.mealPlan} Plan`
+            : mealPlanInfo
+              ? `${mealPlanInfo.type} (${mealPlanInfo.guests} Guests)`
+              : undefined,
           grandTotal,
           commission,
           netPayable,
@@ -250,6 +262,11 @@ export default function AgentMasterInvoiceModal({
                     <p className="text-xs text-slate-600">
                       Travelers: <span className="font-bold">{groupData?.totalPax || booking.adults || 1} Guests</span>
                     </p>
+                    {mealPlanInfo && (
+                      <p className="text-xs text-slate-600">
+                        Meal Plan: <span className="font-bold text-amber-700">{mealPlanInfo.type} ({mealPlanInfo.guests} Guests)</span>
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -281,6 +298,17 @@ export default function AgentMasterInvoiceModal({
                           <td className="py-3 text-center">{nights}</td>
                           <td className="py-3 text-right font-mono font-bold">
                             ₹{Number(groupData.billing?.mealsCost || 0).toLocaleString('en-IN')}
+                          </td>
+                        </tr>
+                      )}
+                      {!groupData?.mealPlan && mealPlanInfo && (
+                        <tr>
+                          <td className="py-3 font-bold text-slate-800">
+                            Meal Plan: {mealPlanInfo.type} ({mealPlanInfo.guests} Guests)
+                          </td>
+                          <td className="py-3 text-center">{nights}</td>
+                          <td className="py-3 text-right font-mono text-slate-500">
+                            Included
                           </td>
                         </tr>
                       )}
