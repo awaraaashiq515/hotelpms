@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { getWTUserFromRequest } from '@/lib/walkie-talkie-auth';
 
-// Helper to get authenticated user from session or WT token or query
+// The signed-in staff member (session cookie or walkie-talkie token). An id in the request is never accepted as identity.
 async function resolveAuthUser(req: NextRequest) {
   const session = await getSession();
   if (session?.id) {
@@ -17,17 +17,6 @@ async function resolveAuthUser(req: NextRequest) {
   const wtUser = await getWTUserFromRequest(req);
   if (wtUser) return wtUser;
 
-  // Query parameter fallback if provided with security check
-  const { searchParams } = new URL(req.url);
-  const queryUserId = searchParams.get('userId');
-  if (queryUserId) {
-    const user = await prisma.user.findUnique({
-      where: { id: queryUserId },
-      include: { property: true, staffMember: true },
-    });
-    if (user) return user;
-  }
-
   return null;
 }
 
@@ -35,16 +24,9 @@ async function resolveAuthUser(req: NextRequest) {
 export async function GET(req: NextRequest) {
   try {
     const user = await resolveAuthUser(req);
-    const { searchParams } = new URL(req.url);
-    const staffIdParam = searchParams.get('staffId');
+    if (!user) return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
 
     let staffMember = null;
-
-    if (staffIdParam) {
-      staffMember = await prisma.staffMember.findUnique({
-        where: { id: staffIdParam },
-      });
-    }
 
     if (!staffMember && user) {
       // Find staff member linked by userId
@@ -129,18 +111,14 @@ export async function PATCH(req: NextRequest) {
 async function handleUpdateUPI(req: NextRequest) {
   try {
     const user = await resolveAuthUser(req);
+    if (!user) return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
     const body = await req.json();
-    const { upiId, upiName, staffId, userId: explicitUserId } = body;
+    const { upiId, upiName } = body;
 
-    const targetUserId = user?.id || explicitUserId;
+    // Staff set their own tip account only. Tips are paid to this UPI ID.
+    const targetUserId = user.id;
 
     let staffMember = null;
-
-    if (staffId) {
-      staffMember = await prisma.staffMember.findUnique({
-        where: { id: staffId },
-      });
-    }
 
     if (!staffMember && targetUserId) {
       staffMember = await prisma.staffMember.findFirst({

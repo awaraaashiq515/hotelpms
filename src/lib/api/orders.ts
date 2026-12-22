@@ -1,3 +1,4 @@
+import { billFetch } from '@/lib/bill-request';
 import { apiClient } from './client';
 import { Product } from './products';
 
@@ -69,7 +70,7 @@ export const ordersApi = {
   },
 
   async checkout(data: SettlementRequest): Promise<any> {
-    const response = await fetch('/api/orders/checkout', {
+    const response = await billFetch('/api/orders/checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),

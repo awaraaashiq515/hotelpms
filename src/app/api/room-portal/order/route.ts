@@ -1,3 +1,4 @@
+import { buildRoomOrder } from '@/lib/pos/billing';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
@@ -130,23 +131,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 5. Calculate Order Totals
-    let subtotal = 0;
-    const formattedItems = items.map((item: any) => {
-      const unitPrice = Number(item.sellingPrice || item.unitPrice || 0);
-      const qty = Number(item.qty || 1);
-      const lineTotal = unitPrice * qty;
-      subtotal += lineTotal;
-      return {
-        productId: item.id || item.productId || null,
-        name: item.name || 'Item',
-        quantity: qty,
-        unitPrice,
-        totalAmount: lineTotal,
-      };
-    });
-
-    const taxAmount = Math.round(subtotal * 0.05); // 5% standard GST for restaurant room service
-    const grandTotal = subtotal + taxAmount;
+    const { subtotal, taxAmount, grandTotal, items: formattedItems } = await buildRoomOrder(prisma, String(targetPropertyId), items);
     const orderNo = `RS-${Date.now().toString().slice(-6)}`;
     const isScheduled = scheduleMode === 'SCHEDULED';
     const serveTiming = isScheduled
@@ -182,6 +167,9 @@ export async function POST(request: NextRequest) {
             productId: fi.productId,
             quantity: fi.quantity,
             unitPrice: fi.unitPrice,
+            taxAmount: fi.taxAmount,
+            variantId: fi.variantId,
+            variantName: fi.variantName,
             totalAmount: fi.totalAmount,
           })),
         },
@@ -274,7 +262,7 @@ export async function POST(request: NextRequest) {
     console.error('[Room Portal Order Error]:', error);
     return NextResponse.json(
       { success: false, message: error.message || 'Failed to place order.' },
-      { status: 500 }
+      { status: error?.status || 500 }
     );
   }
 }

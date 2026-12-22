@@ -1,3 +1,4 @@
+import { guardRecord, guardRequest } from '@/lib/api-guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
@@ -22,6 +23,12 @@ export async function POST(request: NextRequest) {
     if ((!tabletId && !roomId) || typeof lock !== 'boolean') {
       return NextResponse.json({ success: false, message: 'tabletId or roomId, and lock (boolean) are required.' }, { status: 400 });
     }
+
+    const target = tabletId
+      ? await prisma.tablet.findUnique({ where: { id: tabletId }, select: { propertyId: true } })
+      : await prisma.room.findUnique({ where: { id: roomId }, select: { propertyId: true } });
+    const guard = await guardRecord(target, { notFound: 'Device not found.' });
+    if (guard.denied) return guard.denied;
 
     let targetRoomId = roomId;
     if (tabletId) {
@@ -58,7 +65,7 @@ export async function POST(request: NextRequest) {
 
       await prisma.roomPortalActivityLog.create({
         data: {
-          propertyId: session.propertyId || 'unknown',
+          propertyId: guard.propertyId || session.propertyId || 'unknown',
           roomId: targetRoomId,
           action: lock ? 'ADMIN_LOCK' : 'ADMIN_UNLOCK',
           details: JSON.stringify({ tabletId, lock }),
@@ -81,18 +88,9 @@ export async function POST(request: NextRequest) {
 // GET: Get all room portal sessions + tablets for admin
 export async function GET(request: NextRequest) {
   try {
-    const session = await getSession();
-    if (!session) {
-      return NextResponse.json({ success: false, message: 'Unauthorized.' }, { status: 401 });
-    }
-
-    const { searchParams } = new URL(request.url);
-    let propertyId = searchParams.get('propertyId') || session.propertyId || (session as any).currentPropertyId;
-
-    if (!propertyId) {
-      const anyProp = await prisma.property.findFirst({ select: { id: true } });
-      if (anyProp) propertyId = anyProp.id;
-    }
+    const guard = await guardRequest(request);
+    if (guard.denied) return guard.denied;
+    const propertyId = guard.propertyId;
 
     if (!propertyId) {
       return NextResponse.json({ success: false, message: 'Property ID required.' }, { status: 400 });

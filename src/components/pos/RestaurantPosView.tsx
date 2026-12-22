@@ -1,5 +1,6 @@
 'use client';
 
+import { billFetch } from '@/lib/bill-request';
 import React, { useState, useEffect } from 'react';
 
 // N17: "1 items" everywhere reads as a typo; count the category's own items and pluralize.
@@ -1302,7 +1303,7 @@ export default function RestaurantPosView({
         }))
       };
 
-      const response = await fetch('/api/orders/checkout', {
+      const response = await billFetch('/api/orders/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)

@@ -3,6 +3,7 @@ import { printDirect, ESC_POS } from '@/lib/serial-printer';
 import { printToNetwork } from '@/lib/network-printer';
 import { printToSystem } from '@/lib/system-printer';
 import { prisma } from '@/lib/prisma';
+import { guardSession } from '@/lib/api-guard';
 
 async function sendToPrinter(data: string | Buffer, printer: any) {
   if (printer.connectionType === 'SYSTEM') {
@@ -30,22 +31,18 @@ export async function POST(req: NextRequest) {
     const { bill, hotelBill, property, isTest, kotData, printerId } = body;
     let propertyId = property?.id;
 
-    // 🔍 If propertyId is missing, auto-detect from the database (single-property setup)
-    if (!propertyId && !printerId) {
-      const anyProp = await prisma.property.findFirst({ select: { id: true } });
-      if (anyProp) {
-        propertyId = anyProp.id;
-        console.log(`[Print API] propertyId not supplied — auto-detected: ${propertyId}`);
-      } else {
-        return NextResponse.json({ success: false, message: 'No property found in database' }, { status: 400 });
-      }
+    const guard = await guardSession({ propertyId });
+    if (guard.denied) return guard.denied;
+    propertyId = guard.propertyId;
+    if (!propertyId) {
+      return NextResponse.json({ success: false, message: 'Property not found' }, { status: 400 });
     }
 
     // 1. Determine which printer to use
     const targetPrinters: any[] = [];
     
     if (printerId) {
-      const p = await prisma.printer.findUnique({ where: { id: printerId } });
+      const p = await prisma.printer.findFirst({ where: { id: printerId, propertyId } });
       if (p) targetPrinters.push(p);
     } else if (isTest) {
        // Just use the first available printer or property default

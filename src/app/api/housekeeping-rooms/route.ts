@@ -1,3 +1,4 @@
+import { sameOrganization } from '@/lib/staff-scope';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getWTUserFromRequest } from '@/lib/walkie-talkie-auth';
@@ -55,6 +56,9 @@ export async function GET(request: NextRequest) {
 
     if (!propertyId) {
       return NextResponse.json({ error: 'No property found for this user' }, { status: 400 });
+    }
+    if (!(await sameOrganization(staff, propertyId))) {
+      return NextResponse.json({ error: 'You do not have access to this hotel.' }, { status: 403 });
     }
 
     const rooms = await (prisma as any).room.findMany({
@@ -127,6 +131,13 @@ export async function PATCH(request: NextRequest) {
 
   try {
     const { roomId, housekeepingStatus, taskId, taskStatus } = await request.json();
+
+    const target = taskId
+      ? await prisma.housekeepingTask.findUnique({ where: { id: taskId }, select: { propertyId: true } })
+      : roomId ? await prisma.room.findUnique({ where: { id: roomId }, select: { propertyId: true } }) : null;
+    if ((taskId || roomId) && !(await sameOrganization(staff, target?.propertyId))) {
+      return NextResponse.json({ error: 'Room or task not found' }, { status: 404 });
+    }
 
     if (taskId && taskStatus) {
       const updateData: any = { status: taskStatus };

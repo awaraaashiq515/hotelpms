@@ -1,5 +1,6 @@
 'use client';
 
+import { billFetch } from '@/lib/bill-request';
 import React, { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import {
@@ -222,7 +223,7 @@ export default function ParkingOperationsPage() {
     if (!billData?.orderId) return;
 
     try {
-      const res = await fetch('/api/orders/checkout', {
+      const res = await billFetch('/api/orders/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

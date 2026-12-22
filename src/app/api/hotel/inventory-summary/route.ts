@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
+import { guardRequest } from '@/lib/api-guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -109,6 +110,8 @@ async function resolveProperty(propertyParam: string | null, session: any) {
 
 export async function GET(request: NextRequest) {
   try {
+    const guard = await guardRequest(request);
+    if (guard.denied) return guard.denied;
     const session = await getSession();
     const { searchParams } = new URL(request.url);
     const rawParam = searchParams.get('propertyId');
@@ -200,6 +203,8 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getSession();
     const body = await request.json();
+    const guard = await guardRequest(request, { body });
+    if (guard.denied) return guard.denied;
     const { action, propertyId: rawParam, entries, newItem, updatedItem, itemId, quantityDelta } = body;
 
     const property = await resolveProperty(rawParam, session);
@@ -213,7 +218,7 @@ export async function POST(request: NextRequest) {
     if (action === 'RESTOCK' && Array.isArray(entries)) {
       for (const entry of entries) {
         if (!entry.id || !entry.qty) continue;
-        const current = await prisma.inventoryItem.findUnique({ where: { id: entry.id } });
+        const current = await prisma.inventoryItem.findFirst({ where: { id: entry.id, propertyId } });
         if (!current) continue;
         const newQty = Math.max(0, current.currentQuantity + Number(entry.qty));
         await prisma.inventoryItem.update({
@@ -254,7 +259,7 @@ export async function POST(request: NextRequest) {
     // 3. Update single item (Edit)
     if (action === 'UPDATE_ITEM' && (updatedItem || itemId)) {
       const id = updatedItem?.id || itemId;
-      const existing = await prisma.inventoryItem.findUnique({ where: { id } });
+      const existing = await prisma.inventoryItem.findFirst({ where: { id, propertyId } });
       if (!existing) {
         return NextResponse.json({ success: false, message: 'Item not found' }, { status: 404 });
       }
@@ -276,7 +281,7 @@ export async function POST(request: NextRequest) {
 
     // 4. Quantity Delta (Adjustment / Usage deduction)
     if (action === 'ADJUST_QTY' && itemId && quantityDelta !== undefined) {
-      const existing = await prisma.inventoryItem.findUnique({ where: { id: itemId } });
+      const existing = await prisma.inventoryItem.findFirst({ where: { id: itemId, propertyId } });
       if (!existing) return NextResponse.json({ success: false, message: 'Item not found' }, { status: 404 });
       const newQty = Math.max(0, existing.currentQuantity + Number(quantityDelta));
       await prisma.inventoryItem.update({

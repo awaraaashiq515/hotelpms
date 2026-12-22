@@ -1,33 +1,17 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere } from '@/lib/api-utils';
-import { getSession } from '@/lib/session';
-
-async function getPropertyContext(request: NextRequest) {
-  const session = await getSession();
-  const { searchParams } = new URL(request.url);
-  const propertyIdParam = searchParams.get('propertyId');
-  if (session) {
-    const propertyWhere = getMultiTenantWhere(session, propertyIdParam);
-    return { session, propertyWhere };
-  }
-  let prop = null;
-  if (propertyIdParam) {
-    prop = await prisma.property.findUnique({ where: { id: propertyIdParam } });
-  }
-  if (!prop) {
-    prop = await prisma.property.findFirst({ orderBy: { createdAt: 'asc' } });
-  }
-  const propertyWhere = prop ? { propertyId: prop.id } : {};
-  return { session: null, propertyWhere, prop };
-}
+import { guardRequest } from '@/lib/api-guard';
 
 function r2(n: number) { return Math.round(n * 100) / 100; }
 
 export async function GET(request: NextRequest) {
   try {
-    const { propertyWhere, session } = await getPropertyContext(request);
+    const guard = await guardRequest(request);
+    if (guard.denied) return guard.denied;
+    const session = guard.session;
     const { searchParams } = new URL(request.url);
+    const propertyWhere: any = getMultiTenantWhere(session, searchParams.get('propertyId'));
     const dateParam = searchParams.get('date');
     const reportDate = dateParam ? new Date(dateParam) : new Date();
 
@@ -40,20 +24,13 @@ export async function GET(request: NextRequest) {
     let propertyId: string | undefined;
     if ('propertyId' in propertyWhere) propertyId = (propertyWhere as any).propertyId;
 
-    let hotelName = 'Hotel Manor Manali';
-    if (propertyId) {
-      const property = await prisma.property.findUnique({ where: { id: propertyId } }).catch(() => null);
-      if (property?.name) hotelName = property.name;
-    }
-    if (hotelName === 'Hotel Manor Manali') {
-      const firstProp = await prisma.property.findFirst({ orderBy: { createdAt: 'asc' } }).catch(() => null);
-      if (firstProp?.name) hotelName = firstProp.name;
-    }
+    const property = propertyId ? await prisma.property.findUnique({ where: { id: propertyId }, select: { name: true } }) : null;
+    const hotelName = property?.name || 'All hotels';
 
     // ─── FOLIO TRANSACTIONS ───────────────────────────────────
     const allTxns = await prisma.folioTransaction.findMany({
       where: { txnDate: { gte: ytdStart, lte: ytdEnd }, folio: { reservation: propertyWhere } },
-      select: { txnDate: true, txnType: true, sourceModule: true, description: true, debitAmount: true, creditAmount: true, taxAmount: true, netAmount: true },
+      select: { txnDate: true, txnType: true, sourceModule: true, sourceRefId: true, description: true, debitAmount: true, creditAmount: true, taxAmount: true, netAmount: true },
     }).catch(() => []);
 
     function filterTxns(from: Date, to: Date) {
@@ -62,7 +39,9 @@ export async function GET(request: NextRequest) {
     function sumDebit(txns: typeof allTxns, modules: string[], descKws: string[] = []) {
       return txns.filter(t => (modules.includes(t.sourceModule || '') || (descKws.length > 0 && descKws.some(k => (t.description || '').toLowerCase().includes(k)))) && (t.txnType === 'DEBIT' || t.debitAmount > 0)).reduce((s, t) => s + (t.debitAmount || 0), 0);
     }
-    function sumTax(txns: typeof allTxns) { return txns.reduce((s, t) => s + (t.taxAmount || 0), 0); }
+    // Restaurant bills charged to a room are counted with the POS orders, so their tax is left out here
+    const isPosOrderLine = (t: (typeof allTxns)[0]) => ['POS', 'POS_ORDER', 'ROOM_SERVICE'].includes(t.sourceModule || '') && !!t.sourceRefId;
+    function sumTax(txns: typeof allTxns) { return txns.filter(t => !isPosOrderLine(t)).reduce((s, t) => s + (t.taxAmount || 0), 0); }
 
     function calcFO(txns: typeof allTxns) {
       const roomCharge   = sumDebit(txns, ['ROOM_RENT', 'ROOM_CHARGE'], ['room charge', 'night audit', 'room rate']);
@@ -81,7 +60,8 @@ export async function GET(request: NextRequest) {
 
     // ─── POS ORDERS ───────────────────────────────────────────
     const allPosOrders = await prisma.posOrder.findMany({
-      where: { deletedAt: null, propertyId, status: { in: ['COMPLETED', 'PAID', 'SERVED'] }, createdAt: { gte: ytdStart, lte: ytdEnd } },
+      // The POS saves a finished bill as SETTLED. A served but unbilled order is not a sale yet.
+      where: { deletedAt: null, ...propertyWhere, status: { in: ['SETTLED', 'COMPLETED', 'PAID'] }, createdAt: { gte: ytdStart, lte: ytdEnd } },
       include: { outlet: { select: { name: true, type: true } } },
     }).catch(() => []);
 
@@ -135,7 +115,7 @@ export async function GET(request: NextRequest) {
 
     // ─── PAYMENTS & FOLIO SETTLEMENTS ──────────────────────────
     const allPayments = await prisma.payment.findMany({
-      where: { ...(propertyId ? { propertyId } : {}), paymentDate: { gte: ytdStart, lte: ytdEnd } },
+      where: { ...propertyWhere, paymentDate: { gte: ytdStart, lte: ytdEnd } },
       include: { paymentMode: { select: { name: true, type: true } } },
     }).catch(() => []);
 
@@ -184,7 +164,7 @@ export async function GET(request: NextRequest) {
 
     // ─── MISC RECEIPTS ────────────────────────────────────────
     const allReceipts = await prisma.receipt.findMany({
-      where: { propertyId, receiptDate: { gte: ytdStart, lte: ytdEnd } },
+      where: { ...propertyWhere, receiptDate: { gte: ytdStart, lte: ytdEnd } },
     }).catch(() => []);
     const miscToday = allReceipts.filter(r => { const d = new Date(r.receiptDate); return d >= todayStart && d <= todayEnd; }).reduce((s, r) => s + r.amount, 0);
     const miscMTD   = allReceipts.filter(r => { const d = new Date(r.receiptDate); return d >= mtdStart && d <= todayEnd; }).reduce((s, r) => s + r.amount, 0);
@@ -283,7 +263,8 @@ export async function GET(request: NextRequest) {
         },
       },
       settlements: {
-        totalRevenueToday: r2(totalRev(todayFO, todayPos) + miscToday + todayTax.total),
+        // POS totals already contain their GST, so only the room side's GST is added
+        totalRevenueToday: r2(totalRev(todayFO, todayPos) + miscToday + sumTax(filterTxns(todayStart, todayEnd))),
         totalSettlementsToday: r2(todayPmts.total),
         deposits: {
           cash:         { today: r2(todayPmts.cash),         mtd: r2(mtdPmts.cash),         ytd: r2(ytdPmts.cash) },

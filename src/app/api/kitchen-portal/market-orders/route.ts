@@ -40,6 +40,7 @@ function resolveShopCategory(supplierCategory?: string | null, supplierName?: st
 export async function GET(request: NextRequest) {
   try {
     const session = await getSession();
+    if (!session) return apiError(new Error('Unauthorized'), 401);
     const { searchParams } = new URL(request.url);
     const propertyParam = searchParams.get('propertyId') || searchParams.get('propertyCode') || session?.propertyId;
 
@@ -149,6 +150,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const session = await getSession();
+    if (!session) return apiError(new Error('Unauthorized'), 401);
     const body = await request.json();
     const { propertyCode, shopId, itemName, quantity, unit, estimatedPrice, notes, staffName } = body;
 
@@ -273,6 +275,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const session = await getSession();
+    if (!session) return apiError(new Error('Unauthorized'), 401);
     const body = await request.json();
     const { action, orderId, itemId, isPurchased, staffName, propertyCode, propertyId: propertyIdInput } = body;
 

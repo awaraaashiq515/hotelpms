@@ -2,6 +2,8 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { guardSession } from '@/lib/api-guard';
+import { FolioPostError, findOpenRoomFolio, postToFolio } from '@/lib/hotel/folio-post';
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,6 +14,8 @@ export async function GET(request: NextRequest) {
     const roomNumber = searchParams.get('roomNumber');
     const roomId = searchParams.get('roomId');
     const propertyId = searchParams.get('propertyId') || await resolveAdminProperty(session, prisma);
+    const guard = await guardSession({ propertyId });
+    if (guard.denied) return guard.denied;
 
     if (!roomNumber && !roomId) {
       return apiError(new Error('Room number or Room ID is required.'), 400);
@@ -43,38 +47,11 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Find the active checkin for this room
-    const activeCheckIn = await prisma.checkIn.findFirst({
-      where: {
-        ...(roomId ? { roomId } : {
-          room: {
-            roomNumber: roomNumber!,
-            propertyId: targetPropertyId,
-          }
-        }),
-        status: 'ACTIVE',
-      },
-      orderBy: {
-        checkedInAt: 'desc',
-      },
-      include: {
-        room: true,
-        guest: true,
-        reservation: {
-          include: {
-            folios: {
-              where: { status: 'OPEN' }
-            }
-          }
-        }
-      }
-    });
-
-    if (!activeCheckIn) {
+    const stay = await findOpenRoomFolio(prisma, targetPropertyId, { roomId, roomNumber });
+    if (!stay) {
       return apiError(new Error('Room is not currently occupied.'), 404);
     }
-
-    const folio = activeCheckIn.reservation?.folios?.[0] || null;
+    const { checkIn: activeCheckIn, folio } = stay;
 
     if (!folio) {
       return apiError(new Error('No open billing account found for this room.'), 404);
@@ -89,6 +66,7 @@ export async function GET(request: NextRequest) {
       checkInId: activeCheckIn.id
     });
   } catch (error) {
+    if (error instanceof FolioPostError) return apiError(error, error.status);
     return apiError(error);
   }
 }
@@ -102,6 +80,8 @@ export async function POST(request: NextRequest) {
     const { roomNumber, amount, description, sourceRefId } = body;
 
     const propertyId = body.propertyId || await resolveAdminProperty(session, prisma);
+    const guard = await guardSession({ propertyId });
+    if (guard.denied) return guard.denied;
 
     if (!roomNumber || amount === undefined || !description) {
       return apiError(new Error('Room Number, Amount, and Description are required.'), 400);
@@ -133,73 +113,32 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Find the room
-    // Get active check-in
-    const activeCheckIn = await prisma.checkIn.findFirst({
-      where: {
-        room: {
-          roomNumber,
-          propertyId: targetPropertyId,
-        },
-        status: 'ACTIVE',
-      },
-      orderBy: {
-        checkedInAt: 'desc',
-      },
-      include: {
-        room: true,
-        reservation: {
-          include: {
-            folios: {
-              where: { status: 'OPEN' }
-            }
-          }
-        }
-      }
-    });
-
-    if (!activeCheckIn) {
-      return apiError(new Error('Room is not currently occupied.'), 400);
+    const val = Number(amount);
+    if (!Number.isFinite(val) || val <= 0) {
+      return apiError(new Error('Amount must be more than zero.'), 400);
     }
 
-    const folio = activeCheckIn.reservation?.folios?.[0];
-    if (!folio) {
+    const stay = await findOpenRoomFolio(prisma, targetPropertyId, { roomNumber });
+    if (!stay) {
+      return apiError(new Error('Room is not currently occupied.'), 400);
+    }
+    if (!stay.folio) {
       return apiError(new Error('No open billing account found for this room.'), 400);
     }
 
-    const val = Number(amount);
-
-    // Create FolioTransaction
-    const transaction = await prisma.folioTransaction.create({
-      data: {
-        folioId: folio.id,
-        txnType: 'DEBIT',
-        sourceModule: 'POS',
-        sourceRefId: sourceRefId || null,
-        description: description,
-        debitAmount: val,
-        creditAmount: 0,
-        netAmount: val,
-      }
-    });
-
-    // Update Folio balances
-    const newCharges = folio.totalCharges + val;
-    const newClosing = newCharges - folio.totalPayments;
-
-    await prisma.folio.update({
-      where: { id: folio.id },
-      data: {
-        totalCharges: newCharges,
-        closingBalance: newClosing,
-      }
+    const { transaction } = await postToFolio(stay.folio.id, {
+      txnType: 'DEBIT',
+      amount: val,
+      description,
+      sourceModule: 'POS',
+      sourceRefId: sourceRefId || null,
     });
 
     // Reset Table status to VACANT if sourceRefId was a dining table order
     if (sourceRefId) {
       try {
         const order = await prisma.posOrder.findFirst({
-          where: { deletedAt: null, id: sourceRefId },
+          where: { deletedAt: null, id: sourceRefId, propertyId },
           select: { restaurantTableId: true }
         });
         if (order?.restaurantTableId) {
@@ -215,6 +154,7 @@ export async function POST(request: NextRequest) {
 
     return apiResponse(transaction, 'Charge posted to room successfully', 201);
   } catch (error) {
+    if (error instanceof FolioPostError) return apiError(error, error.status);
     return apiError(error);
   }
 }

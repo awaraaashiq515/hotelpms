@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiError, apiResponse } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { sameOrganization } from '@/lib/staff-scope';
 import { getBillVisibilityConfig } from '@/lib/bill-visibility';
 
 export const dynamic = 'force-dynamic';
@@ -39,7 +40,10 @@ export async function GET(request: NextRequest) {
         where: { code: { equals: propertyCodeParam } },
         select: { id: true },
       });
-      if (propByCode) propertyId = propByCode.id;
+      if (propByCode) {
+        if (!(await sameOrganization(session, propByCode.id))) return apiError(new Error('You do not have access to this hotel.'), 403);
+        propertyId = propByCode.id;
+      }
     }
 
     if (!propertyId) {

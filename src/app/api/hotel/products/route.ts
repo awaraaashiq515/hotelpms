@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { guardRequest, guardRecord } from '@/lib/api-guard';
 
 async function getOrCreateCategory(propertyId: string, name: string) {
   let cat = await prisma.category.findFirst({
@@ -22,6 +23,8 @@ async function getOrCreateCategory(propertyId: string, name: string) {
 
 export async function GET(request: NextRequest) {
   try {
+    const guard = await guardRequest(request);
+    if (guard.denied) return guard.denied;
     const session = await getSession();
     const { searchParams } = new URL(request.url);
     const propertyIdParam = searchParams.get('propertyId');
@@ -191,6 +194,8 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getSession();
     const body = await request.json();
+    const guard = await guardRequest(request, { body });
+    if (guard.denied) return guard.denied;
     const propertyId = body.propertyId || session?.propertyId || (session ? await resolveAdminProperty(session, prisma) : null);
 
     if (!propertyId) {
@@ -254,6 +259,8 @@ export async function PATCH(request: NextRequest) {
     if (!id) {
       return apiError(new Error('Product ID is required'), 400);
     }
+    const guard = await guardRecord(await prisma.product.findUnique({ where: { id: id }, select: { propertyId: true } }), { notFound: 'Product not found' });
+    if (guard.denied) return guard.denied;
 
     const updateData: any = {};
     if (name !== undefined) updateData.name = name;
@@ -268,8 +275,8 @@ export async function PATCH(request: NextRequest) {
     if (isVeg !== undefined) updateData.isVeg = Boolean(isVeg);
     if (isActive !== undefined) updateData.isActive = Boolean(isActive);
 
-    if (categoryName && body.propertyId) {
-      updateData.categoryId = await getOrCreateCategory(body.propertyId, categoryName);
+    if (categoryName) {
+      updateData.categoryId = await getOrCreateCategory(guard.propertyId!, categoryName);
     }
 
     const updated = await prisma.product.update({
@@ -293,6 +300,8 @@ export async function DELETE(request: NextRequest) {
     if (!id) {
       return apiError(new Error('Product ID is required'), 400);
     }
+    const guard = await guardRecord(await prisma.product.findUnique({ where: { id: id }, select: { propertyId: true } }), { notFound: 'Product not found' });
+    if (guard.denied) return guard.denied;
 
     await prisma.product.delete({
       where: { id }

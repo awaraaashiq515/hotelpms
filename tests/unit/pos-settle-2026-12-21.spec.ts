@@ -24,7 +24,7 @@ describe('G-49 settle keeps each line’s GST', () => {
   it('settle route no longer has the flat 5% rule', () => {
     const s = read('src/app/api/pos-orders/settle/route.ts');
     expect(s).not.toMatch(/subtotal \* 0\.05/);
-    expect(s).toMatch(/posSettleTotals\(allItems\)/);
+    expect(s).toMatch(/computeBill\(billLines/); // the shared calculator: each line keeps its own GST rate
   });
 });
 

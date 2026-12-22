@@ -1,3 +1,4 @@
+import { sameOrganization } from '@/lib/staff-scope';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiError, apiResponse, getMultiTenantWhere, resolvePropertyIdentifier } from '@/lib/api-utils';
@@ -18,6 +19,9 @@ export async function GET(request: NextRequest) {
     if (propertyIdParam && propertyIdParam !== 'all') {
       const prop = await resolvePropertyIdentifier(propertyIdParam, session);
       if (prop) propertyIdParam = prop.id;
+      if (!(await sameOrganization(session || wtUser, propertyIdParam))) {
+        return apiError(new Error('You do not have access to this hotel.'), 403);
+      }
     }
 
     const isWaiter = (session?.role || (wtUser?.role as any)?.name)?.toLowerCase() === 'staff';
@@ -166,7 +170,7 @@ export async function GET(request: NextRequest) {
 
 
     console.error('Error fetching tables:', error);
-    return NextResponse.json({ success: false, message: 'Internal server error' }, { status: 500 });
+    return apiError(error);
   }
 }
 

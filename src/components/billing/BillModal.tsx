@@ -1,5 +1,6 @@
 'use client';
 
+import { billFetch } from '@/lib/bill-request';
 import { toWhatsAppNumber } from '@/lib/phone';
 
 import React, { useEffect } from 'react';
@@ -415,7 +416,7 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
         activePaymentModeId = 'PAY_LATER';
       }
 
-      const response = await fetch('/api/orders/checkout', {
+      const response = await billFetch('/api/orders/checkout', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -434,7 +435,7 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
               manualDiscount: bill.manualDiscount || 0,
               couponCode: appliedCoupon?.code || undefined,
               loyaltyPointsRedeemed: redeemPointsInput || undefined,
-              items: bill.items.map(i => ({ 
+              items: bill.items.filter(i => i.quantity > 0).map(i => ({ 
                 id: i.id, 
                 name: i.name, 
                 quantity: i.quantity, 
@@ -627,7 +628,7 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
               </tr>
             </thead>
             <tbody>
-              ${bill.items.map((item: any) => `
+              ${bill.items.filter((item: any) => item.quantity > 0).map((item: any) => `
                 <tr>
                   <td>${item.quantity}</td>
                   <td class="uppercase">
@@ -687,7 +688,7 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
 
     if (mobile.length === 10) mobile = '91' + mobile;
 
-    const itemsText = bill.items.map(item => `${item.name} x ${item.quantity} = ₹${(item.quantity * (item.price || 0)).toFixed(0)}`).join('\\n');
+    const itemsText = bill.items.filter(item => item.quantity > 0).map(item => `${item.name} x ${item.quantity} = ₹${(item.quantity * (item.price || 0)).toFixed(0)}`).join('\\n');
     const message = `*Receipt from ${property?.name || 'POS'}*
 Order No: ${bill.orderNo}
 Table: ${bill.tableNo || 'Walk-in'}
@@ -795,7 +796,7 @@ Thank you! Visit again.`;
                 <span className="text-right">Total</span>
               </div>
               <div className="space-y-3 overflow-y-auto no-scrollbar max-h-[350px] px-1">
-                {bill.items.map((item, idx) => (
+                {bill.items.filter((item) => item.quantity > 0).map((item, idx) => (
                   <div key={idx} className="grid grid-cols-[1fr_80px_70px] gap-2 items-start py-0.5 group">
                     <div className="min-w-0">
                       <p className="text-xs font-semibold text-slate-700 dark:text-slate-350 leading-tight uppercase group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">{item.name}</p>

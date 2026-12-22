@@ -1,3 +1,4 @@
+import { priceGuestItems } from '@/lib/pos/menu-price';
 import { NextRequest } from 'next/server';
 import { effectiveItemTax, NO_GST_TAX_TYPES } from '@/lib/hotel/fnb-tax';
 import { specifiedPremisesFor } from '@/lib/hotel/fnb-tax-server';
@@ -111,7 +112,8 @@ export async function POST(request: NextRequest) {
 
       // 3. Process items for KOT
       const newItemsForKot: any[] = [];
-      for (const item of items) {
+      // Menu prices only: the price sent by the guest's phone is never used
+      for (const item of await priceGuestItems(tx, propertyId, items)) {
         const productId = item.productId || item.id;
         if (!productId) throw new Error('Product ID is missing in order items');
 
@@ -121,7 +123,7 @@ export async function POST(request: NextRequest) {
         const product = await tx.product.findUnique({ where: { id: productId } });
         if (!product) throw new Error(`Product not found: ${productId}`);
 
-        const itemUnitPrice = item.unitPrice || item.sellingPrice || 0;
+        const itemUnitPrice = item.unitPrice;
 
         const existingItem = (order as any).items.find((ei: any) => 
           ei.productId === productId && 

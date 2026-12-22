@@ -1,3 +1,5 @@
+import { MANAGER_ROLES } from '@/lib/api-guard';
+import { assertStaffProperty, loadManagedUser, roleRank, safeUser as withoutSecrets, StaffRuleError } from '@/lib/staff-rules';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
@@ -55,8 +57,11 @@ export async function GET(request: NextRequest) {
     });
 
     // Remove password hashes and calculate total sales & outstanding cash
-    const safeUsers = users.map(({ passwordHash, ...user }: any) => ({
-      ...user,
+    const seesPay = MANAGER_ROLES.includes(session.role);
+    const safeUsers = users.map((user: any) => ({
+      ...withoutSecrets(user),
+      // Pay and home details are for managers only
+      ...(user.staffMember && !seesPay ? { staffMember: { ...user.staffMember, salary: null, address: null, emergencyContact: null } } : {}),
       totalSales: ((user as any).servedOrders || []).reduce((sum: number, b: any) => sum + (b.grandTotal || 0), 0),
       outstandingCash: ((user as any).deliveryOrders || []).reduce((sum: number, o: any) => sum + (o.codAmountCollected || 0), 0),
     }));
@@ -102,6 +107,10 @@ export async function POST(request: NextRequest) {
     if (['HOTEL_RECEPTIONIST', 'HOTEL_MANAGER', 'POSSYSTEM', 'Staff'].includes(session.role) && roleName === 'HOTEL_ADMIN') {
       return apiError(new Error('You do not have permission to create a Hotel Admin'), 403);
     }
+
+    // Nobody creates a login above their own level, or in another hotel
+    if (roleRank(roleName) > roleRank(session.role)) throw new StaffRuleError('You cannot give a role higher than your own.');
+    if (propertyId) await assertStaffProperty(session, propertyId, prisma);
 
     // Check if user already exists
     const existing = await prisma.user.findUnique({ where: { email } });
@@ -166,8 +175,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    const { passwordHash: _, ...safeUser } = newUser;
-    return apiResponse(safeUser, 'User created successfully', 201);
+    return apiResponse(withoutSecrets(newUser), 'User created successfully', 201);
   } catch (error) {
     return apiError(error);
   }
@@ -210,13 +218,13 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
+    await loadManagedUser(session, userId, prisma);
     const updatedUser = await prisma.user.update({
       where: { id: userId },
       data: { isActive },
     });
 
-    const { passwordHash: _, ...safeUser } = updatedUser;
-    return apiResponse(safeUser, 'User status updated successfully');
+    return apiResponse(withoutSecrets(updatedUser), 'User status updated successfully');
   } catch (error) {
     return apiError(error);
   }
@@ -262,6 +270,10 @@ export async function PUT(request: NextRequest) {
         return apiError(new Error('You do not have permission to edit Admin accounts'), 403);
       }
     }
+
+    await loadManagedUser(session, id, prisma);
+    if (roleRank(roleName) > roleRank(session.role)) throw new StaffRuleError('You cannot give a role higher than your own.');
+    if (propertyId) await assertStaffProperty(session, propertyId, prisma);
 
     let role = await prisma.role.findUnique({ where: { name: roleName } });
     if (!role && roleName === 'DELIVERY_RIDER') {
@@ -316,8 +328,7 @@ export async function PUT(request: NextRequest) {
       data: dataToUpdate,
     });
 
-    const { passwordHash: _, ...safeUser } = updatedUser;
-    return apiResponse(safeUser, 'User updated successfully');
+    return apiResponse(withoutSecrets(updatedUser), 'User updated successfully');
   } catch (error) {
     return apiError(error);
   }
@@ -365,6 +376,8 @@ export async function DELETE(request: NextRequest) {
         return apiError(new Error('You do not have permission to delete an Admin account'), 403);
       }
     }
+
+    await loadManagedUser(session, id, prisma);
 
     // Clean up or detach all dependent relations safely in a transaction
     await prisma.$transaction(async (tx) => {

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
 import { getSession } from '@/lib/session'
+import { guardSession, MANAGER_ROLES } from '@/lib/api-guard';
 
 const modesSchema = z.object({
   propertyId: z.string().min(1, 'Property ID is required'),
@@ -14,6 +15,8 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     const parsedData = modesSchema.parse(body)
+    const g = await guardSession({ propertyId: parsedData.propertyId, roles: MANAGER_ROLES })
+    if (g.denied) return g.denied
 
     const paymentMode = await prisma.paymentMode.create({
       data: parsedData,

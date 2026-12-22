@@ -1,6 +1,63 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
+import { guardSession } from '@/lib/api-guard';
+import { LOCK_TX, lockInTx } from '@/lib/db-lock';
+import { BillInputError, FINAL_ORDER_STATUSES, invoiceSettledOrder } from '@/lib/pos/billing';
+import { hit } from '@/lib/rate-limit';
+import { clearRiderCookie, getRider, Rider, riderProfile, setRiderCookie } from '@/lib/rider-auth';
+
+const PUBLIC_ACTIONS = ['login', 'logout', 'signup', 'send-otp-email'];
+const SIGN_IN = 'Please sign in to the rider app again.';
+const clientIp = (r: Request) => (r.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
+const text = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`).slice(0, 80);
+const money = (v: unknown, fallback: number) => {
+  const n = v === undefined || v === null || v === '' ? fallback : Number(v);
+  if (!Number.isFinite(n) || n < 0) throw new BillInputError('Enter a valid amount.');
+  return n;
+};
+
+/** The order, only when it belongs to the rider's own organization. */
+async function riderOrder(rider: Rider, orderId: string) {
+  return prisma.posOrder.findFirst({
+    where: { deletedAt: null, id: orderId, property: { organizationId: rider.organizationId || 'none' } },
+  });
+}
+
+async function claimOrder(rider: Rider, orderId: string) {
+  if (!(await riderOrder(rider, orderId))) return apiError(new Error('Order not found'), 404);
+  // One rider wins, also when two accept at the same moment
+  const won = await prisma.posOrder.updateMany({
+    where: { id: orderId, deliveryRiderId: null, status: { notIn: FINAL_ORDER_STATUSES } },
+    data: { deliveryRiderId: rider.id },
+  });
+  if (won.count === 0) return apiError(new Error('Order already claimed by another rider'), 400);
+  return apiResponse(await prisma.posOrder.findUnique({ where: { id: orderId } }), 'Order accepted successfully!');
+}
+
+/** Closes a delivered order once, with its GST bill. */
+async function finishDelivery(rider: Rider, orderId: string, body: any) {
+  return prisma.$transaction(async (tx: any) => {
+    const found = await tx.posOrder.findFirst({ where: { deletedAt: null, id: orderId, deliveryRiderId: rider.id }, select: { propertyId: true } });
+    if (!found) throw new BillInputError('This order is not assigned to this rider', 404);
+    await lockInTx(tx, 'pos-bill', found.propertyId, orderId);
+    const order = await tx.posOrder.findUnique({ where: { id: orderId } });
+    if (FINAL_ORDER_STATUSES.includes(order.status)) throw new BillInputError('This order is already closed.', 409);
+    const cod = !order.isPrepaid;
+    const updated = await tx.posOrder.update({
+      where: { id: orderId },
+      data: {
+        status: 'SETTLED',
+        codCollected: cod,
+        codAmountCollected: cod ? money(body.codAmountCollected, order.grandTotal) : 0,
+        deliveryPaymentMethod: cod ? (body.paymentMethod === 'UPI' ? 'UPI' : 'CASH') : null,
+        tipAmount: money(body.tipAmount, 0),
+      },
+    });
+    await invoiceSettledOrder(tx, order, { paid: true });
+    return updated;
+  }, LOCK_TX);
+}
 
 function getDeliveryOtp(orderId: string): string {
   let hash = 0;
@@ -35,8 +92,12 @@ export async function GET(request: NextRequest) {
     }
 
     if (action === 'list-drivers') {
+      const guard = await guardSession();
+      if (guard.denied) return guard.denied;
+      const { role, organizationId } = guard.session;
       const activeRiders = await prisma.user.findMany({
         where: {
+          ...(role === 'SUPER_ADMIN' ? {} : { OR: [{ property: { organizationId: organizationId || 'none' } }, { propertyId: null, organizationId: organizationId || 'none' }] }),
           role: { name: 'DELIVERY_RIDER' },
           isActive: true
         },
@@ -61,11 +122,11 @@ export async function GET(request: NextRequest) {
       return apiResponse(formatted, 'Riders fetched successfully');
     }
 
+    const rider = await getRider(request);
+    if (!rider) return apiError(new Error(SIGN_IN), 401);
+
     if (action === 'active-orders') {
-      const driverId = searchParams.get('driverId');
-      if (!driverId) {
-        return apiError(new Error('driverId is required for active orders'), 400);
-      }
+      const driverId = rider.id;
 
       const driverUser = await prisma.user.findUnique({
         where: { id: driverId }
@@ -130,6 +191,7 @@ export async function GET(request: NextRequest) {
         // Not tied to branch -> filter by Google Maps location and radius
         const allUnassigned = await prisma.posOrder.findMany({
           where: {
+            property: { organizationId: rider.organizationId || 'none' },
             deletedAt: null,
             orderType: 'DELIVERY',
             deliveryRiderId: null,
@@ -186,10 +248,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (action === 'order-history') {
-      const driverId = searchParams.get('driverId');
-      if (!driverId) {
-        return apiError(new Error('driverId is required for order history'), 400);
-      }
+      const driverId = rider.id;
 
       const history = await prisma.posOrder.findMany({
         where: {
@@ -243,6 +302,20 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { action } = body;
 
+    if (action === 'logout') {
+      const response = apiResponse({ loggedOut: true }, 'Signed out');
+      clearRiderCookie(response as any);
+      return response;
+    }
+    const rider = PUBLIC_ACTIONS.includes(action) ? null : await getRider(request);
+    if (!PUBLIC_ACTIONS.includes(action)) {
+      if (!rider) return apiError(new Error(SIGN_IN), 401);
+      body.driverId = rider.id; // never the id the phone sends
+      if (body.orderId && !['add-tip', 'reject-order'].includes(action) && !(await riderOrder(rider, String(body.orderId)))) {
+        return apiError(new Error('Order not found'), 404);
+      }
+    }
+
     if (action === 'update-location') {
       const { driverId, lat, lng } = body;
       if (!driverId || lat === undefined || lng === undefined) {
@@ -257,7 +330,7 @@ export async function POST(request: NextRequest) {
         }
       });
 
-      return apiResponse(updatedUser, 'Driver location updated successfully');
+      return apiResponse(riderProfile(updatedUser), 'Driver location updated successfully');
     }
 
     if (action === 'update-duty') {
@@ -269,7 +342,7 @@ export async function POST(request: NextRequest) {
         where: { id: driverId },
         data: { wtStatus: status }
       });
-      return apiResponse(updatedUser, 'Duty status updated successfully');
+      return apiResponse(riderProfile(updatedUser), 'Duty status updated successfully');
     }
 
     if (action === 'update-profile') {
@@ -283,6 +356,9 @@ export async function POST(request: NextRequest) {
       if (vehicleType !== undefined) dataToUpdate.vehicleType = vehicleType;
       if (deliveryRadius !== undefined) dataToUpdate.deliveryRadius = parseFloat(deliveryRadius) || 5.0;
       if (propertyId !== undefined) {
+        if (propertyId && !(await prisma.property.findFirst({ where: { id: propertyId, organizationId: rider!.organizationId || 'none' }, select: { id: true } }))) {
+          return apiError(new Error('You can only choose a branch of your own company.'), 403);
+        }
         dataToUpdate.propertyId = propertyId || null;
       }
 
@@ -313,6 +389,10 @@ export async function POST(request: NextRequest) {
         return apiError(new Error('email and otp are required'), 400);
       }
 
+      if (!/^\d{4,8}$/.test(String(otp))) return apiError(new Error('Invalid code'), 400);
+      if (!hit(`rider-otp:${clientIp(request)}`, 5, 10 * 60_000).allowed || !hit(`rider-otp:${String(email).trim().toLowerCase()}`, 3, 10 * 60_000).allowed) {
+        return apiError(new Error('Too many codes requested. Please try again in 10 minutes.'), 429);
+      }
       const { sendMail } = require('@/lib/mail');
       const subject = `OrderMint PMS Rider Registration - Verification Code`;
       const html = `
@@ -320,7 +400,7 @@ export async function POST(request: NextRequest) {
           <h2 style="color: #f43f5e; text-align: center; margin-bottom: 5px;">OrderMint PMS Rider Portal</h2>
           <p style="text-align: center; font-size: 10px; color: #94a3b8; text-transform: uppercase; letter-spacing: 1.5px; margin-top: 0;">Dual Active Dispatch</p>
           <hr style="border: 0; border-top: 1px solid #334155; margin: 20px 0;" />
-          <p>Hello <strong>${fullName || 'Delivery Rider'}</strong>,</p>
+          <p>Hello <strong>${text(fullName) || 'Delivery Rider'}</strong>,</p>
           <p>Thank you for initiating your rider onboarding with us. To verify your email address and proceed with registration, please use the following 4-digit verification code:</p>
           <div style="background-color: #1e293b; border: 1px solid #475569; text-align: center; padding: 15px; border-radius: 12px; font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #34d399; margin: 25px 0;">
             ${otp}
@@ -386,6 +466,9 @@ export async function POST(request: NextRequest) {
         return apiError(new Error('No organization found in the database. Please set up the POS system first.'), 500);
       }
 
+      const branch = propertyId ? await prisma.property.findUnique({ where: { id: String(propertyId) }, select: { organizationId: true } }) : null;
+      if (propertyId && !branch) return apiError(new Error('Please choose a valid branch.'), 400);
+
       // Create new user (isActive is false until Admin approves!)
       const newUser = await prisma.user.create({
         data: {
@@ -393,7 +476,7 @@ export async function POST(request: NextRequest) {
           email: cleanEmail ? cleanEmail : (cleanPhone ? `${cleanPhone}@delivery.com` : `driver-${Date.now()}@delivery.com`),
           phone: cleanPhone,
           passwordHash,
-          organizationId: firstOrg.id,
+          organizationId: branch?.organizationId || firstOrg.id,
           propertyId: propertyId || null,
           roleId: role.id,
           isActive: false, 
@@ -421,21 +504,9 @@ export async function POST(request: NextRequest) {
       return apiResponse(responsePayload, 'Rider registered successfully!', 201);
     }
 
-    if (action === 'accept-order') {
-      const { orderId, driverId } = body;
-      if (!orderId || !driverId) {
-        return apiError(new Error('orderId and driverId are required to accept'), 400);
-      }
-
-      const order = await prisma.posOrder.findFirst({ where: { deletedAt: null, id: orderId } });
-      if (!order) return apiError(new Error('Order not found'), 404);
-      if (order.deliveryRiderId) return apiError(new Error('Order already claimed by another rider'), 400);
-
-      const updated = await prisma.posOrder.update({
-        where: { id: orderId },
-        data: { deliveryRiderId: driverId }
-      });
-      return apiResponse(updated, 'Order accepted successfully!');
+    if (action === 'accept-order' || action === 'claim') {
+      if (!body.orderId) return apiError(new Error('orderId is required to accept'), 400);
+      return claimOrder(rider!, String(body.orderId));
     }
 
     if (action === 'reject-order') {
@@ -468,58 +539,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === 'confirm-contactless') {
-      const { orderId, driverId, codAmountCollected, tipAmount, paymentMethod } = body;
-      if (!orderId || !driverId) {
-        return apiError(new Error('orderId and driverId are required'), 400);
-      }
-
-      const order = await prisma.posOrder.findFirst({ where: { deletedAt: null, id: orderId } });
-      if (!order) return apiError(new Error('Order not found'), 404);
-
-      const isCOD = !order.isPrepaid;
-      const activePaymentMethod = isCOD ? (paymentMethod === 'UPI' ? 'UPI' : 'CASH') : null;
-
-      const updated = await prisma.posOrder.update({
-        where: { id: orderId },
-        data: {
-          status: 'SETTLED',
-          codCollected: isCOD ? true : false,
-          codAmountCollected: isCOD ? parseFloat(codAmountCollected ?? order.grandTotal) : 0,
-          deliveryPaymentMethod: activePaymentMethod,
-          tipAmount: parseFloat(tipAmount ?? 0),
-          updatedAt: new Date()
-        }
-      });
-      return apiResponse(updated, 'Contactless delivery confirmed.');
+      if (!body.orderId) return apiError(new Error('orderId is required'), 400);
+      return apiResponse(await finishDelivery(rider!, String(body.orderId), body), 'Contactless delivery confirmed.');
     }
 
-    if (action === 'claim') {
-      const { orderId, driverId } = body;
-      if (!orderId || !driverId) {
-        return apiError(new Error('orderId and driverId are required to claim'), 400);
-      }
-
-      const order = await prisma.posOrder.findFirst({
-        where: { deletedAt: null, id: orderId }
-      });
-
-      if (!order) {
-        return apiError(new Error('Order not found'), 404);
-      }
-
-      if (order.deliveryRiderId) {
-        return apiError(new Error('Order already claimed by another rider'), 400);
-      }
-
-      const updatedOrder = await prisma.posOrder.update({
-        where: { id: orderId },
-        data: {
-          deliveryRiderId: driverId
-        }
-      });
-
-      return apiResponse(updatedOrder, 'Order claimed successfully!');
-    }
 
     if (action === 'login') {
       const { phoneOrEmail, phone, password } = body;
@@ -529,6 +552,9 @@ export async function POST(request: NextRequest) {
       }
       if (!password) {
         return apiError(new Error('Password is required'), 400);
+      }
+      if (!hit(`rider-login:${lookup.toLowerCase()}`, 8, 10 * 60_000).allowed || !hit(`rider-login-ip:${clientIp(request)}`, 40, 10 * 60_000).allowed) {
+        return apiError(new Error('Too many sign-in attempts. Please try again in 10 minutes.'), 429);
       }
 
       // Find the DELIVERY_RIDER user with this phone or email
@@ -570,7 +596,9 @@ export async function POST(request: NextRequest) {
         deliveryRadius: riderUser.deliveryRadius || 5.0
       };
 
-      return apiResponse(responsePayload, 'Rider authenticated successfully!');
+      const response = apiResponse(responsePayload, 'Rider authenticated successfully!');
+      await setRiderCookie(response as any, request, riderUser.id);
+      return response;
     }
 
     // ── mark-picked: Rider picked up the order → OUT_FOR_DELIVERY ──────────
@@ -759,8 +787,11 @@ export async function POST(request: NextRequest) {
       if (!driver) return apiError(new Error('Driver profile not found'), 404);
       if (!driver.propertyId) return apiError(new Error('Driver is not associated with any restaurant branch'), 400);
 
+      // One hand-over at a time per rider: two presses must not hand in the same cash twice
+      const { handover, reportedCash, totalCodAmount, totalTipAmount } = await prisma.$transaction(async (tx: any) => {
+      await lockInTx(tx, 'rider-handover', driverId);
       // Fetch outstanding COD orders (only cash collections)
-      const outstandingOrders = await prisma.posOrder.findMany({
+      const outstandingOrders = await tx.posOrder.findMany({
         where: {
           deletedAt: null,
           deliveryRiderId: driverId,
@@ -771,14 +802,14 @@ export async function POST(request: NextRequest) {
       });
 
       if (outstandingOrders.length === 0) {
-        return apiError(new Error('No outstanding COD cash collection balance to hand over.'), 400);
+        throw new BillInputError('No outstanding COD cash collection balance to hand over.');
       }
 
       const totalCodAmount = outstandingOrders.reduce((sum: number, o: any) => sum + (o.codAmountCollected || 0), 0);
       const totalTipAmount = outstandingOrders.reduce((sum: number, o: any) => sum + (o.tipAmount || 0), 0);
-      const reportedCash = parseFloat(amount || totalCodAmount);
+      const reportedCash = money(amount || undefined, totalCodAmount);
 
-      const handover = await prisma.riderCashHandover.create({
+      const handover = await tx.riderCashHandover.create({
         data: {
           riderId: driverId,
           propertyId: driver.propertyId,
@@ -790,10 +821,12 @@ export async function POST(request: NextRequest) {
       });
 
       // Link orders
-      await prisma.posOrder.updateMany({
+      await tx.posOrder.updateMany({
         where: { id: { in: outstandingOrders.map((o: any) => o.id) } },
         data: { riderHandoverId: handover.id }
       });
+      return { handover, reportedCash, totalCodAmount, totalTipAmount };
+      }, LOCK_TX);
 
       // Notify manager
       try {
@@ -865,20 +898,8 @@ export async function POST(request: NextRequest) {
       return apiError(new Error('Invalid customer OTP. Please check and try again.'), 400);
     }
 
-    // 3. Complete and settle order
-    const isCOD = !order.isPrepaid;
-    const activePaymentMethod = isCOD ? (body.paymentMethod === 'UPI' ? 'UPI' : 'CASH') : null;
-    const updatedOrder = await prisma.posOrder.update({
-      where: { id: orderId },
-      data: {
-        status: 'SETTLED',
-        codCollected: isCOD ? true : false,
-        codAmountCollected: isCOD ? parseFloat(body.codAmountCollected ?? order.grandTotal) : 0,
-        deliveryPaymentMethod: activePaymentMethod,
-        tipAmount: parseFloat(body.tipAmount ?? 0),
-        updatedAt: new Date()
-      }
-    });
+    // 3. Complete and settle order, with its GST bill
+    const updatedOrder = await finishDelivery(rider!, order.id, body);
 
     return apiResponse(updatedOrder, 'Delivery verified and order completed successfully!');
   } catch (error) {

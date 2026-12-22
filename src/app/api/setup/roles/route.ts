@@ -27,6 +27,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET() {
+  const g = await guardSession()
+  if (g.denied) return g.denied
   try {
     const roles = await prisma.role.findMany({
       include: {

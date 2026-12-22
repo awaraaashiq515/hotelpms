@@ -1,3 +1,4 @@
+import { sameOrganization } from '@/lib/staff-scope';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiError } from '@/lib/api-utils';
@@ -35,6 +36,9 @@ async function handleUpdate(
     if (targetStatus && !VALID_STATUSES.includes(targetStatus)) {
       return apiError(new Error(`Invalid status: ${targetStatus}`), 400);
     }
+
+    const target = await prisma.posOrder.findFirst({ where: { id: orderId, deletedAt: null }, select: { propertyId: true } });
+    if (!(await sameOrganization((session || wtUser) as any, target?.propertyId))) return apiError(new Error('Order not found'), 404);
 
     const updateData: any = {};
     if (targetStatus) updateData.status = targetStatus;

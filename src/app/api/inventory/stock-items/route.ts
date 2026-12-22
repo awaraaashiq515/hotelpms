@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty, resolvePropertyIdentifier } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { getWTUserFromRequest } from '@/lib/walkie-talkie-auth';
+import { sameOrganization } from '@/lib/staff-scope';
 
 export async function GET(request: NextRequest) {
   try {
@@ -11,6 +12,8 @@ export async function GET(request: NextRequest) {
     if (!session) {
       staff = await getWTUserFromRequest(request as any);
     }
+
+    if (!session && !staff) return apiError(new Error('Unauthorized'), 401);
 
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search') || '';
@@ -22,6 +25,9 @@ export async function GET(request: NextRequest) {
     let targetPropertyIds: string[] = [];
     if (propertyIdParam && propertyIdParam !== 'all') {
       const prop = await resolvePropertyIdentifier(propertyIdParam, session);
+      if (!(await sameOrganization(session || staff, prop?.id))) {
+        return apiError(new Error('You do not have access to this hotel.'), 403);
+      }
       if (prop) {
         propertyIdParam = prop.id;
         targetPropertyIds = [prop.id];
@@ -37,10 +43,6 @@ export async function GET(request: NextRequest) {
           targetPropertyIds = siblings.map((s) => s.id);
         }
       }
-    }
-
-    if (!session && !staff && !propertyIdParam) {
-      return apiError(new Error('Unauthorized: propertyId or propertyCode is required'), 401);
     }
 
     let where: any;

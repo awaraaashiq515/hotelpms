@@ -1,3 +1,4 @@
+import { buildRoomOrder } from '@/lib/pos/billing';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
@@ -164,22 +165,7 @@ export async function POST(request: NextRequest) {
       }
 
       const items = Array.isArray(body.items) ? body.items : [];
-      let subtotal = 0;
-      const formattedItems = items.map((item: any) => {
-        const unitPrice = Number(item.sellingPrice || item.unitPrice || 0);
-        const qty = Number(item.qty || 1);
-        const lineTotal = unitPrice * qty;
-        subtotal += lineTotal;
-        return {
-          productId: item.id || item.productId || null,
-          quantity: qty,
-          unitPrice,
-          totalAmount: lineTotal,
-        };
-      });
-
-      const taxAmount = Math.round(subtotal * 0.05);
-      const grandTotal = subtotal + taxAmount;
+      const { subtotal, taxAmount, grandTotal, items: formattedItems } = await buildRoomOrder(prisma, String(propertyId), items);
       orderNo = `RS-${Date.now().toString().slice(-6)}`;
 
       const isScheduled = scheduleMode === 'SCHEDULED';
@@ -230,6 +216,9 @@ export async function POST(request: NextRequest) {
               productId: fi.productId,
               quantity: fi.quantity,
               unitPrice: fi.unitPrice,
+              taxAmount: fi.taxAmount,
+              variantId: fi.variantId,
+              variantName: fi.variantName,
               totalAmount: fi.totalAmount,
             })),
           },
@@ -426,7 +415,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error: any) {
     console.error('[Room Portal Request Error]:', error);
-    return NextResponse.json({ success: false, message: 'Failed to submit request.' }, { status: 500 });
+    return NextResponse.json({ success: false, message: 'Failed to submit request.' }, { status: error?.status || 500 });
   }
 }
 

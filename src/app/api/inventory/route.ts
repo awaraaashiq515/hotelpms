@@ -89,6 +89,8 @@ export async function GET(request: NextRequest) {
     if (!propertyId) {
       return apiError(new Error('propertyId is required'), 400)
     }
+    const g = await guardSession({ propertyId })
+    if (g.denied) return g.denied
 
     const movements = await prisma.stockMovement.findMany({
       where: {

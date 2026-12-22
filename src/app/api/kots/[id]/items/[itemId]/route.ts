@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
 import { getSession } from '@/lib/session'
+import { guardKitchen } from '@/lib/kitchen-access'
 
 const VALID_ITEM_STATUSES = ['NEW', 'PREPARING', 'READY', 'SERVED', 'CANCELLED']
 
@@ -18,6 +19,13 @@ export async function PATCH(
     if (!VALID_ITEM_STATUSES.includes(status)) {
       return apiError(new Error(`Invalid status: ${status}`), 400)
     }
+
+    const existing = await prisma.kotItem.findFirst({
+      where: { id: itemId, kotId },
+      select: { kot: { select: { propertyId: true } } },
+    })
+    const guard = await guardKitchen(existing?.kot)
+    if (guard.denied) return guard.denied
 
     const updatedItem = await prisma.$transaction(async (tx: any) => {
       // Update the individual item

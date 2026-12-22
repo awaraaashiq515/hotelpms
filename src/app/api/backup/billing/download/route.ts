@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
-import { getSession } from '@/lib/session';
+import { guardSession, MANAGER_ROLES } from '@/lib/api-guard';
+import { prisma } from '@/lib/prisma';
+import { isValidBackupName, safeCode } from '@/lib/property-backup';
 
 const PROJECT_DIR   = process.cwd();
 const BACKUP_FOLDER = 'Hotel-PMS-Backups';
@@ -25,13 +27,20 @@ function getEffectiveDesktopBase(): string {
 
 export async function GET(req: NextRequest) {
   try {
-    const session = await getSession();
+    // Billing archives hold every bill of a hotel: its managers only, and only by plain file name
     const { searchParams } = new URL(req.url);
+    const guard = await guardSession({ propertyCode: searchParams.get('propertyCode'), roles: MANAGER_ROLES });
+    if (guard.denied) return guard.denied;
     const archiveName = searchParams.get('name') || '';
-    const propCode = searchParams.get('propertyCode') || session?.propertyCode || 'HOTEL';
+    const property = guard.propertyId ? await prisma.property.findUnique({ where: { id: guard.propertyId }, select: { code: true } }) : null;
+    if (!property) return NextResponse.json({ error: 'Property not found' }, { status: 404 });
+    const propCode = safeCode(property.code);
 
     if (!archiveName) {
       return NextResponse.json({ error: 'Archive name is required' }, { status: 400 });
+    }
+    if (!isValidBackupName(archiveName.replace(/\.json$/, ''))) {
+      return NextResponse.json({ error: 'Invalid archive name' }, { status: 400 });
     }
 
     const filename = archiveName.endsWith('.json') ? archiveName : `${archiveName}.json`;

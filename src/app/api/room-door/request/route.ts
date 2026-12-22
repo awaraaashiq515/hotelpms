@@ -39,12 +39,6 @@ export async function POST(request: NextRequest) {
       property = await resolvePropertyIdentifier(propertyCode || propertyId);
     }
     if (!property) {
-      property = await prisma.property.findFirst({
-        orderBy: { createdAt: 'desc' },
-      });
-    }
-
-    if (!property) {
       return NextResponse.json({ success: false, message: 'Property not found.' }, { status: 404 });
     }
 

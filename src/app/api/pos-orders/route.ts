@@ -5,10 +5,14 @@ import { apiError, apiResponse, getMultiTenantWhere } from '@/lib/api-utils'
 import { getSession } from '@/lib/session'
 import { createNotification } from '@/lib/notificationService'
 import { getNextKotNumber } from '@/lib/kot-generator'
+import { guardSession } from '@/lib/api-guard'
+import { specifiedPremisesFor } from '@/lib/hotel/fnb-tax-server'
+import { LOCK_TX, lockInTx } from '@/lib/db-lock'
+import { BillInputError, computeBill, FINAL_ORDER_STATUSES, resolveBillLines } from '@/lib/pos/billing'
 
 const orderItemSchema = z.object({
   productId: z.string().min(1, 'Product is required'),
-  quantity: z.number().min(0, 'Quantity must be >= 0'),
+  quantity: z.number().int().min(0, 'Quantity must be >= 0'),
   unitPrice: z.number().min(0),
   discountAmount: z.number().default(0),
   taxAmount: z.number().default(0),
@@ -51,10 +55,12 @@ export async function POST(request: NextRequest) {
     const tabletId = body.tabletId;
 
     let isAuthenticated = !!session;
+    let tabletPropertyId: string | null = null;
     if (!session && tabletId) {
       const tablet = await prisma.tablet.findUnique({ where: { id: tabletId } });
       if (tablet) {
         isAuthenticated = true;
+        tabletPropertyId = tablet.propertyId;
       }
     }
 
@@ -66,7 +72,13 @@ export async function POST(request: NextRequest) {
     const { items = [], roomServiceRoomNo, ...parsedData } = parsed;
 
     // Auto-fill propertyId from session if not provided
-    const propertyId = parsedData.propertyId || session?.propertyId;
+    // A table tablet orders for its own hotel only; staff for a hotel they may act for
+    let propertyId = tabletPropertyId || parsedData.propertyId || session?.propertyId;
+    if (session) {
+      const guard = await guardSession({ propertyId });
+      if (guard.denied) return guard.denied;
+      propertyId = guard.propertyId || propertyId;
+    }
     if (!propertyId) return apiError(new Error('Property ID could not be determined'), 400);
 
     // Auto-fill outletId from DB if not provided
@@ -133,45 +145,47 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Calculate Totals ensuring no manipulation
-    let computedSubtotal = 0
-    let computedTax = 0
-    let computedDiscount = 0
-
-    const sanitizedItems = items.map((item: any) => {
-      const lineTotal = (item.quantity * item.unitPrice) - item.discountAmount + item.taxAmount
-      computedSubtotal += (item.quantity * item.unitPrice)
-      computedTax += item.taxAmount
-      computedDiscount += item.discountAmount
-
-      return {
-        productId: item.productId,
-        quantity: item.quantity,
-        unitPrice: item.unitPrice,
-        discountAmount: item.discountAmount,
-        taxAmount: item.taxAmount,
-        totalAmount: lineTotal,
-        variantId: item.variantId || null,
-        variantName: item.variantName || null,
-        portion: item.portion || null,
-      }
-    })
-
-    const grandTotal = computedSubtotal - computedDiscount + computedTax
+    // Prices come from the menu and GST is worked out here: nothing the browser sent is trusted
+    const orderKey = parsedData.orderId || orderData.restaurantTableId || orderData.parkingSlotId || orderData.roomId;
+    const linesBefore = parsedData.orderId || orderData.restaurantTableId
+      ? await prisma.posOrderItem.findMany({
+          where: { posOrder: { propertyId, deletedAt: null, status: { notIn: FINAL_ORDER_STATUSES }, ...(parsedData.orderId ? { id: parsedData.orderId } : { restaurantTableId: orderData.restaurantTableId }) } },
+        })
+      : [];
+    const kept = items.filter((i) => i.quantity > 0);
+    const bill = kept.length
+      ? computeBill(await resolveBillLines(prisma, { propertyId, items: kept, orderLines: linesBefore, role: session?.role }), 0, await specifiedPremisesFor(propertyId))
+      : null;
+    const inclusive = new Set((bill?.lines || []).filter((l) => String(l.taxType).toUpperCase() === 'INCLUSIVE').map((l) => l.id));
+    const sanitizedItems = (bill?.lines || []).map((l) => ({
+      productId: l.id,
+      quantity: l.qty,
+      unitPrice: l.unitPrice,
+      discountAmount: l.lineDiscount,
+      taxAmount: l.lineTax,
+      totalAmount: Math.round(l.qty * l.unitPrice * 100) / 100,
+      variantId: l.variantId,
+      variantName: l.variantName,
+      portion: l.portion,
+    }));
 
     // wrapping in a transaction to ensure Order, Items and KOT succeed or fail together
     const newOrder = await prisma.$transaction(async (tx: any) => {
+      if (orderKey) await lockInTx(tx, 'pos-bill', propertyId, orderKey);
       // 1. Find or create the PosOrder
       let order = null;
       if (parsedData.orderId) {
         order = await (tx as any).posOrder.findFirst({
-          where: { deletedAt: null, id: parsedData.orderId },
+          where: { deletedAt: null, propertyId, id: parsedData.orderId },
           include: { items: true }
         });
+        if (!order) throw new BillInputError('Order not found.', 404);
+        if (FINAL_ORDER_STATUSES.includes(order.status)) throw new BillInputError('This order is already settled.', 409);
       } else if (orderData.restaurantTableId) {
         order = await (tx as any).posOrder.findFirst({
           where: {
-            deletedAt: null, 
+            deletedAt: null,
+            propertyId,
             restaurantTableId: orderData.restaurantTableId,
             status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] },
             orderType: 'DINE_IN'
@@ -181,7 +195,8 @@ export async function POST(request: NextRequest) {
       } else if (orderData.parkingSlotId) {
         order = await (tx as any).posOrder.findFirst({
           where: {
-            deletedAt: null, 
+            deletedAt: null,
+            propertyId,
             parkingSlotId: orderData.parkingSlotId,
             status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] },
             orderType: 'PARKING'
@@ -191,7 +206,8 @@ export async function POST(request: NextRequest) {
       } else if (orderData.roomId && orderData.orderType === 'ROOM_SERVICE') {
         order = await (tx as any).posOrder.findFirst({
           where: {
-            deletedAt: null, 
+            deletedAt: null,
+            propertyId,
             roomId: orderData.roomId,
             status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] },
             orderType: 'ROOM_SERVICE'
@@ -205,7 +221,7 @@ export async function POST(request: NextRequest) {
         order = await tx.posOrder.create({
           data: {
             ...orderData,
-            orderNo: `POS-${Date.now()}`,
+            orderNo: `POS-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
             status: body.holdOrder ? 'HOLD' : (body.paymentMode === 'UPI' ? 'PAYMENT_AWAITING_APPROVAL' : 'KOT_RUNNING'),
             paymentRequested: body.paymentMode === 'UPI',
             onlinePaymentReference: body.transactionLast4 || null,
@@ -245,6 +261,8 @@ export async function POST(request: NextRequest) {
                data: {
                  quantity: item.quantity,
                  totalAmount: item.totalAmount,
+                 taxAmount: item.taxAmount, // was left at the old quantity's GST
+                 discountAmount: item.discountAmount,
                  unitPrice: item.unitPrice // Update to latest price
                }
              })
@@ -272,7 +290,7 @@ export async function POST(request: NextRequest) {
           } else {
             await tx.posOrderItem.update({
               where: { id: itemToDelete.id },
-              data: { quantity: 0, totalAmount: 0 }
+              data: { quantity: 0, totalAmount: 0, taxAmount: 0, discountAmount: 0 }
             });
           }
         }
@@ -285,7 +303,9 @@ export async function POST(request: NextRequest) {
       const subtotal = allItems.reduce((sum: number, i: any) => sum + (i.unitPrice * i.quantity), 0)
       const taxAmount = allItems.reduce((sum: number, i: any) => sum + (i.taxAmount || 0), 0)
       const discountAmount = allItems.reduce((sum: number, i: any) => sum + (i.discountAmount || 0), 0)
-      const grandTotal = subtotal - discountAmount + taxAmount
+      // GST inside an inclusive price is already part of the subtotal
+      const taxInside = allItems.reduce((sum: number, i: any) => sum + (inclusive.has(i.productId) ? (i.taxAmount || 0) : 0), 0)
+      const grandTotal = Math.round((subtotal - discountAmount + taxAmount - taxInside) * 100) / 100
 
       await tx.posOrder.update({
         where: { id: order.id },

@@ -1,3 +1,7 @@
+import { buildRoomOrder } from '@/lib/pos/billing';
+import { postToFolioTx, findOpenRoomFolio } from '@/lib/hotel/folio-post';
+import { guardSession } from '@/lib/api-guard';
+import { LOCK_TX } from '@/lib/db-lock';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
@@ -284,10 +288,7 @@ export async function POST(request: NextRequest) {
     const {
       roomNumber,
       orderType = 'ROOM_SERVICE',
-      items,           // [{ productId?, name, qty, unitPrice, lineTotal, note }]
-      subtotal,
-      taxAmount,
-      totalAmount,
+      items: sentItems, // [{ productId?, name, qty, unitPrice, lineTotal, note }]
       postToFolio = true,
       specialNote = '',
       guestId,
@@ -299,9 +300,17 @@ export async function POST(request: NextRequest) {
     const propertyId = body.propertyId || wtUser?.propertyId || (session ? await resolveAdminProperty(session, prisma) : null);
     if (!propertyId) return apiError(new Error('No property context'), 400);
 
-    if (!items || items.length === 0) {
+    if (session) {
+      const guard = await guardSession({ propertyId });
+      if (guard.denied) return guard.denied;
+    } else if (propertyId !== wtUser?.propertyId) {
+      return apiError(new Error('You do not have access to this hotel.'), 403);
+    }
+    if (!Array.isArray(sentItems) || sentItems.length === 0) {
       return apiError(new Error('Items are required'), 400);
     }
+    // Menu prices and GST worked out here, not taken from the screen
+    const { subtotal, taxAmount, grandTotal: totalAmount, items } = await buildRoomOrder(prisma, propertyId, sentItems);
 
     // Resolve server POS User and StaffMember
     const currentUserId = bodyServedById || session?.id || null;
@@ -351,28 +360,15 @@ export async function POST(request: NextRequest) {
         }
 
         // C9 & C15: Strictly verify active stay and open folio — never post to previous occupants or vacant rooms
-        const activeCheckIn = await tx.checkIn.findFirst({
-          where: {
-            roomId: room.id,
-            status: 'ACTIVE',
-          },
-          include: {
-            reservation: {
-              include: {
-                folios: {
-                  where: { status: 'OPEN' },
-                },
-              },
-            },
-          },
-        });
-
-        if (!activeCheckIn || !activeCheckIn.reservation?.folios?.[0]) {
+        const stay = await findOpenRoomFolio(tx, propertyId, { roomId: room.id });
+        if (!stay?.folio) {
           throw new Error(`Cannot charge to Room ${roomNumber}: Room does not have an active guest with an open folio.`);
         }
-
-        resolvedGuestId = activeCheckIn.guestId;
-        resolvedFolioId = activeCheckIn.reservation.folios[0].id;
+        resolvedGuestId = stay.checkIn.guestId;
+        resolvedFolioId = stay.folio.id;
+      } else if (resolvedFolioId) {
+        const own = await tx.folio.findFirst({ where: { id: resolvedFolioId, reservation: { propertyId } }, select: { id: true } });
+        if (!own) throw new Error('Room bill not found.');
       }
 
       const posOrder = await tx.posOrder.create({
@@ -393,12 +389,7 @@ export async function POST(request: NextRequest) {
           grandTotal: Number(totalAmount) || 0,
           deliveryInstructions: instructions,
           items: {
-            create: items.map((item: any) => ({
-              productId: item.productId,
-              quantity: Number(item.qty),
-              unitPrice: Number(item.unitPrice),
-              totalAmount: Number(item.lineTotal),
-            })),
+            create: items.map(({ name: _name, ...line }) => line),
           },
         },
         include: { items: true },
@@ -406,43 +397,18 @@ export async function POST(request: NextRequest) {
 
       // Post charge to room folio if requested & resolved
       if (postToFolio && resolvedFolioId) {
-        const totalVal = Number(totalAmount);
-
-        // Create FolioTransaction
-        await tx.folioTransaction.create({
-          data: {
-            folioId: resolvedFolioId,
-            txnType: 'DEBIT',
-            sourceModule: 'POS',
-            sourceRefId: posOrder.id,
-            description: `Room Service — ${items.map((i: any) => i.name).join(', ')} (Order #${orderNo})`,
-            debitAmount: totalVal,
-            creditAmount: 0,
-            taxAmount: Number(taxAmount) || 0,
-            netAmount: totalVal,
-          },
+        await postToFolioTx(tx, resolvedFolioId, {
+          txnType: 'DEBIT', amount: totalAmount, taxAmount, sourceModule: 'POS', sourceRefId: posOrder.id,
+          description: `Room Service — ${items.map((i) => i.name).join(', ')} (Order #${orderNo})`,
         });
-
-        // Update Folio totals
-        const folio = await tx.folio.findFirst({ where: { deletedAt: null, id: resolvedFolioId } });
-        if (folio) {
-          const newCharges = folio.totalCharges + totalVal;
-          await tx.folio.update({
-            where: { id: resolvedFolioId },
-            data: {
-              totalCharges: newCharges,
-              closingBalance: newCharges - folio.totalPayments,
-            },
-          });
-        }
       }
 
       return posOrder;
-    });
+    }, LOCK_TX);
 
     // ── Create live notification for hotel staff ──────────────────────────────
     try {
-      const itemsSummary = items.map((i: any) => `${i.name} x${i.qty}`).join(', ');
+      const itemsSummary = items.map((i) => `${i.name} x${i.quantity}`).join(', ');
       const escalateAt = new Date(Date.now() + 3 * 60 * 1000).toISOString();
       let staffName: string = body.staffName || wtUser?.fullName || (session as any)?.fullName || (session as any)?.name || '';
       if (!staffName && currentUserId) {

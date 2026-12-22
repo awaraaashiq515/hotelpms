@@ -16,6 +16,7 @@ export async function collectOutwardDocs(propertyId: string, startDate: Date, en
       deletedAt: null,
       propertyId,
       folioId: null,
+      items: { some: {} }, // an order merged into another bill is not a document
       status: { in: ['SETTLED', 'COMPLETED', 'BILL_PRINTED'] },
       createdAt: { gte: startDate, lte: endDate },
     },

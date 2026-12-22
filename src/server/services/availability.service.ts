@@ -12,6 +12,8 @@ export interface AvailabilityCheckParams {
   checkIn: Date | string;
   checkOut: Date | string;
   excludeReservationId?: string;
+  /** Transaction client, when the check runs inside one. */
+  db?: any;
 }
 
 export interface AvailabilityResult {
@@ -32,6 +34,7 @@ export async function checkRoomAvailability({
   checkIn,
   checkOut,
   excludeReservationId,
+  db = prisma,
 }: AvailabilityCheckParams): Promise<AvailabilityResult> {
   const checkInDate = new Date(checkIn);
   const checkOutDate = new Date(checkOut);
@@ -44,7 +47,7 @@ export async function checkRoomAvailability({
   }
 
   // 1. Check existing active reservations for this room
-  const conflictingRes = await prisma.reservation.findFirst({
+  const conflictingRes = await db.reservation.findFirst({
     where: {
       propertyId,
       // C14: a room can be on a booking as its main room OR as one of several rooms
@@ -67,7 +70,7 @@ export async function checkRoomAvailability({
   }
 
   // 2. Check active room blocks (Maintenance, OOO, etc.)
-  const conflictingBlock = await prisma.roomBlock.findFirst({
+  const conflictingBlock = await db.roomBlock.findFirst({
     where: {
       propertyId,
       roomId,

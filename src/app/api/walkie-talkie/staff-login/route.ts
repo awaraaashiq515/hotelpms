@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { secureJson } from '@/lib/secure-json'
 import { signWTToken } from '@/lib/walkie-talkie-auth'
-import { encrypt, slugify } from '@/lib/session'
+import { encrypt, getSession, slugify } from '@/lib/session'
 import { cookies } from 'next/headers'
 import bcrypt from 'bcryptjs'
 
@@ -13,6 +13,12 @@ export async function POST(request: Request) {
     // ── Auto-login from main session (no password needed) ──────────────────
     // When staff logs in from /login page, staff-portal auto-calls this with userId
     if (fromMainSession && userId) {
+      // The caller must already be signed in as this same user. The user id alone is not a
+      // credential: it appears in many responses, and this branch hands out a 30-day token.
+      const current = await getSession()
+      if (!current?.id || current.id !== userId) {
+        return secureJson({ message: 'Please sign in again.' }, { status: 401 })
+      }
       let posUser = await prisma.user.findUnique({
         where: { id: userId },
         include: {
@@ -57,7 +63,7 @@ export async function POST(request: Request) {
         portalRedirect = posUser.property?.code ? `/${posUser.property.code}/operations` : '/operations'
       }
 
-      const { passwordHash, twoFactorSecret, twoFactorBackupCodes, ...safeUser } = posUser as any
+      const { passwordHash, twoFactorSecret, twoFactorBackupCodes, posPin, fcmToken, ...safeUser } = posUser as any
       return secureJson({
         wtToken,
         portalRedirect,
@@ -171,7 +177,7 @@ export async function POST(request: Request) {
     })
 
     // Return token and user details (omitting sensitive password hashes)
-    const { passwordHash, twoFactorSecret, twoFactorBackupCodes, ...safeUser } = posUser as any
+    const { passwordHash, twoFactorSecret, twoFactorBackupCodes, posPin, fcmToken, ...safeUser } = posUser as any
     safeUser.avatarUrl = (posUser as any).avatarUrl || (posUser as any).staffMember?.avatarUrl || null
 
     // ─── Determine which portal this staff member belongs to ───────────────

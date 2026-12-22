@@ -1,11 +1,11 @@
 import { NextRequest } from 'next/server';
-import { splitAdvanceByMode } from '@/lib/hotel/advance-mode';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { sendMetaWhatsAppTemplate } from '@/lib/whatsapp';
 import { sendBookingConfirmationEmail } from '@/lib/mail';
-import { refreshStoredTotals } from '@/lib/hotel/folio-service';
+import { LOCK_TX } from '@/lib/db-lock';
+import { StayError, checkInRooms, lockRoomInventory } from '@/lib/hotel/stay-service';
 import { canAccessProperty } from '@/lib/property-access';
 import { checkRoomAvailability } from '@/server/services/availability.service';
 
@@ -69,6 +69,7 @@ export async function POST(request: NextRequest) {
     // Verify room exists and is not occupied
     const room = await prisma.room.findUnique({
       where: { id: roomId },
+      include: { roomType: { select: { baseRate: true } } },
     });
 
     if (!room || room.propertyId !== propertyId) {
@@ -94,7 +95,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (activeOccupant || room.status === 'OCCUPIED') {
-      return apiError(new Error(`Room ${room.roomNumber} is already occupied. A second guest cannot be checked in.`), 400);
+      return apiError(new Error(`Room ${room.roomNumber} is already occupied. A second guest cannot be checked in.`), 409);
     }
 
     // Verify Guest details & KYC (H3)
@@ -143,161 +144,69 @@ export async function POST(request: NextRequest) {
       }).catch(() => null);
     }
 
-    let finalReservationId = reservationId;
-    let roomRentTotal = 0;
-
-    if (!finalReservationId) {
-      // Walk-in reservation
-      const rate = Number(walkInData?.ratePerNight || room.customRate || 1000);
-      const isComplimentary = Boolean(walkInData?.isComplimentary);
-
-      if (rate <= 0 && !isComplimentary) {
-        return apiError(new Error('Room tariff must be greater than ₹0 (unless marked complimentary).'), 400);
+    const wifiPassword = generateWiFiPassword(room.roomNumber);
+    // Everything below is saved together or not at all, and one check-in at a time per hotel
+    const { finalReservationId, checkIn, folio, roomRentTotal } = await prisma.$transaction(async (tx: any) => {
+      await lockRoomInventory(tx, propertyId);
+      const avail = await checkRoomAvailability({
+        propertyId, roomId, checkIn: new Date(), checkOut: new Date(expectedCheckoutAt), db: tx,
+        ...(reservationId ? { excludeReservationId: reservationId } : {}),
+      });
+      if (!avail.available && avail.reason !== 'Check-out date must be after check-in date') {
+        throw new StayError(`This room is booked by another guest for these dates: ${avail.reason || ''}`.trim());
       }
 
-      const bookingNo = `WALK-${Date.now().toString().slice(-6)}`;
-      const nights = Math.max(1, Math.round((new Date(expectedCheckoutAt).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)));
-      roomRentTotal = isComplimentary ? 0 : rate * nights;
-
-      const walkInRes = await prisma.reservation.create({
-        data: {
-          propertyId,
-          guestId,
-          bookingNo,
-          arrivalDate: new Date(),
-          departureDate: new Date(expectedCheckoutAt),
-          adults: Number(walkInData?.adults || 1),
-          children: Number(walkInData?.children || 0),
-          roomTypeId: room.roomTypeId,
-          assignedRoomId: roomId,
-          status: 'CHECKED_IN',
-          wifiStatus: 'ACTIVE',
-          wifiPassword: generateWiFiPassword(room.roomNumber),
-          totalAmount: roomRentTotal,
-          advanceAmount: Number(walkInData?.advanceAmount || 0),
-          dueAmount: Math.max(0, roomRentTotal - Number(walkInData?.advanceAmount || 0)),
-          waiveBill: isComplimentary,
-          rooms: {
-            create: {
-              roomId,
-              ratePerNight: rate,
-              adults: Number(walkInData?.adults || 1),
-              children: Number(walkInData?.children || 0),
-            },
-          },
-        },
-      });
-      finalReservationId = walkInRes.id;
-    } else {
-      const reservation = await prisma.reservation.update({
-        where: { id: reservationId },
-        data: {
-          status: 'CHECKED_IN',
-          wifiStatus: 'ACTIVE',
-          assignedRoomId: roomId,
-          wifiPassword: generateWiFiPassword(room.roomNumber),
-          rooms: {
-            updateMany: {
-              where: { reservationId },
-              data: { roomId },
-            },
-          },
-        },
-      });
-      roomRentTotal = reservation.totalAmount;
-    }
-
-    // Create Check-In Record
-    const checkIn = await prisma.checkIn.create({
-      data: {
-        reservationId: finalReservationId,
-        guestId,
-        roomId,
-        checkedInAt: new Date(),
-        expectedCheckoutAt: new Date(expectedCheckoutAt),
-        status: 'ACTIVE',
-      },
-    });
-
-    // Create Folio (Billing Ledger) - Mandatory for every check-in (H3)
-    const folioNo = `FOL-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
-    const currentRes = await prisma.reservation.findFirst({
-      where: { deletedAt: null, id: finalReservationId },
-      select: {
-        extraAdults: true,
-        extraAdultCharge: true,
-        extraBed: true,
-        extraBedCharge: true,
-        advanceAmount: true,
-        addOnNotes: true,
-        waiveBill: true,
-        isOwnerGuest: true,
-      },
-    });
-
-    const isWaived = Boolean(currentRes?.waiveBill || currentRes?.isOwnerGuest);
-    const advancePaid = isWaived ? 0 : Number(walkInData?.advanceAmount || currentRes?.advanceAmount || 0);
-
-    const folio = await prisma.folio.create({
-      data: {
-        reservationId: finalReservationId,
-        guestId,
-        folioNo,
-        openingBalance: 0,
-        totalCharges: isWaived ? 0 : roomRentTotal,
-        totalPayments: advancePaid,
-        closingBalance: isWaived ? 0 : Math.max(0, roomRentTotal - advancePaid),
-        status: 'OPEN',
-      },
-    });
-
-    if (!isWaived && roomRentTotal > 0) {
-      await prisma.folioTransaction.create({
-        data: {
-          folioId: folio.id,
-          txnType: 'DEBIT',
-          sourceModule: 'ROOM_RENT',
-          // "stay:" marks the planned nights as charged, so the night audit does not charge them again.
-          // GST on this line is added automatically (src/lib/hotel/folio-ledger.ts).
-          sourceRefId: `stay:${finalReservationId}`,
-          description: `Room Rent (${room.roomNumber}) — planned stay`,
-          debitAmount: roomRentTotal,
-          creditAmount: 0,
-          netAmount: roomRentTotal,
-        },
-      });
-
-      // One credit line per payment mode, so cash and online advances are reported apart (E2E-17)
-      const advanceParts = splitAdvanceByMode(
-        advancePaid,
-        currentRes?.addOnNotes,
-        walkInData?.advancePaymentMode,
-      );
-      for (const part of advanceParts) {
-        await prisma.folioTransaction.create({
+      let stayId = reservationId as string | undefined;
+      if (!stayId) {
+        // Walk-in reservation. With no typed rate the room's own price applies.
+        const isComplimentary = Boolean(walkInData?.isComplimentary);
+        const rate = isComplimentary ? 0 : Number(walkInData?.ratePerNight || room.customRate || room.roomType?.baseRate || 0);
+        const walkInAdvance = Number(walkInData?.advanceAmount || 0);
+        if (!isComplimentary && !(rate > 0)) {
+          throw new StayError('Room tariff must be greater than ₹0 (unless marked complimentary).', 400);
+        }
+        if (!(walkInAdvance >= 0)) throw new StayError('Advance cannot be negative.', 400);
+        const nights = Math.max(1, Math.round((new Date(expectedCheckoutAt).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)));
+        const rent = rate * nights;
+        const walkInRes = await tx.reservation.create({
           data: {
-            folioId: folio.id,
-            txnType: 'CREDIT',
-            sourceModule: 'HMS',
-            description: part.mode === 'UNSPECIFIED' ? 'Advance Deposit Payment' : `Advance Deposit Payment (${part.mode})`,
-            debitAmount: 0,
-            creditAmount: part.amount,
-            netAmount: -part.amount,
+            propertyId,
+            guestId,
+            bookingNo: `WALK-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`,
+            arrivalDate: new Date(),
+            departureDate: new Date(expectedCheckoutAt),
+            adults: Number(walkInData?.adults || 1),
+            children: Number(walkInData?.children || 0),
+            roomTypeId: room.roomTypeId,
+            assignedRoomId: roomId,
+            status: 'CONFIRMED',
+            totalAmount: rent,
+            advanceAmount: walkInAdvance,
+            dueAmount: Math.max(0, rent - walkInAdvance),
+            waiveBill: isComplimentary,
+            rooms: {
+              create: {
+                roomId,
+                ratePerNight: rate,
+                adults: Number(walkInData?.adults || 1),
+                children: Number(walkInData?.children || 0),
+              },
+            },
           },
         });
+        stayId = walkInRes.id as string;
       }
-    }
 
-    // Store totals incl. GST so lists, folio screen and checkout show the same due (N6)
-    await refreshStoredTotals(prisma, folio.id).catch(() => null);
-
-    // Update Room status to OCCUPIED
-    await prisma.room.update({
-      where: { id: roomId },
-      data: {
-        status: 'OCCUPIED',
-      },
-    });
+      const stay = await checkInRooms(tx, {
+        reservationId: stayId,
+        guestId,
+        roomIds: [roomId],
+        expectedCheckoutAt: new Date(expectedCheckoutAt),
+        wifiPassword,
+        advanceMode: walkInData?.advancePaymentMode,
+      });
+      return { finalReservationId: stayId, checkIn: stay.checkIns[0], folio: stay.folio, roomRentTotal: Number(stay.folio?.totalCharges || 0) };
+    }, LOCK_TX);
 
     const propInfo = await prisma.property.findUnique({
       where: { id: propertyId },
@@ -355,7 +264,7 @@ export async function POST(request: NextRequest) {
       try {
         const gName = `${existingGuest?.firstName || ''} ${existingGuest?.lastName || ''}`.trim() || 'Guest';
         const wifiNet = propInfo?.hotelWifiName || 'OrderMint_Guest_WiFi';
-        const wifiPass = (walkInData as any)?.wifiPassword || generateWiFiPassword(room.roomNumber);
+        const wifiPass = (walkInData as any)?.wifiPassword || wifiPassword;
 
         sendMetaWhatsAppTemplate({
           mobile: cleanMobile,

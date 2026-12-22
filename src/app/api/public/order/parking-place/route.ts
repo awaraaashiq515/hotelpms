@@ -1,3 +1,4 @@
+import { priceGuestItems } from '@/lib/pos/menu-price';
 import { NextRequest } from 'next/server';
 import { effectiveItemTax, NO_GST_TAX_TYPES } from '@/lib/hotel/fnb-tax';
 import { specifiedPremisesFor } from '@/lib/hotel/fnb-tax-server';
@@ -91,14 +92,15 @@ export async function POST(request: NextRequest) {
       let taxAmountIncrease = 0;
       let grandTotalIncrease = 0;
 
-      for (const item of items) {
+      // Menu prices only: the price sent by the guest's phone is never used
+      for (const item of await priceGuestItems(tx, propertyId, items)) {
         const productId = item.productId || item.id;
         if (!productId) continue;
 
         const product = await tx.product.findUnique({ where: { id: productId } });
         if (!product) continue;
 
-        const unitPrice = product.sellingPrice;
+        const unitPrice = item.unitPrice;
         const totalAmountRaw = unitPrice * item.quantity;
         const __specifiedPremises = await specifiedPremisesFor(propertyId);
         // G-04/G-06: restaurant-service rate follows the premises; NON_GST/EXEMPT and 0% stay untaxed
@@ -191,8 +193,8 @@ export async function POST(request: NextRequest) {
     });
 
     return secureJson({ success: true, message: 'Parking order placed successfully', data: result });
-  } catch (error) {
+  } catch (error: any) {
     console.error('Parking Order Placement Error:', error);
-    return secureJson({ success: false, message: 'Internal server error' }, { status: 500 });
+    return secureJson({ success: false, message: error?.status ? error.message : 'Internal server error' }, { status: error?.status || 500 });
   }
 }

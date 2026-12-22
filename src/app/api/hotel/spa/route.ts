@@ -2,6 +2,11 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { guardRecord, guardRequest } from '@/lib/api-guard';
+import { getGuestIdentity, type GuestIdentity } from '@/lib/guest-token';
+import { LOCK_TX } from '@/lib/db-lock';
+import { FolioPostError, findOpenRoomFolio, postToFolioTx } from '@/lib/hotel/folio-post';
+import { refreshStoredTotals } from '@/lib/hotel/folio-service';
 
 // ── Default Services for Auto-Seeding ─────────────────────────────────────────
 const DEFAULT_SERVICES = [
@@ -37,14 +42,23 @@ async function getEffectivePropertyId(req: NextRequest, session: any, bodyProper
     if (adminProp) return adminProp;
   }
 
-  const hotelProp = await (prisma as any).property.findFirst({
-    where: { type: 'HOTEL' },
-    select: { id: true },
-  }).catch(() => null);
-  if (hotelProp) return hotelProp.id;
+  return null;
+}
 
-  const firstProp = await (prisma as any).property.findFirst({ select: { id: true } }).catch(() => null);
-  return firstProp?.id || null;
+/** Where the signed-in guest is staying now. */
+async function findGuestStay(guest: GuestIdentity) {
+  const checkIn = await prisma.checkIn.findFirst({
+    where: { guestId: guest.guestId, status: 'ACTIVE', ...(guest.roomId ? { roomId: guest.roomId } : {}) },
+    orderBy: { checkedInAt: 'desc' },
+    include: { room: { select: { roomNumber: true, propertyId: true } }, guest: { select: { firstName: true, lastName: true } } },
+  });
+  if (!checkIn?.room) return null;
+  return {
+    propertyId: checkIn.room.propertyId,
+    roomNumber: checkIn.room.roomNumber,
+    since: checkIn.checkedInAt,
+    guestName: `${checkIn.guest.firstName} ${checkIn.guest.lastName || ''}`.trim(),
+  };
 }
 
 // ── GET ───────────────────────────────────────────────────────────────────────
@@ -54,6 +68,23 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const type = searchParams.get('type') || 'appointments';
     const date = searchParams.get('date') || new Date().toISOString().split('T')[0];
+
+    // Services and therapists are the public spa menu. Settings and appointments are not.
+    const guest = type === 'appointments' ? await getGuestIdentity(req) : null;
+    if (guest) {
+      const stay = await findGuestStay(guest);
+      if (!stay) return apiResponse([]);
+      const own = await prisma.spaAppointment.findMany({
+        where: { propertyId: stay.propertyId, guestRoom: stay.roomNumber, createdAt: { gte: stay.since } },
+        include: { service: true, therapist: true },
+        orderBy: { bookingTime: 'asc' },
+      });
+      return apiResponse(own);
+    }
+    if (type !== 'services' && type !== 'therapists') {
+      const guard = await guardRequest(req);
+      if (guard.denied) return guard.denied;
+    }
 
     const propertyId = await getEffectivePropertyId(req, session);
     if (!propertyId) return apiError(new Error('No property context'), 400);
@@ -218,7 +249,20 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { type, ...data } = body;
 
-    const propertyId = await getEffectivePropertyId(req, session, data.propertyId);
+    // A guest may book a treatment for their own room. Everything else is for signed-in staff.
+    const guest = !type || type === 'appointment' ? await getGuestIdentity(req) : null;
+    const stay = guest ? await findGuestStay(guest) : null;
+    if (guest) {
+      if (!stay) return apiError(new Error('No active stay found for this guest.'), 403);
+      data.propertyId = stay.propertyId;
+      data.guestRoom = stay.roomNumber;
+      data.guestName = stay.guestName;
+    } else {
+      const guard = await guardRequest(req, { body });
+      if (guard.denied) return guard.denied;
+    }
+
+    const propertyId = stay?.propertyId || await getEffectivePropertyId(req, session, data.propertyId);
     if (!propertyId) return apiError(new Error('No property context'), 400);
 
     // Save/Update Spa Operational Settings
@@ -265,45 +309,59 @@ export async function POST(req: NextRequest) {
     }
 
     // Default: appointment
-    const appointment = await prisma.spaAppointment.create({
-      data: {
-        propertyId,
-        serviceId: data.serviceId || null,
-        therapistId: data.therapistId || null,
-        guestName: data.guestName,
-        guestRoom: data.guestRoom,
-        guestPhone: data.guestPhone || '',
-        serviceName: data.serviceName,
-        therapistName: data.therapistName || '',
-        bookingDate: data.bookingDate,
-        bookingTime: data.bookingTime,
-        duration: Number(data.duration) || 60,
-        amount: Number(data.amount) || 0,
-        paymentType: data.paymentType || 'ROOM_CHARGE',
-        status: 'CONFIRMED',
-        notes: data.notes || '',
-      },
-      include: { service: true, therapist: true },
-    });
+    const service = data.serviceId
+      ? await prisma.spaService.findFirst({
+          where: { id: data.serviceId, isActive: true, OR: [{ propertyId }, { spa: { propertyId } }] },
+        })
+      : null;
+    if (data.serviceId && !service) return apiError(new Error('Spa service not found'), 404);
+    if (guest && !service) return apiError(new Error('Please choose a spa service'), 400);
+    if (!data.bookingDate || !data.bookingTime) return apiError(new Error('Date and time are required'), 400);
 
-    // Auto post to room folio if ROOM_CHARGE
-    if (data.paymentType === 'ROOM_CHARGE' && data.guestRoom) {
-      try {
-        const baseUrl = process.env.NEXTAUTH_URL || 'http://localhost:3000';
-        await fetch(`${baseUrl}/api/hotel/post-to-room`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            roomNumber: data.guestRoom,
-            propertyId,
-            category: 'SPA',
-            description: `Spa: ${data.serviceName}`,
-            amount: Number(data.amount) || 0,
-            reference: appointment.id,
-          }),
-        });
-      } catch { /* Folio link fails silently */ }
+    // A guest always pays the listed price. Staff may enter a special price.
+    const amount = guest ? service!.price : Number(data.amount ?? service?.price ?? 0);
+    if (!Number.isFinite(amount) || amount < 0) return apiError(new Error('Amount must be zero or more'), 400);
+    const chargeToRoom = (data.paymentType || 'ROOM_CHARGE') === 'ROOM_CHARGE' && Boolean(data.guestRoom) && amount > 0;
+
+    const roomStay = chargeToRoom ? await findOpenRoomFolio(prisma, propertyId, { roomNumber: data.guestRoom }) : null;
+    if (chargeToRoom && !roomStay?.folio) {
+      return apiError(new Error('No open room bill found for this room. Choose another payment type.'), 400);
     }
+
+    // The appointment and its room charge are saved together, so a treatment can not be booked without being billed.
+    const appointment = await prisma.$transaction(async (tx) => {
+      const created = await tx.spaAppointment.create({
+        data: {
+          propertyId,
+          serviceId: service?.id || null,
+          therapistId: data.therapistId || null,
+          guestName: data.guestName,
+          guestRoom: String(data.guestRoom || ''),
+          guestPhone: data.guestPhone || '',
+          serviceName: service?.name || data.serviceName,
+          therapistName: data.therapistName || '',
+          bookingDate: data.bookingDate,
+          bookingTime: data.bookingTime,
+          duration: Number(data.duration) || service?.duration || 60,
+          amount,
+          paymentType: data.paymentType || 'ROOM_CHARGE',
+          status: 'CONFIRMED',
+          notes: data.notes || '',
+        },
+        include: { service: true, therapist: true },
+      });
+      if (chargeToRoom) {
+        await postToFolioTx(tx, roomStay!.folio.id, {
+          txnType: 'DEBIT',
+          amount,
+          description: `Spa: ${created.serviceName}`,
+          sourceModule: 'SPA',
+          sourceRefId: created.id,
+        });
+      }
+      return created;
+    }, LOCK_TX);
+    if (chargeToRoom) await refreshStoredTotals(prisma, roomStay!.folio.id).catch(() => null);
 
     return apiResponse(appointment, 'Appointment booked successfully', 201);
   } catch (error: any) {
@@ -319,6 +377,15 @@ export async function PATCH(req: NextRequest) {
     const { id, type, ...updates } = body;
 
     if (!id) return apiError(new Error('ID required'), 400);
+
+    const record = type === 'service'
+      ? await prisma.spaService.findUnique({ where: { id }, select: { propertyId: true } })
+      : type === 'therapist'
+        ? await prisma.spaTherapist.findUnique({ where: { id }, select: { propertyId: true } })
+        : await prisma.spaAppointment.findUnique({ where: { id }, select: { propertyId: true } });
+    const guard = await guardRecord(record);
+    if (guard.denied) return guard.denied;
+    delete updates.propertyId;
 
     if (type === 'service') {
       const service = await prisma.spaService.update({
@@ -359,6 +426,14 @@ export async function DELETE(req: NextRequest) {
     const type = searchParams.get('type') || 'appointment';
 
     if (!id) return apiError(new Error('ID required'), 400);
+
+    const record = type === 'service'
+      ? await prisma.spaService.findUnique({ where: { id }, select: { propertyId: true } })
+      : type === 'therapist'
+        ? await prisma.spaTherapist.findUnique({ where: { id }, select: { propertyId: true } })
+        : await prisma.spaAppointment.findUnique({ where: { id }, select: { propertyId: true } });
+    const guard = await guardRecord(record);
+    if (guard.denied) return guard.denied;
 
     if (type === 'service') {
       await prisma.spaService.update({ where: { id }, data: { isActive: false } });

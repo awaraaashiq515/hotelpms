@@ -3,13 +3,18 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse, getMultiTenantWhere } from '@/lib/api-utils'
 import { getSession } from '@/lib/session'
+import { guardSession, MANAGER_ROLES } from '@/lib/api-guard'
+import { LOCK_TX } from '@/lib/db-lock'
+import { getNextInvoiceNumber } from '@/lib/hotel/invoice-sequence'
+import { invoiceLineTax } from '@/lib/hotel/fnb-tax'
 
 const invoiceItemSchema = z.object({
   productId: z.string().optional(),
   description: z.string().optional(),
+  hsnCode: z.string().optional(),
   qty: z.number().min(1, 'Quantity must be > 0'),
   unitPrice: z.number().min(0),
-  taxAmount: z.number().default(0),
+  taxAmount: z.number().min(0).default(0),
 })
 
 const invoiceSchema = z.object({
@@ -24,6 +29,14 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
     const { items, ...invoiceData } = invoiceSchema.parse(body)
+    // A tax invoice is a legal document: only signed-in staff of that hotel may issue one
+    const guard = await guardSession({ propertyId: invoiceData.propertyId, roles: [...MANAGER_ROLES, 'HOTEL_RECEPTIONIST', 'POSSYSTEM', 'ACCOUNTANT', 'CASHIER'] })
+    if (guard.denied) return guard.denied
+    invoiceData.propertyId = guard.propertyId || invoiceData.propertyId
+    if (invoiceData.folioId) {
+      const own = await prisma.folio.findFirst({ where: { id: invoiceData.folioId, reservation: { propertyId: invoiceData.propertyId } }, select: { id: true } })
+      if (!own) return apiError(new Error('Room bill not found.'), 404)
+    }
 
     let subtotal = 0
     let taxAmount = 0
@@ -41,6 +54,8 @@ export async function POST(request: NextRequest) {
         unitPrice: item.unitPrice,
         taxAmount: item.taxAmount,
         totalAmount: lineTotal,
+        hsnCode: item.hsnCode || null,
+        ...invoiceLineTax({ lineTax: item.taxAmount, lineNetAfterDiscount: item.qty * item.unitPrice, taxRate: item.taxAmount > 0 ? 1 : 0, hsnCode: item.hsnCode }),
       }
     })
 
@@ -51,7 +66,7 @@ export async function POST(request: NextRequest) {
       const invoice = await tx.invoice.create({
         data: {
           ...invoiceData,
-          invoiceNo: `INV-${Date.now()}`,
+          invoiceNo: await getNextInvoiceNumber(invoiceData.propertyId, tx),
           invoiceStatus: 'ACTIVE',
           subtotal,
           taxAmount,
@@ -69,7 +84,7 @@ export async function POST(request: NextRequest) {
         where: { deletedAt: null, id: invoice.id },
         include: { items: { include: { product: true } }, guest: true }
       })
-    })
+    }, LOCK_TX)
 
     return apiResponse(newInvoice, 'Invoice generated successfully', 201)
   } catch (error) {

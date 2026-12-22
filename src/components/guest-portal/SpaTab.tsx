@@ -99,19 +99,18 @@ export default function SpaTab({ token, propertyId = '', guestName, guestRoom, g
       setServices(svcData.data || []);
       setTherapists(thrData.data || []);
 
-      // Load guest's appointments (search all dates by guestRoom)
-      const apptRes = await fetch(`/api/hotel/spa?type=appointments&date=all${propParam}`);
+      // The server returns only this guest's own appointments
+      const apptRes = await fetch('/api/hotel/spa?type=appointments', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       const apptData = await apptRes.json();
-      const myAppts = (apptData.data || []).filter((a: SpaAppointment & { guestRoom: string }) =>
-        a.guestRoom === guestRoom
-      );
-      setMyAppointments(myAppts);
+      setMyAppointments(apptData.data || []);
     } catch {
       toast.error('Failed to load spa data');
     } finally {
       setLoading(false);
     }
-  }, [guestRoom, propertyId]);
+  }, [token, propertyId]);
 
   useEffect(() => { loadData(); }, [loadData]);
 

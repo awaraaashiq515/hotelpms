@@ -4,6 +4,7 @@
  * step shows "Verified" only after it really ran (before, steps were marked Verified
  * from guesses, and the audit never ran by itself).
  */
+import { nightAuditRoom } from '@/lib/hotel/stay-service';
 import { prisma } from '@/lib/prisma';
 import { isPlannedStayRentLine } from './stay-posting';
 import { getCanonicalHotelStatus, getHotelBusinessDate } from '@/lib/hotel/room-status-service';
@@ -93,6 +94,9 @@ async function runSteps(propertyId: string, action: string | undefined, stepKey:
 
         const hasPostedForDay = folio.transactions?.some((t) => {
           const tDate = new Date(t.txnDate);
+          // Rooms of a group booking share one bill: another room's night is not this room's night
+          const lineRoom = nightAuditRoom(t.description);
+          if (lineRoom && ci.room?.roomNumber && lineRoom !== ci.room.roomNumber) return false;
           return (
             tDate >= curDayStart &&
             tDate <= curDayEnd &&

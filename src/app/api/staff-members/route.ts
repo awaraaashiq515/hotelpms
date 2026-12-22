@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { apiError, apiResponse, getMultiTenantWhere } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { assertCanAssignRole, assertManagesStaff, assertStaffProperty } from '@/lib/staff-rules';
 import bcrypt from 'bcryptjs';
 
 const staffSchema = z.object({
@@ -92,6 +93,9 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const parsedData = staffSchema.parse(body);
+    assertManagesStaff(session);
+    assertCanAssignRole(session, parsedData.designation);
+    await assertStaffProperty(session, parsedData.propertyId || session.propertyId, prisma);
 
     const staffMember = await prisma.$transaction(async (tx: any) => {
       let createdUserId: string | null = null;
