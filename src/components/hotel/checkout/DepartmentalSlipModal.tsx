@@ -16,6 +16,7 @@ import {
   Building2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { esc } from '@/lib/print-html';
 
 export type SlipType = 'POS' | 'LAUNDRY' | 'SPA';
 
@@ -87,7 +88,7 @@ export default function DepartmentalSlipModal({
       <!DOCTYPE html>
       <html>
         <head>
-          <title>${data.title} - ${data.referenceNo}</title>
+          <title>${esc(data.title)} - ${esc(data.referenceNo)}</title>
           <style>
             @page {
               size: 80mm auto;

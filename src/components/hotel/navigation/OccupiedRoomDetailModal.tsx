@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import type { RoomBoardItem } from '@/types/hotel/room-board.types';
+import { esc } from '@/lib/print-html';
 
 interface OccupiedRoomDetailModalProps {
   isOpen: boolean;
@@ -97,7 +98,7 @@ export function OccupiedRoomDetailModal({
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Stay Confirmation Voucher - Room ${room.roomNumber} - ${guest.bookingNo}</title>
+          <title>Stay Confirmation Voucher - Room ${esc(room.roomNumber)} - ${esc(guest.bookingNo)}</title>
           <style>
             body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 28px; color: #0f172a; margin: 0; background: #fff; }
             .header { display: flex; justify-content: space-between; border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 20px; }
@@ -118,31 +119,31 @@ export function OccupiedRoomDetailModal({
           <div class="header">
             <div>
               <div class="title">HOTEL STAY CONFIRMATION</div>
-              <div class="subtitle">Room ${room.roomNumber} · ${room.roomTypeName || 'Standard Room'} (Floor ${room.floor})</div>
+              <div class="subtitle">Room ${esc(room.roomNumber)} · ${esc(room.roomTypeName || 'Standard Room')} (Floor ${esc(room.floor)})</div>
             </div>
             <div style="text-align: right;">
               <div class="badge">IN-HOUSE OCCUPIED</div>
-              <div style="font-size: 13px; font-weight: 800; margin-top: 6px;">Booking #${guest.bookingNo}</div>
+              <div style="font-size: 13px; font-weight: 800; margin-top: 6px;">Booking #${esc(guest.bookingNo)}</div>
             </div>
           </div>
 
           <div class="section">
             <div class="section-title">Guest Profile</div>
             <div class="grid">
-              <div><div class="label">Guest Full Name</div><div class="value">${guest.guestName}</div></div>
-              <div><div class="label">Mobile Number</div><div class="value">${guest.phone || '—'}</div></div>
-              <div><div class="label">Email Address</div><div class="value">${guest.email || '—'}</div></div>
-              <div><div class="label">Total Guests</div><div class="value">${guest.adults || 1} Adult(s), ${guest.children || 0} Child(ren)</div></div>
+              <div><div class="label">Guest Full Name</div><div class="value">${esc(guest.guestName)}</div></div>
+              <div><div class="label">Mobile Number</div><div class="value">${esc(guest.phone || '—')}</div></div>
+              <div><div class="label">Email Address</div><div class="value">${esc(guest.email || '—')}</div></div>
+              <div><div class="label">Total Guests</div><div class="value">${esc(guest.adults || 1)} Adult(s), ${esc(guest.children || 0)} Child(ren)</div></div>
             </div>
           </div>
 
           <div class="section">
             <div class="section-title">Stay Duration & Room</div>
             <div class="grid">
-              <div><div class="label">Room Allocated</div><div class="value">Room ${room.roomNumber} (${room.roomTypeName || 'Standard'})</div></div>
-              <div><div class="label">Duration</div><div class="value">${nights} Night${nights > 1 ? 's' : ''}</div></div>
-              <div><div class="label">Check-in Date (Arrival)</div><div class="value">${formatDate(guest.arrivalDate)}</div></div>
-              <div><div class="label">Check-out Date (Departure)</div><div class="value">${formatDate(guest.departureDate)}</div></div>
+              <div><div class="label">Room Allocated</div><div class="value">Room ${esc(room.roomNumber)} (${esc(room.roomTypeName || 'Standard')})</div></div>
+              <div><div class="label">Duration</div><div class="value">${esc(nights)} Night${nights > 1 ? 's' : ''}</div></div>
+              <div><div class="label">Check-in Date (Arrival)</div><div class="value">${esc(formatDate(guest.arrivalDate))}</div></div>
+              <div><div class="label">Check-out Date (Departure)</div><div class="value">${esc(formatDate(guest.departureDate))}</div></div>
             </div>
           </div>
 
@@ -163,7 +164,7 @@ export function OccupiedRoomDetailModal({
           ${guest.specialRequests ? `
           <div class="section">
             <div class="section-title">Special Requests / Preferences</div>
-            <div style="font-size: 13px; font-weight: 600; color: #334155;">${guest.specialRequests}</div>
+            <div style="font-size: 13px; font-weight: 600; color: #334155;">${esc(guest.specialRequests)}</div>
           </div>` : ''}
 
           <div class="footer">

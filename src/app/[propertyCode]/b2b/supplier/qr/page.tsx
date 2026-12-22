@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { esc } from '@/lib/print-html';
 
 export default function SupplierQRPage() {
   const [supplierId, setSupplierId] = useState<string | null>(null);
@@ -146,7 +147,7 @@ export default function SupplierQRPage() {
     win.document.write(`
       <html>
         <head>
-          <title>QR Code — ${supplierName}</title>
+          <title>QR Code — ${esc(supplierName)}</title>
           <style>
             body { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; font-family:sans-serif; background:#fff; }
             img { width:280px; height:280px; }
@@ -156,10 +157,10 @@ export default function SupplierQRPage() {
           </style>
         </head>
         <body>
-          <img src="${dataUrl}" />
-          <h1>${supplierName}</h1>
+          <img src="${esc(dataUrl)}" />
+          <h1>${esc(supplierName)}</h1>
           <p>Scan to place an order</p>
-          <div class="url">${orderUrl}</div>
+          <div class="url">${esc(orderUrl)}</div>
         </body>
       </html>
     `);

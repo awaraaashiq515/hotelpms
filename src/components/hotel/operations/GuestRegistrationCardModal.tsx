@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Printer, FileText, Eye } from 'lucide-react';
 import { ReservationItem } from './ReservationWidget';
+import { esc } from '@/lib/print-html';
 
 interface PropertyDetails {
   name: string;
@@ -168,7 +169,7 @@ export function GuestRegistrationCardModal({
       <!DOCTYPE html>
       <html>
         <head>
-          <title>${docTitle} - ${reservationNumber}</title>
+          <title>${esc(docTitle)} - ${esc(reservationNumber)}</title>
           <style>
             @page {
               size: A4 portrait;
@@ -351,16 +352,16 @@ export function GuestRegistrationCardModal({
           <div class="container">
             <!-- Header -->
             <div class="hotel-header">
-              <div class="hotel-title">${hotelName}</div>
-              <div class="hotel-subtitle">${hotelAddress}</div>
-              <div class="hotel-subtitle">Phone: ${hotelPhone} &nbsp;|&nbsp; GSTIN: ${hotelGst}</div>
+              <div class="hotel-title">${esc(hotelName)}</div>
+              <div class="hotel-subtitle">${esc(hotelAddress)}</div>
+              <div class="hotel-subtitle">Phone: ${esc(hotelPhone)} &nbsp;|&nbsp; GSTIN: ${esc(hotelGst)}</div>
             </div>
 
             <!-- Doc Badge -->
             <div class="doc-badge-container">
-              <div class="doc-badge-title">${docTitle}</div>
+              <div class="doc-badge-title">${esc(docTitle)}</div>
               <div class="doc-badge-meta">
-                Booking ID: <strong>${reservationNumber}</strong> &nbsp;|&nbsp; Date: <strong>${todayStr}</strong>
+                Booking ID: <strong>${esc(reservationNumber)}</strong> &nbsp;|&nbsp; Date: <strong>${esc(todayStr)}</strong>
               </div>
             </div>
 
@@ -370,40 +371,40 @@ export function GuestRegistrationCardModal({
               <div class="grid-3">
                 <div class="field-row">
                   <div class="field-label">Guest Full Name</div>
-                  <div class="field-val">${guestName}</div>
+                  <div class="field-val">${esc(guestName)}</div>
                 </div>
                 <div class="field-row">
                   <div class="field-label">Mobile Number</div>
-                  <div class="field-val">${guestMobile}</div>
+                  <div class="field-val">${esc(guestMobile)}</div>
                 </div>
                 <div class="field-row">
                   <div class="field-label">Email Address</div>
-                  <div class="field-val">${guestEmail}</div>
+                  <div class="field-val">${esc(guestEmail)}</div>
                 </div>
               </div>
               <div class="grid-3" style="margin-top: 6px;">
                 <div class="field-row">
                   <div class="field-label">Identity Type</div>
-                  <div class="field-val">${guestIdType}</div>
+                  <div class="field-val">${esc(guestIdType)}</div>
                 </div>
                 <div class="field-row">
                   <div class="field-label">ID / Document Number</div>
-                  <div class="field-val">${guestIdNumber}</div>
+                  <div class="field-val">${esc(guestIdNumber)}</div>
                 </div>
                 <div class="field-row">
                   <div class="field-label">Nationality</div>
-                  <div class="field-val">${guestNationality}</div>
+                  <div class="field-val">${esc(guestNationality)}</div>
                 </div>
               </div>
               ${companyName || gstNumber ? `
                 <div class="grid-2" style="margin-top: 6px;">
                   <div class="field-row">
                     <div class="field-label">Company / Corporate Name</div>
-                    <div class="field-val">${companyName || 'Individual'}</div>
+                    <div class="field-val">${esc(companyName || 'Individual')}</div>
                   </div>
                   <div class="field-row">
                     <div class="field-label">Company GSTIN</div>
-                    <div class="field-val">${gstNumber || 'N/A'}</div>
+                    <div class="field-val">${esc(gstNumber || 'N/A')}</div>
                   </div>
                 </div>
               ` : ''}
@@ -415,37 +416,37 @@ export function GuestRegistrationCardModal({
               <div class="grid-4">
                 <div class="field-row">
                   <div class="field-label">Assigned Room</div>
-                  <div class="field-val" style="font-size: 14px; color: #0f172a;">Room ${unitNumber}</div>
+                  <div class="field-val" style="font-size: 14px; color: #0f172a;">Room ${esc(unitNumber)}</div>
                 </div>
                 <div class="field-row">
                   <div class="field-label">Room Category</div>
-                  <div class="field-val">${roomTypeName}</div>
+                  <div class="field-val">${esc(roomTypeName)}</div>
                 </div>
                 <div class="field-row">
                   <div class="field-label">Check-In Date</div>
-                  <div class="field-val">${arrDateStr} (12:00 PM)</div>
+                  <div class="field-val">${esc(arrDateStr)} (12:00 PM)</div>
                 </div>
                 <div class="field-row">
                   <div class="field-label">Check-Out Date</div>
-                  <div class="field-val">${depDateStr} (11:00 AM)</div>
+                  <div class="field-val">${esc(depDateStr)} (11:00 AM)</div>
                 </div>
               </div>
               <div class="grid-4" style="margin-top: 6px;">
                 <div class="field-row">
                   <div class="field-label">Duration</div>
-                  <div class="field-val">${computedNights} Night(s)</div>
+                  <div class="field-val">${esc(computedNights)} Night(s)</div>
                 </div>
                 <div class="field-row">
                   <div class="field-label">Occupants</div>
-                  <div class="field-val">${adults} Adult(s), ${children} Child</div>
+                  <div class="field-val">${esc(adults)} Adult(s), ${esc(children)} Child</div>
                 </div>
                 <div class="field-row">
                   <div class="field-label">Meal Plan</div>
-                  <div class="field-val">${mealPlan}</div>
+                  <div class="field-val">${esc(mealPlan)}</div>
                 </div>
                 <div class="field-row">
                   <div class="field-label">Booking Status</div>
-                  <div class="field-val" style="color: #059669; font-weight: 800;">${bookingStatus}</div>
+                  <div class="field-val" style="color: #059669; font-weight: 800;">${esc(bookingStatus)}</div>
                 </div>
               </div>
             </div>
@@ -464,10 +465,10 @@ export function GuestRegistrationCardModal({
                 </thead>
                 <tbody>
                   <tr>
-                    <td>Room Accommodation Tariff (Room ${unitNumber})</td>
-                    <td>${currency} ${ratePerNight.toLocaleString('en-IN')}/night</td>
-                    <td>${computedNights} Night(s)</td>
-                    <td class="amount">${currency} ${totalAmount.toLocaleString('en-IN')}</td>
+                    <td>Room Accommodation Tariff (Room ${esc(unitNumber)})</td>
+                    <td>${esc(currency)} ${ratePerNight.toLocaleString('en-IN')}/night</td>
+                    <td>${esc(computedNights)} Night(s)</td>
+                    <td class="amount">${esc(currency)} ${totalAmount.toLocaleString('en-IN')}</td>
                   </tr>
                   ${foodOrders.length > 0 ? `
                   <tr style="background: #fff7ed;">
@@ -481,33 +482,33 @@ export function GuestRegistrationCardModal({
                     const ordLabel = escapeHtml(ord?.outlet?.name || 'Room Service / Restaurant');
                     const ordNo = escapeHtml(ord?.orderNo || String(ord?.id || '').slice(0, 6));
                     const itemsHtml = ordItems.map((it: any) =>
-                      `<div style="font-size: 10px; color: #334155; margin-top: 2px;">• ${escapeHtml(it.name)} × ${it.qty} (${currency} ${it.lineTotal.toLocaleString('en-IN')})</div>`
+                      `<div style="font-size: 10px; color: #334155; margin-top: 2px;">• ${escapeHtml(it.name)} × ${esc(it.qty)} (${esc(currency)} ${it.lineTotal.toLocaleString('en-IN')})</div>`
                     ).join('');
                     return `
                   <tr>
                     <td>
-                      <div style="font-weight: 700; color: #0f172a;">Order #${ordNo} — ${ordLabel}</div>
+                      <div style="font-weight: 700; color: #0f172a;">Order #${esc(ordNo)} — ${esc(ordLabel)}</div>
                       ${itemsHtml || '<div style="font-size: 10px; color: #64748b;">Food &amp; Beverage Order</div>'}
                     </td>
                     <td>${ordItems.length} item(s)</td>
                     <td>${escapeHtml(ord?.status || 'SERVED')}</td>
-                    <td class="amount">${currency} ${ordTotal.toLocaleString('en-IN')}</td>
+                    <td class="amount">${esc(currency)} ${ordTotal.toLocaleString('en-IN')}</td>
                   </tr>`;
                   }).join('')}
                   <tr style="background: #f8fafc; font-weight: 700;">
                     <td colspan="3" style="text-align: right; color: #9a3412;">Restaurant &amp; F&amp;B Subtotal:</td>
-                    <td class="amount" style="color: #9a3412;">${currency} ${totalRestaurantBill.toLocaleString('en-IN')}</td>
+                    <td class="amount" style="color: #9a3412;">${esc(currency)} ${totalRestaurantBill.toLocaleString('en-IN')}</td>
                   </tr>
                   ` : ''}
                   <tr>
                     <td>Advance Payment Received</td>
                     <td>Direct / Gateway</td>
                     <td>Settled</td>
-                    <td class="amount" style="color: #059669;">- ${currency} ${advanceAmount.toLocaleString('en-IN')}</td>
+                    <td class="amount" style="color: #059669;">- ${esc(currency)} ${advanceAmount.toLocaleString('en-IN')}</td>
                   </tr>
                   <tr class="total-row">
                     <td colspan="3" style="text-align: right; text-transform: uppercase;">Balance Payable at Checkout:</td>
-                    <td class="amount" style="color: #dc2626; font-size: 13px;">${currency} ${dueAmount.toLocaleString('en-IN')}</td>
+                    <td class="amount" style="color: #dc2626; font-size: 13px;">${esc(currency)} ${dueAmount.toLocaleString('en-IN')}</td>
                   </tr>
                 </tbody>
               </table>
@@ -518,7 +519,7 @@ export function GuestRegistrationCardModal({
               <div class="section">
                 <div class="section-header">4. Guest Requests & Preferences</div>
                 <div style="font-size: 11px; font-weight: 600; color: #334155; background: #f8fafc; padding: 6px 10px; border-radius: 4px; border: 1px solid #e2e8f0;">
-                  ${guestNotes}
+                  ${esc(guestNotes)}
                 </div>
               </div>
             ` : ''}
@@ -542,7 +543,7 @@ export function GuestRegistrationCardModal({
               </div>
               <div class="sign-line">
                 Duty Manager / Front Desk Executive
-                <div class="sign-sub">${hotelName} Reception Desk</div>
+                <div class="sign-sub">${esc(hotelName)} Reception Desk</div>
               </div>
             </div>
           </div>

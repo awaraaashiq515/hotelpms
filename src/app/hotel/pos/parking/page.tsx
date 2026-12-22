@@ -181,7 +181,7 @@ export default function ParkingOperationsPage() {
         hsnCode: i.product.hsnCode
       })),
       subtotal: order.subtotal,
-      tax: order.taxAmount || (order.subtotal * 0.05),
+      tax: order.taxAmount ?? 0,
       grandTotal: order.grandTotal,
       createdAt: order.createdAt,
       tableId: undefined, // Parking doesn't use tableId for settlement this way

@@ -2,13 +2,13 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
-import { guardRecord, guardSession } from '@/lib/api-guard';
+import { guardRecord, guardSession, MANAGER_ROLES } from '@/lib/api-guard';
 
 // GET all handovers for a property or organization
 export async function GET(request: NextRequest) {
   try {
     const session = await getSession();
-    if (!session || (session.role !== 'SUPER_ADMIN' && session.role !== 'RESTAURANTS_ADMIN')) {
+    if (!session || !MANAGER_ROLES.includes(session.role)) {
       return apiError(new Error('Unauthorized'), 401);
     }
 
@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const session = await getSession();
-    if (!session || (session.role !== 'SUPER_ADMIN' && session.role !== 'RESTAURANTS_ADMIN')) {
+    if (!session || !MANAGER_ROLES.includes(session.role)) {
       return apiError(new Error('Unauthorized'), 401);
     }
 

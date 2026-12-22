@@ -348,7 +348,7 @@ export default function DeliveryOperationsPage() {
         hsnCode: i.product.hsnCode
       })),
       subtotal: order.subtotal,
-      tax: order.taxAmount || (order.subtotal * 0.05),
+      tax: order.taxAmount ?? 0,
       grandTotal: order.grandTotal,
       createdAt: order.createdAt,
       tableId: undefined,

@@ -1109,7 +1109,7 @@ export const ActiveOrders: React.FC<ActiveOrdersProps> = ({ orders, tableName, p
               <span className="text-slate-600 dark:text-slate-300">₹{order.subtotal?.toFixed(2)}</span>
             </div>
             <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-              <span>GST (5%)</span>
+              <span>GST</span>
               <span className="text-slate-600 dark:text-slate-300">₹{order.taxAmount?.toFixed(2)}</span>
             </div>
             

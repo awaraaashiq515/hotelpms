@@ -1385,5 +1385,65 @@
     "tests": [
       "tests/integration/audit-2026-12-22-login.spec.ts"
     ]
+  },
+  {
+    "id": "AUD-BAK-01",
+    "severity": "Critical",
+    "module": "Backup and restore",
+    "title": "A restore brings back changed and deleted records",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22-backup.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-BAK-02",
+    "severity": "High",
+    "module": "Backup and restore",
+    "title": "An uploaded backup file cannot touch another hotel or make anyone platform admin",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22-backup.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-BAK-03",
+    "severity": "High",
+    "module": "Backup and restore",
+    "title": "Every backup choice names tables that exist",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22-backup.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-SEC-10",
+    "severity": "High",
+    "module": "Printing",
+    "title": "Text saved by a guest or user cannot run as a script in print layouts",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22-backup.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-POS-07",
+    "severity": "Medium",
+    "module": "Restaurant POS",
+    "title": "The counter screen shows the same tax as the bill for each kind of item",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22-backup.spec.ts"
+    ]
   }
 ]

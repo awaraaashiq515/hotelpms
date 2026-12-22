@@ -3,6 +3,7 @@
 import React from 'react';
 import { Utensils, X, Printer, ChefHat, CheckCircle } from 'lucide-react';
 import { printerService } from '@/lib/printer-service';
+import { esc } from '@/lib/print-html';
 
 interface KotSlipItem {
   name: string;
@@ -124,7 +125,7 @@ export function KotSlipModal({ kot, onClose }: KotSlipModalProps) {
       <!DOCTYPE html>
       <html>
         <head>
-          <title>KOT - ${kot.kotNo}</title>
+          <title>KOT - ${esc(kot.kotNo)}</title>
           <style>
             @page { size: 80mm auto; margin: 0; }
             * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -153,32 +154,32 @@ export function KotSlipModal({ kot, onClose }: KotSlipModalProps) {
         </head>
         <body onload="window.print(); setTimeout(() => window.close(), 1000);">
           <div class="text-center font-black">
-            <h1 style="font-size: 14px; margin-bottom: 1mm; opacity: 0.8;">${property?.name || 'POS RESTAURANT'}</h1>
-            <h2 style="font-size: 28px; margin-bottom: 1mm;">${mainTitle}</h2>
+            <h1 style="font-size: 14px; margin-bottom: 1mm; opacity: 0.8;">${esc(property?.name || 'POS RESTAURANT')}</h1>
+            <h2 style="font-size: 28px; margin-bottom: 1mm;">${esc(mainTitle)}</h2>
             <p style="font-size: 10px; letter-spacing: 2px;">KOT TICKET</p>
           </div>
 
           <div class="double-line"></div>
 
           <div style="border: 2px solid #000; padding: 2.5mm; text-align: center; margin: 3mm 0;">
-            <div style="font-size: 15px; font-weight: 900; letter-spacing: 1px;">*** ${orderTypeTitle} ***</div>
-            <div style="font-size: 22px; font-weight: 900; margin-top: 1mm;">${destTitle}</div>
-            ${kot.guestName ? `<div style="font-size: 11px; margin-top: 1mm;">GUEST: ${kot.guestName}</div>` : ''}
+            <div style="font-size: 15px; font-weight: 900; letter-spacing: 1px;">*** ${esc(orderTypeTitle)} ***</div>
+            <div style="font-size: 22px; font-weight: 900; margin-top: 1mm;">${esc(destTitle)}</div>
+            ${kot.guestName ? `<div style="font-size: 11px; margin-top: 1mm;">GUEST: ${esc(kot.guestName)}</div>` : ''}
           </div>
 
           <div class="dashed-line"></div>
 
-          <div class="header-info"><span>DATE:</span> <span>${(() => {
+          <div class="header-info"><span>DATE:</span> <span>${esc((() => {
             const d = new Date(kot.createdAt);
             return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-          })()}</span></div>
-          <div class="header-info"><span>KOT NO:</span> <span style="font-size: 20px;">${seqNum || kot.kotNo.replace(/\D/g, '').slice(-4)}</span></div>
+          })())}</span></div>
+          <div class="header-info"><span>KOT NO:</span> <span style="font-size: 20px;">${esc(seqNum || kot.kotNo.replace(/\D/g, '').slice(-4))}</span></div>
           <div class="header-info"><span>TIME:</span> <span>${new Date(kot.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span></div>
-          <div class="header-info"><span>DESTINATION:</span> <span style="font-size: 18px;">${destTitle}</span></div>
+          <div class="header-info"><span>DESTINATION:</span> <span style="font-size: 18px;">${esc(destTitle)}</span></div>
           ${kot.floorName ? `
-          <div class="header-info"><span>SECTION:</span> <span style="font-size: 16px;">${kot.floorName}</span></div>
+          <div class="header-info"><span>SECTION:</span> <span style="font-size: 16px;">${esc(kot.floorName)}</span></div>
           ` : ''}
-          <div class="header-info"><span>ORDER:</span> <span>#${kot.orderNo || '—'}</span></div>
+          <div class="header-info"><span>ORDER:</span> <span>#${esc(kot.orderNo || '—')}</span></div>
 
           <div class="double-line" style="margin-top: 6mm;"></div>
 
@@ -192,10 +193,10 @@ export function KotSlipModal({ kot, onClose }: KotSlipModalProps) {
             <tbody>
               ${kot.items.map((item: any) => `
                 <tr>
-                  <td class="qty">${item.quantity}</td>
+                  <td class="qty">${esc(item.quantity)}</td>
                   <td class="item-name">
-                    ${(item as any).name || (item as any).itemName}
-                    ${item.notes ? `<br/><span class="notes">⚠ ${item.notes}</span>` : ''}
+                    ${esc((item as any).name || (item as any).itemName)}
+                    ${item.notes ? `<br/><span class="notes">⚠ ${esc(item.notes)}</span>` : ''}
                   </td>
                 </tr>
               `).join('')}

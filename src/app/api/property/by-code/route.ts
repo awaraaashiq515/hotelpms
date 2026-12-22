@@ -10,8 +10,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: false, message: 'Property code required' }, { status: 400 });
   }
 
-  const property = await prisma.property.findUnique({
-    where: { code },
+  const property = await prisma.property.findFirst({
+    where: { code: { equals: code, mode: 'insensitive' } },
     select: {
       id: true,
       name: true,

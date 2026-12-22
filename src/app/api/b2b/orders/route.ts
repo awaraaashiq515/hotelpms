@@ -164,8 +164,9 @@ export async function GET(request: Request) {
     const __session = await getSession().catch(() => null);
     if (!__session) return NextResponse.json({ success: false, error: 'Unauthorized', message: 'Unauthorized' }, { status: 401 });
     const { searchParams } = new URL(request.url);
-    const propertyId = searchParams.get('propertyId');
     const supplierId = searchParams.get('supplierId');
+    // The purchasing screen asks without naming a hotel: it means the hotel of the signed-in user.
+    const propertyId = searchParams.get('propertyId') || (supplierId ? null : __session.propertyId);
     const orderId = searchParams.get('orderId');
 
     if (orderId) {

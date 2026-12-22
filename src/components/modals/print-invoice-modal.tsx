@@ -4,6 +4,7 @@ import React from 'react';
 import { Invoice } from '@/lib/api/invoices';
 import { X, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { esc } from '@/lib/print-html';
 
 interface PrintInvoiceModalProps {
   invoice: Invoice;
@@ -22,7 +23,7 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Invoice - ${invoice.invoiceNo}</title>
+          <title>Invoice - ${esc(invoice.invoiceNo)}</title>
           <style>
             @page { size: 80mm auto; margin: 0; }
             * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -51,10 +52,10 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
         </head>
         <body onload="window.print(); setTimeout(() => window.close(), 1000);">
           <div class="text-center font-bold">
-            <h1 style="font-size: 24px; margin-bottom: 1mm; letter-spacing: -0.5px;">${invoice.property?.name || 'POS RESTAURANT'}</h1>
-            ${invoice.property?.address ? `<p style="font-size: 10px; margin-bottom: 1mm; font-weight: normal;">${invoice.property.address}</p>` : '<p style="font-size: 10px; margin-bottom: 1mm; font-weight: normal;">Premium Dining Experience</p>'}
-            ${invoice.property?.phone ? `<p style="font-size: 11px;">PH: ${invoice.property.phone}</p>` : ''}
-            ${(invoice.property?.gstNo || invoice.property?.taxDetails) ? `<p style="font-size: 11px; border: 1px solid #000; display: inline-block; padding: 0.5mm 3mm; margin-top: 2mm;">GSTIN: ${invoice.property.gstNo || invoice.property.taxDetails}</p>` : ''}
+            <h1 style="font-size: 24px; margin-bottom: 1mm; letter-spacing: -0.5px;">${esc(invoice.property?.name || 'POS RESTAURANT')}</h1>
+            ${invoice.property?.address ? `<p style="font-size: 10px; margin-bottom: 1mm; font-weight: normal;">${esc(invoice.property.address)}</p>` : '<p style="font-size: 10px; margin-bottom: 1mm; font-weight: normal;">Premium Dining Experience</p>'}
+            ${invoice.property?.phone ? `<p style="font-size: 11px;">PH: ${esc(invoice.property.phone)}</p>` : ''}
+            ${(invoice.property?.gstNo || invoice.property?.taxDetails) ? `<p style="font-size: 11px; border: 1px solid #000; display: inline-block; padding: 0.5mm 3mm; margin-top: 2mm;">GSTIN: ${esc(invoice.property.gstNo || invoice.property.taxDetails)}</p>` : ''}
           </div>
 
           <div class="double-line" style="margin-top: 6mm;"></div>
@@ -62,11 +63,11 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
           <div class="double-line" style="margin-bottom: 6mm;"></div>
 
           <div class="font-bold uppercase" style="font-size: 11px;">
-            <div class="total-row"><span>INVOICE NO:</span> <span>${invoice.invoiceNo}</span></div>
+            <div class="total-row"><span>INVOICE NO:</span> <span>${esc(invoice.invoiceNo)}</span></div>
             <div class="total-row"><span>DATE:</span> <span>${new Date(invoice.invoiceDate).toLocaleDateString('en-IN')}</span></div>
-            <div class="total-row"><span>PAY METHOD:</span> <span>${(invoice as any).paymentMethod || 'CASH'}</span></div>
-            <div class="total-row"><span>CUSTOMER:</span> <span>${invoice.guest ? `${invoice.guest.firstName} ${invoice.guest.lastName || ''}` : 'WALK-IN'}</span></div>
-            ${invoice.guest?.mobile ? `<div class="total-row"><span>MOBILE:</span> <span>${invoice.guest.mobile}</span></div>` : ''}
+            <div class="total-row"><span>PAY METHOD:</span> <span>${esc((invoice as any).paymentMethod || 'CASH')}</span></div>
+            <div class="total-row"><span>CUSTOMER:</span> <span>${esc(invoice.guest ? `${invoice.guest.firstName} ${invoice.guest.lastName || ''}` : 'WALK-IN')}</span></div>
+            ${invoice.guest?.mobile ? `<div class="total-row"><span>MOBILE:</span> <span>${esc(invoice.guest.mobile)}</span></div>` : ''}
           </div>
 
           <div class="dashed-line" style="margin: 5mm 0;"></div>
@@ -82,10 +83,10 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
             <tbody>
               ${invoice.items?.map((item: any) => `
                 <tr>
-                  <td>${item.qty}</td>
+                  <td>${esc(item.qty)}</td>
                   <td class="uppercase">
-                    ${item.product?.name || item.description}
-                    ${item.product?.hsnCode || item.hsnCode ? `<br/><span style="font-size: 8px; font-weight: normal;">HSN: ${item.product?.hsnCode || item.hsnCode}</span>` : ''}
+                    ${esc(item.product?.name || item.description)}
+                    ${item.product?.hsnCode || item.hsnCode ? `<br/><span style="font-size: 8px; font-weight: normal;">HSN: ${esc(item.product?.hsnCode || item.hsnCode)}</span>` : ''}
                   </td>
                   <td class="text-right">₹${item.totalAmount.toFixed(2)}</td>
                 </tr>

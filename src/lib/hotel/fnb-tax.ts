@@ -65,3 +65,12 @@ export function invoiceLineTax(item: { lineTax?: number; lineNetAfterDiscount?: 
   const status = type === 'NON_GST' ? 'NON_GST' : (type === 'EXEMPT' || (tax === 0 && !(Number(item.taxRate) > 0))) ? 'EXEMPT' : 'NORMAL';
   return { taxable, cgst, sgst: Math.round((tax - cgst) * 100) / 100, igst: 0, sacCode: item.hsnCode || RESTAURANT_SAC, status };
 }
+
+/** GST and total of a cart as shown before the order is sent, using each item's own rate. The server's bill decides. */
+export function cartTax(items: Array<ItemTaxInput & { sellingPrice: number; quantity: number }>) {
+  return items.reduce((sum, item) => {
+    const { rate, taxType } = effectiveItemTax({ ...item, taxRate: item.taxRate ?? undefined }, (item.taxRate ?? 0) === 18 && isRestaurantServiceCode(item.hsnCode));
+    const line = lineTax(item.sellingPrice * item.quantity, rate, taxType);
+    return { taxable: sum.taxable + line.taxable, tax: sum.tax + line.tax, total: sum.total + line.total };
+  }, { taxable: 0, tax: 0, total: 0 });
+}

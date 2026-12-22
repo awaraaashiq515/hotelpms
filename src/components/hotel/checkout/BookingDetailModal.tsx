@@ -20,6 +20,7 @@ import {
   Hash,
 } from 'lucide-react';
 import { FolioDetail } from '@/components/hotel/checkout/ReceiptModal';
+import { esc } from '@/lib/print-html';
 
 interface BookingDetailModalProps {
   isOpen: boolean;
@@ -63,7 +64,7 @@ export default function BookingDetailModal({
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Booking Confirmation Voucher - ${res.bookingNo}</title>
+          <title>Booking Confirmation Voucher - ${esc(res.bookingNo)}</title>
           <style>
             body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 25px; color: #1e293b; }
             .header { display: flex; justify-content: space-between; border-bottom: 2px solid #e2e8f0; padding-bottom: 15px; margin-bottom: 20px; }
@@ -81,47 +82,47 @@ export default function BookingDetailModal({
         <body>
           <div class="header">
             <div>
-              <div class="title">${property?.name || 'HOTEL RESERVATION'}</div>
-              <div class="subtitle">${property?.address || ''} ${property?.phone ? '· ' + property.phone : ''}</div>
+              <div class="title">${esc(property?.name || 'HOTEL RESERVATION')}</div>
+              <div class="subtitle">${esc(property?.address || '')} ${esc(property?.phone ? '· ' + property.phone : '')}</div>
             </div>
             <div style="text-align: right;">
               <div style="font-weight: 800; font-size: 16px; color: #6366f1;">STAY VOUCHER</div>
-              <div style="font-size: 12px; font-weight: 700;">#${res.bookingNo}</div>
-              <div style="font-size: 11px; color: #64748b;">Folio: ${folio.folioNo}</div>
+              <div style="font-size: 12px; font-weight: 700;">#${esc(res.bookingNo)}</div>
+              <div style="font-size: 11px; color: #64748b;">Folio: ${esc(folio.folioNo)}</div>
             </div>
           </div>
 
           <div class="section">
             <div class="section-title">Guest Details</div>
             <div class="grid">
-              <div><div class="label">Guest Name</div><div class="value">${guest.firstName} ${guest.lastName || ''}</div></div>
-              <div><div class="label">Mobile Number</div><div class="value">${guest.mobile || '—'}</div></div>
-              <div><div class="label">Email Address</div><div class="value">${guest.email || '—'}</div></div>
-              <div><div class="label">Company / GSTIN</div><div class="value">${res.companyName || guest.companyName || '—'} ${res.gstNumber || guest.gstNumber ? `(${res.gstNumber || guest.gstNumber})` : ''}</div></div>
+              <div><div class="label">Guest Name</div><div class="value">${esc(guest.firstName)} ${esc(guest.lastName || '')}</div></div>
+              <div><div class="label">Mobile Number</div><div class="value">${esc(guest.mobile || '—')}</div></div>
+              <div><div class="label">Email Address</div><div class="value">${esc(guest.email || '—')}</div></div>
+              <div><div class="label">Company / GSTIN</div><div class="value">${esc(res.companyName || guest.companyName || '—')} ${esc(res.gstNumber || guest.gstNumber ? `(${res.gstNumber || guest.gstNumber})` : '')}</div></div>
             </div>
           </div>
 
           <div class="section">
             <div class="section-title">Room & Stay Details</div>
             <div class="grid">
-              <div><div class="label">Assigned Room</div><div class="value">Room ${room?.roomNumber || '—'} (${res.roomType?.name || 'Standard'})</div></div>
-              <div><div class="label">Stay Duration</div><div class="value">${nights} Night(s)</div></div>
+              <div><div class="label">Assigned Room</div><div class="value">Room ${esc(room?.roomNumber || '—')} (${esc(res.roomType?.name || 'Standard')})</div></div>
+              <div><div class="label">Stay Duration</div><div class="value">${esc(nights)} Night(s)</div></div>
               <div><div class="label">Check-in Date</div><div class="value">${new Date(res.arrivalDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div></div>
               <div><div class="label">Check-out Date</div><div class="value">${new Date(res.departureDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div></div>
-              <div><div class="label">Occupancy</div><div class="value">${res.adults} Adults, ${res.children} Children</div></div>
-              <div><div class="label">Booking Status</div><div class="value">${activeCheckIn?.status || 'CHECKED_IN'}</div></div>
+              <div><div class="label">Occupancy</div><div class="value">${esc(res.adults)} Adults, ${esc(res.children)} Children</div></div>
+              <div><div class="label">Booking Status</div><div class="value">${esc(activeCheckIn?.status || 'CHECKED_IN')}</div></div>
             </div>
           </div>
 
           <div class="section">
             <div class="section-title">Billing Breakdown</div>
             <div class="grid" style="margin-bottom: 12px;">
-              <div><div class="label">Room Charges</div><div class="value">${fmt(folio.totalCharges)}</div></div>
-              <div><div class="label">Advance / Total Payments</div><div class="value" style="color: #16a34a;">${fmt(folio.totalPayments)}</div></div>
+              <div><div class="label">Room Charges</div><div class="value">${esc(fmt(folio.totalCharges))}</div></div>
+              <div><div class="label">Advance / Total Payments</div><div class="value" style="color: #16a34a;">${esc(fmt(folio.totalPayments))}</div></div>
             </div>
             <div class="total-box">
               <span>Closing Balance Due:</span>
-              <span style="color: ${folio.closingBalance > 0 ? '#dc2626' : '#16a34a'};">${fmt(folio.closingBalance)}</span>
+              <span style="color: ${folio.closingBalance > 0 ? '#dc2626' : '#16a34a'};">${esc(fmt(folio.closingBalance))}</span>
             </div>
           </div>
 

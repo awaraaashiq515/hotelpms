@@ -1,5 +1,6 @@
 'use client';
 
+import { cartTax as billTax } from '@/lib/hotel/fnb-tax';
 import { billFetch } from '@/lib/bill-request';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -1003,7 +1004,8 @@ export default function TabletPage({ params }: { params: Promise<{ id: string }>
 
   const cartTax = useMemo(() => {
     if (isOrderComplimentary) return 0;
-    const inCartTax = cart.reduce((total, item) => total + (item.sellingPrice * item.quantity * 0.05), 0);
+    // Tax to add on top of the shown prices: nothing for tax-inclusive, exempt and liquor items
+    const inCartTax = billTax(cart).total - cart.reduce((total, item) => total + item.sellingPrice * item.quantity, 0);
     const orderedTax = activeOrder?.taxAmount || 0;
     return inCartTax + orderedTax;
   }, [cart, activeOrder, isOrderComplimentary]);

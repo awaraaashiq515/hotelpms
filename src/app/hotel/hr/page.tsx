@@ -212,7 +212,7 @@ export default function HRPage() {
             <Plus size={12} /> Apply Leave
           </button>
           <Link
-            href="/hotel/staff-members"
+            href="/hotel/staff"
             className="flex items-center gap-1.5 h-9 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-black uppercase tracking-wider transition-colors border border-white/5"
           >
             Manage Staff

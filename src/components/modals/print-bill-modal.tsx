@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { X, Printer, FileText, Receipt } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { toast } from 'sonner';
+import { esc } from '@/lib/print-html';
 
 export interface PrintBillModalProps {
   bill: any;
@@ -79,7 +80,7 @@ export const PrintBillModal: React.FC<PrintBillModalProps> = ({ bill, onClose })
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Invoice - ${bill.orderNo}</title>
+          <title>Invoice - ${esc(bill.orderNo)}</title>
           <style>
             ${pageCss}
             * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -108,10 +109,10 @@ export const PrintBillModal: React.FC<PrintBillModalProps> = ({ bill, onClose })
         </head>
         <body onload="window.print(); setTimeout(() => window.close(), 1000);">
           <div class="text-center font-bold">
-            <h1 style="font-size: 24px; margin-bottom: 1mm; letter-spacing: -0.5px;">${bill.property?.name || 'POS RESTAURANT'}</h1>
-            ${bill.property?.address ? `<p style="font-size: 10px; margin-bottom: 1mm; font-weight: normal;">${bill.property.address}</p>` : '<p style="font-size: 10px; margin-bottom: 1mm; font-weight: normal;">Premium Dining Experience</p>'}
-            ${bill.property?.phone ? `<p style="font-size: 11px;">PH: ${bill.property.phone}</p>` : ''}
-            ${(bill.property?.gstNo || bill.property?.taxDetails) ? `<p style="font-size: 11px; border: 1px solid #000; display: inline-block; padding: 0.5mm 3mm; margin-top: 2mm;">GSTIN: ${bill.property.gstNo || bill.property.taxDetails}</p>` : ''}
+            <h1 style="font-size: 24px; margin-bottom: 1mm; letter-spacing: -0.5px;">${esc(bill.property?.name || 'POS RESTAURANT')}</h1>
+            ${bill.property?.address ? `<p style="font-size: 10px; margin-bottom: 1mm; font-weight: normal;">${esc(bill.property.address)}</p>` : '<p style="font-size: 10px; margin-bottom: 1mm; font-weight: normal;">Premium Dining Experience</p>'}
+            ${bill.property?.phone ? `<p style="font-size: 11px;">PH: ${esc(bill.property.phone)}</p>` : ''}
+            ${(bill.property?.gstNo || bill.property?.taxDetails) ? `<p style="font-size: 11px; border: 1px solid #000; display: inline-block; padding: 0.5mm 3mm; margin-top: 2mm;">GSTIN: ${esc(bill.property.gstNo || bill.property.taxDetails)}</p>` : ''}
           </div>
 
           <div class="double-line" style="margin-top: 6mm;"></div>
@@ -119,10 +120,10 @@ export const PrintBillModal: React.FC<PrintBillModalProps> = ({ bill, onClose })
           <div class="double-line" style="margin-bottom: 6mm;"></div>
 
           <div class="font-bold uppercase" style="font-size: 11px;">
-            <div class="total-row"><span>BILL NO:</span> <span>${bill.orderNo}</span></div>
+            <div class="total-row"><span>BILL NO:</span> <span>${esc(bill.orderNo)}</span></div>
             <div class="total-row"><span>DATE:</span> <span>${new Date(bill.createdAt || Date.now()).toLocaleDateString('en-IN')}</span></div>
             <div class="total-row"><span>TIME:</span> <span>${new Date(bill.createdAt || Date.now()).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span></div>
-            <div class="total-row"><span>TABLE:</span> <span style="font-size: 16px;">${bill.tableNo || 'WALK-IN'}</span></div>
+            <div class="total-row"><span>TABLE:</span> <span style="font-size: 16px;">${esc(bill.tableNo || 'WALK-IN')}</span></div>
           </div>
 
           <div class="dashed-line" style="margin: 5mm 0;"></div>
@@ -138,10 +139,10 @@ export const PrintBillModal: React.FC<PrintBillModalProps> = ({ bill, onClose })
             <tbody>
               ${(bill.items || []).map((item: any) => `
                 <tr>
-                  <td>${item.quantity || 0}</td>
+                  <td>${esc(item.quantity || 0)}</td>
                   <td class="uppercase">
-                    ${item.product?.name || item.itemName || 'Unknown Item'}
-                    ${item.product?.hsnCode ? `<br/><span style="font-size: 8px; font-weight: normal;">HSN: ${item.product.hsnCode}</span>` : ''}
+                    ${esc(item.product?.name || item.itemName || 'Unknown Item')}
+                    ${item.product?.hsnCode ? `<br/><span style="font-size: 8px; font-weight: normal;">HSN: ${esc(item.product.hsnCode)}</span>` : ''}
                   </td>
                   <td class="text-right">₹${(Number(item.totalAmount) || (Number(item.quantity) * Number(item.unitPrice)) || 0).toFixed(2)}</td>
                 </tr>

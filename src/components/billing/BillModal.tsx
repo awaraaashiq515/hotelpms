@@ -15,6 +15,7 @@ import {
   MessageCircle, Gift, Tag, Save
 } from 'lucide-react';
 import { printerService } from '@/lib/printer-service';
+import { esc } from '@/lib/print-html';
 
 export interface BillData {
   orderNo: string;
@@ -567,7 +568,7 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Invoice - ${bill.orderNo}</title>
+          <title>Invoice - ${esc(bill.orderNo)}</title>
           <style>
             @page { size: 80mm auto; margin: 0; }
             * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -598,14 +599,14 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
         </head>
         <body onload="window.print(); setTimeout(() => window.close(), 1000);">
           <div class="text-center font-bold">
-            <h1 style="font-size: 20px; margin-bottom: 1mm;">${property?.name || 'POS RESTAURANT'}</h1>
-            ${property?.address ? `<p style="font-size: 9px; font-weight: normal; margin-bottom: 0.5mm;">${property.address}</p>` : ''}
-            ${property?.phone ? `<p style="font-size: 9px; font-weight: normal; margin-bottom: 0.5mm;">PH: ${property.phone}</p>` : ''}
-            ${property?.taxDetails ? `<p style="font-size: 9px; font-weight: 900; margin-bottom: 1mm;">GSTIN: ${property.taxDetails}</p>` : ''}
-            <p style="font-size: 10px; margin-top: 1mm;">${(() => {
+            <h1 style="font-size: 20px; margin-bottom: 1mm;">${esc(property?.name || 'POS RESTAURANT')}</h1>
+            ${property?.address ? `<p style="font-size: 9px; font-weight: normal; margin-bottom: 0.5mm;">${esc(property.address)}</p>` : ''}
+            ${property?.phone ? `<p style="font-size: 9px; font-weight: normal; margin-bottom: 0.5mm;">PH: ${esc(property.phone)}</p>` : ''}
+            ${property?.taxDetails ? `<p style="font-size: 9px; font-weight: 900; margin-bottom: 1mm;">GSTIN: ${esc(property.taxDetails)}</p>` : ''}
+            <p style="font-size: 10px; margin-top: 1mm;">${esc((() => {
               const d = bill.createdAt ? new Date(bill.createdAt) : new Date();
               return format(isValid(d) ? d : new Date(), 'dd/MM/yyyy HH:mm');
-            })()}</p>
+            })())}</p>
           </div>
 
           <div class="double-line" style="margin-top: 4mm;"></div>
@@ -613,8 +614,8 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
           <div class="double-line" style="margin-bottom: 4mm;"></div>
 
           <div class="font-bold uppercase" style="font-size: 10px;">
-            <div class="total-row"><span>BILL NO:</span> <span>${bill.orderNo}</span></div>
-            <div class="total-row"><span>TABLE:</span> <span style="font-size: 14px;">${bill.tableNo || 'WALK-IN'}</span></div>
+            <div class="total-row"><span>BILL NO:</span> <span>${esc(bill.orderNo)}</span></div>
+            <div class="total-row"><span>TABLE:</span> <span style="font-size: 14px;">${esc(bill.tableNo || 'WALK-IN')}</span></div>
           </div>
 
           <div class="dashed-line" style="margin: 3mm 0;"></div>
@@ -630,11 +631,11 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
             <tbody>
               ${bill.items.filter((item: any) => item.quantity > 0).map((item: any) => `
                 <tr>
-                  <td>${item.quantity}</td>
+                  <td>${esc(item.quantity)}</td>
                   <td class="uppercase">
-                    ${item.name}
-                    ${item.replacedFrom ? `<br/><span style="font-size: 8px; color: #555;">(Replaced from: ${item.replacedFrom})</span>` : ''}
-                    ${item.hsnCode ? `<br/><span class="hsn">HSN: ${item.hsnCode}</span>` : ''}
+                    ${esc(item.name)}
+                    ${item.replacedFrom ? `<br/><span style="font-size: 8px; color: #555;">(Replaced from: ${esc(item.replacedFrom)})</span>` : ''}
+                    ${item.hsnCode ? `<br/><span class="hsn">HSN: ${esc(item.hsnCode)}</span>` : ''}
                   </td>
                   <td class="text-right">₹${(item.quantity * (item.price || 0)).toFixed(2)}</td>
                 </tr>
@@ -648,9 +649,9 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
             <div class="total-row"><span>SUB-TOTAL:</span> <span>₹${subtotalAmt.toFixed(2)}</span></div>
             ${membershipDiscountAmt > 0 ? `<div class="total-row" style="color: #000;"><span>MEMBERSHIP DISCOUNT:</span> <span>-₹${membershipDiscountAmt.toFixed(2)}</span></div>` : ''}
             ${manualDiscountAmt > 0 ? `<div class="total-row" style="color: #000;"><span>DISCOUNT:</span> <span>-₹${manualDiscountAmt.toFixed(2)}</span></div>` : ''}
-            ${couponDiscountAmt > 0 ? `<div class="total-row" style="color: #000;"><span>COUPON (${appliedCoupon?.code}):</span> <span>-₹${couponDiscountAmt.toFixed(2)}</span></div>` : ''}
-            ${loyaltyDiscountAmt > 0 ? `<div class="total-row" style="color: #000;"><span>LOYALTY DISCOUNT (${redeemPointsInput} PTS):</span> <span>-₹${loyaltyDiscountAmt.toFixed(2)}</span></div>` : ''}
-            <div class="total-row"><span>${bill.taxLabel || 'TAX'}:</span> <span>₹${taxAmt.toFixed(2)}</span></div>
+            ${couponDiscountAmt > 0 ? `<div class="total-row" style="color: #000;"><span>COUPON (${esc(appliedCoupon?.code)}):</span> <span>-₹${couponDiscountAmt.toFixed(2)}</span></div>` : ''}
+            ${loyaltyDiscountAmt > 0 ? `<div class="total-row" style="color: #000;"><span>LOYALTY DISCOUNT (${esc(redeemPointsInput)} PTS):</span> <span>-₹${loyaltyDiscountAmt.toFixed(2)}</span></div>` : ''}
+            <div class="total-row"><span>${esc(bill.taxLabel || 'TAX')}:</span> <span>₹${taxAmt.toFixed(2)}</span></div>
             <div class="total-row" style="font-size: 8px; opacity: 0.6;"><span>(GST Breakdown)</span></div>
           </div>
 
