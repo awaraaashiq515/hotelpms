@@ -3,8 +3,9 @@ import { prisma } from '@/lib/prisma'
 import { secureJson } from '@/lib/secure-json'
 import bcrypt from 'bcryptjs'
 import { signWTToken } from '@/lib/walkie-talkie-auth'
+import { limitLogin } from '@/lib/login-limit'
 
-export async function POST(request: NextRequest) {
+async function signIn(request: NextRequest) {
   try {
     const { username, password, propertyCode } = await request.json()
 
@@ -59,3 +60,5 @@ export async function POST(request: NextRequest) {
     return secureJson({ message: 'Internal server error.' }, { status: 500 })
   }
 }
+
+export const POST = limitLogin('housekeeper/login', (b) => b.username, signIn)

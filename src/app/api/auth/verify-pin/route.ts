@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { prisma } from '@/lib/prisma';
+import { hit, reset } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
@@ -21,6 +22,9 @@ export async function POST(req: NextRequest) {
       return apiError('No property associated with this session. Cannot verify terminal PIN.', 400);
     }
 
+    const tries = `terminal-pin:${session.user.id}`;
+    if (!hit(tries, 10, 10 * 60_000).allowed) return apiError(new Error('Too many wrong PINs. Please wait 10 minutes.'), 429);
+
     const property = await prisma.property.findUnique({
       where: { id: propertyId }
     });
@@ -32,6 +36,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (property.posTerminalPin === pin) {
+      reset(tries);
       return apiResponse({ verified: true }, 'Terminal Unlocked');
     } else {
       return apiError('Invalid Terminal PIN', 403);

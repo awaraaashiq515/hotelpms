@@ -2,6 +2,7 @@ import { jwtVerify, SignJWT } from 'jose'
 import { cookies, headers } from 'next/headers'
 
 import { getJwtKey } from '@/lib/jwt-secret'
+import { isLoginPayload } from '@/lib/session-payload'
 
 /**
  * Converts any string to a URL-safe slug.
@@ -77,7 +78,7 @@ export async function getSession() {
       
       // Try decrypting as standard session payload first
       const sessionPayload = await decrypt(token)
-      if (sessionPayload && sessionPayload.id) {
+      if (isLoginPayload(sessionPayload)) {
         return sessionPayload as SessionPayload
       }
 
@@ -117,7 +118,8 @@ export async function getSession() {
 
   if (sessionCookie) {
     const payload = await decrypt(sessionCookie)
-    if (payload) return payload as SessionPayload
+    // A valid signature is not enough: other tokens (captcha, guest portal...) use the same key.
+    if (isLoginPayload(payload)) return payload as SessionPayload
   }
 
   return null

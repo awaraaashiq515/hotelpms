@@ -4,8 +4,9 @@ import { signWTToken } from '@/lib/walkie-talkie-auth'
 import { encrypt, getSession, slugify } from '@/lib/session'
 import { cookies } from 'next/headers'
 import bcrypt from 'bcryptjs'
+import { limitLogin } from '@/lib/login-limit'
 
-export async function POST(request: Request) {
+async function signIn(request: Request) {
   try {
     const body = await request.json()
     const { username, password, propertyCode, userId, fromMainSession } = body
@@ -222,3 +223,5 @@ export async function POST(request: Request) {
     return secureJson({ message: 'Internal server error.', error: error.message }, { status: 500 })
   }
 }
+
+export const POST = limitLogin('walkie-talkie/staff-login', (b) => b.username || (b.fromMainSession && b.userId), signIn)

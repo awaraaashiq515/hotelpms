@@ -3,9 +3,10 @@ import { prisma } from '@/lib/prisma';
 import { SignJWT } from 'jose';
 import bcrypt from 'bcryptjs';
 import { getJwtKey } from '@/lib/jwt-secret';
+import { limitLogin } from '@/lib/login-limit';
 
 
-export async function POST(request: NextRequest) {
+async function signIn(request: NextRequest) {
   try {
     const { email, password } = await request.json();
 
@@ -55,3 +56,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, message: error.message || 'Server error' }, { status: 500 });
   }
 }
+
+export const POST = limitLogin('singer/auth', (b) => b.email, signIn)

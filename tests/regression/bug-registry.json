@@ -1121,5 +1121,269 @@
     "tests": [
       "tests/unit/website-and-agent-auth.spec.ts"
     ]
+  },
+  {
+    "id": "AUD-PMS-01",
+    "severity": "High",
+    "module": "Hotel stay and billing",
+    "title": "Five checkout presses give one invoice and one payment",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-PMS-02",
+    "severity": "High",
+    "module": "Hotel stay and billing",
+    "title": "A booking of two rooms: rent once, both rooms kept, one invoice when the last room leaves",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-PMS-03",
+    "severity": "High",
+    "module": "Hotel stay and billing",
+    "title": "Cancelled bookings cannot be checked in; one room takes one guest at a time",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-PMS-04",
+    "severity": "High",
+    "module": "Hotel stay and billing",
+    "title": "\"book and check in now\" puts rent and advance on the bill",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-PMS-05",
+    "severity": "High",
+    "module": "Hotel stay and billing",
+    "title": "Eight desks booking one room for the same nights: one booking",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-PMS-06",
+    "severity": "High",
+    "module": "Hotel stay and billing",
+    "title": "A checked-in guest can sign in to the Wi-Fi with the password of the stay",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-POS-01",
+    "severity": "High",
+    "module": "Restaurant POS",
+    "title": "Settle pressed five times: one invoice, right total, number within 16 characters",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-POS-02",
+    "severity": "High",
+    "module": "Restaurant POS",
+    "title": "Ten bills at once get ten consecutive numbers",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-POS-03",
+    "severity": "High",
+    "module": "Restaurant POS",
+    "title": "The cashier and the guest cannot change menu prices; bad quantities are refused",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-POS-04",
+    "severity": "High",
+    "module": "Restaurant POS",
+    "title": "An offline bill sent by two replayers at once is booked once",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-POS-05",
+    "severity": "High",
+    "module": "Restaurant POS",
+    "title": "Card money goes to the bank account, cash to the cash box",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-POS-06",
+    "severity": "High",
+    "module": "Restaurant POS",
+    "title": "Five refund presses pay back once; a waiter cannot refund",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-REP-01",
+    "severity": "High",
+    "module": "Reports",
+    "title": "Food on a room bill is counted once in sales and tax",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-SEC-01",
+    "severity": "Critical",
+    "module": "Access and sign-in",
+    "title": "Nobody can give a role above their own, or in another hotel",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-SEC-02",
+    "severity": "High",
+    "module": "Access and sign-in",
+    "title": "One hotel cannot read or change another hotel",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-SEC-03",
+    "severity": "High",
+    "module": "Access and sign-in",
+    "title": "Staff lists never contain password, 2FA or PIN data",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-SEC-04",
+    "severity": "Critical",
+    "module": "Access and sign-in",
+    "title": "The rider service never acts on an id sent by the phone, and never returns secrets",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-SEC-05",
+    "severity": "High",
+    "module": "Access and sign-in",
+    "title": "A signed-in rider delivers an order of their own company once, with a GST bill",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-SEC-06",
+    "severity": "High",
+    "module": "Access and sign-in",
+    "title": "Backups, cash hand-overs, captain screen and Wi-Fi settings stay inside the hotel",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-SEC-07",
+    "severity": "Critical",
+    "module": "Access and sign-in",
+    "title": "Only a login token is a login: captcha, guest and driver tokens are refused",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22-login.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-SEC-08",
+    "severity": "High",
+    "module": "Access and sign-in",
+    "title": "The two-step code works only after the password",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22-login.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-SEC-09",
+    "severity": "High",
+    "module": "Access and sign-in",
+    "title": "Password and PIN guessing is stopped, and a right password is never counted",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22-login.spec.ts"
+    ]
   }
 ]

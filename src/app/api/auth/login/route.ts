@@ -5,6 +5,8 @@ import { comparePassword } from '@/lib/auth'
 import { apiError, apiResponse } from '@/lib/api-utils'
 import { encrypt, decrypt, SessionPayload, slugify } from '@/lib/session'
 import { cookies } from 'next/headers'
+import { pendingTwoFactor } from '@/lib/two-factor-pending'
+import { limitLogin } from '@/lib/login-limit'
 
 const loginSchema = z.object({
   email: z.string().min(1, 'Email, Agent Code or Phone is required'),
@@ -13,7 +15,7 @@ const loginSchema = z.object({
   captchaToken: z.string().optional().nullable(),
 })
 
-export async function POST(request: NextRequest) {
+async function signIn(request: NextRequest) {
   try {
     const body = await request.json()
     const { email, password, captchaText, captchaToken } = loginSchema.parse(body)
@@ -31,7 +33,7 @@ export async function POST(request: NextRequest) {
 
     try {
       const decodedCaptcha = await decrypt(captchaCookie) as any
-      if (!captchaText || decodedCaptcha.text !== captchaText.toLowerCase()) {
+      if (!captchaText || !decodedCaptcha?.text || decodedCaptcha.text !== captchaText.toLowerCase()) {
         return apiError(new Error('Invalid captcha code. Please try again.'), 400)
       }
       // Clear the captcha cookie after use
@@ -225,7 +227,8 @@ export async function POST(request: NextRequest) {
     // 3. Check for 2FA
     if (user.twoFactorEnabled) {
       return apiResponse(
-        { twoFactorRequired: true, userId: user.id },
+        // Signed proof that the password step was passed; the page sends it back with the code.
+        { twoFactorRequired: true, userId: await pendingTwoFactor(user.id) },
         'Two-factor authentication required'
       )
     }
@@ -334,7 +337,7 @@ export async function POST(request: NextRequest) {
     })
 
     // 8. Return sanitized user
-    const { passwordHash, ...safeUser } = user
+    const { passwordHash, twoFactorSecret, twoFactorBackupCodes, posPin, ...safeUser } = user as any
 
     return apiResponse(
       {
@@ -355,3 +358,5 @@ export async function POST(request: NextRequest) {
     return apiError(error)
   }
 }
+
+export const POST = limitLogin('auth/login', (b) => b.email, signIn)

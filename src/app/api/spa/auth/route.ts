@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { signSpaToken, SPA_COOKIE } from '@/lib/spa-auth';
+import { limitLogin } from '@/lib/login-limit';
 
 // POST /api/spa/auth — Email & Password login for Spa Owner
-export async function POST(req: NextRequest) {
+async function signIn(req: NextRequest) {
   try {
     const body = await req.json();
     const { email, password } = body;
@@ -76,3 +77,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = limitLogin('spa/auth', (b) => b.email, signIn)
