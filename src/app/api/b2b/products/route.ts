@@ -1,4 +1,7 @@
 import { getSession } from '@/lib/session';
+import { assertCanEditSupplier } from '@/lib/record-access';
+import { PropertyAccessError } from '@/lib/property-access';
+import { apiError } from '@/lib/api-utils';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
@@ -39,6 +42,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
+    await assertCanEditSupplier(__session, supplierId);
     const product = await prisma.b2BProduct.create({
       data: {
         supplierId,
@@ -58,6 +62,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json(product);
   } catch (error) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('Create B2B Product Error:', error);
     return NextResponse.json({ error: 'Failed to create product' }, { status: 500 });
   }
@@ -75,6 +80,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'Product ID is required' }, { status: 400 });
     }
 
+    await assertCanEditSupplier(__session, (await prisma.b2BProduct.findUnique({ where: { id }, select: { supplierId: true } }))?.supplierId);
     const product = await prisma.b2BProduct.update({
       where: { id },
       data: {
@@ -94,6 +100,7 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json(product);
   } catch (error) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('Update B2B Product Error:', error);
     return NextResponse.json({ error: 'Failed to update product' }, { status: 500 });
   }
@@ -111,12 +118,14 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Product ID is required' }, { status: 400 });
     }
 
+    await assertCanEditSupplier(__session, (await prisma.b2BProduct.findUnique({ where: { id }, select: { supplierId: true } }))?.supplierId);
     await prisma.b2BProduct.delete({
       where: { id }
     });
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('Delete B2B Product Error:', error);
     return NextResponse.json({ error: 'Failed to delete product' }, { status: 500 });
   }

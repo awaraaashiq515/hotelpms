@@ -1,4 +1,7 @@
 import { getSession } from '@/lib/session';
+import { assertCanEditSupplier } from '@/lib/record-access';
+import { PropertyAccessError } from '@/lib/property-access';
+import { apiError } from '@/lib/api-utils';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
@@ -38,6 +41,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'Supplier ID is required' }, { status: 400 });
     }
 
+    await assertCanEditSupplier(__session, id);
     const updatedSupplier = await prisma.b2BSupplier.update({
       where: { id },
       data: {
@@ -52,6 +56,7 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json(updatedSupplier);
   } catch (error) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('Update B2B Supplier Error:', error);
     return NextResponse.json({ error: 'Failed to update supplier profile' }, { status: 500 });
   }

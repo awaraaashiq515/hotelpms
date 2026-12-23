@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getSession } from '@/lib/session';
 import { prisma } from '@/lib/prisma';
 
 // GET: Singer ka full public profile — hotel side ke liye
-// No strict session check - hotel layout already protects the route
+// The page layout does not protect the API, and this holds phone, email and GST details
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ singerId: string }> }
 ) {
   try {
+    if (!(await getSession())) return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
     const { singerId } = await params;
 
     const singer = await prisma.singer.findUnique({

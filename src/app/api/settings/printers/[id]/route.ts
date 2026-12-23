@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
+import { PropertyAccessError } from '@/lib/property-access';
+import { apiError } from '@/lib/api-utils';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 
@@ -14,6 +17,9 @@ export async function PATCH(
     }
     const body = await req.json();
     
+    await assertOwnsRecord(session, 'printer', id, 'Printer not found');
+    delete body.id;
+    delete body.propertyId;
     // Check if printer exists
     const existingPrinter = await prisma.printer.findUnique({
       where: { id }
@@ -59,6 +65,7 @@ export async function PATCH(
 
     return NextResponse.json(updatedPrinter);
   } catch (error: any) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('Printer PATCH Error:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
@@ -74,12 +81,14 @@ export async function DELETE(
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    await assertOwnsRecord(session, 'printer', id, 'Printer not found');
     await prisma.printer.delete({
       where: { id },
     });
 
     return NextResponse.json({ success: true });
   } catch (error: any) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('Printer DELETE Error:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

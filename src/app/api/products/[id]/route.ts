@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -12,6 +13,7 @@ export async function GET(
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
+    await assertOwnsRecord(session, 'product', id, 'Product not found');
     const product = await prisma.product.findUnique({
       where: { id },
       include: { 
@@ -69,6 +71,7 @@ export async function PUT(
     // Use transaction to sync variants
     const product = await prisma.$transaction(async (tx: any) => {
       // 1. Delete existing variants
+      await assertOwnsRecord(session, 'product', id, 'Product not found');
       await tx.productVariant.deleteMany({
         where: { productId: id }
       });
@@ -144,6 +147,7 @@ export async function DELETE(
       );
     }
 
+    await assertOwnsRecord(session, 'product', id, 'Product not found');
     await prisma.product.delete({
       where: { id },
     });

@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server'
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
 import { getSession } from '@/lib/session'
@@ -23,6 +24,8 @@ export async function POST(
     const body = await request.json()
     const { productId, quantity, notes, unitPrice } = addItemSchema.parse(body)
 
+    await assertOwnsRecord(session, 'kotTicket', kotId, 'KOT not found');
+    await assertOwnsRecord(session, 'product', productId, 'Product not found');
     const result = await prisma.$transaction(async (tx: any) => {
       // Fetch the KOT with its parent order
       const kot = await tx.kotTicket.findUnique({

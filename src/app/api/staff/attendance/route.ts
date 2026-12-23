@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { apiError, apiResponse } from '@/lib/api-utils';
@@ -14,6 +15,8 @@ export async function POST(request: NextRequest) {
 
     if (!targetId) return apiError(new Error('Staff ID is required'), 400);
 
+    await assertOwnsRecord(session, 'staffMember', targetId, 'Employee not found');
+    await assertOwnsRecord(session, 'user', targetId, 'Employee not found');
     // 1. Determine if targetId is a User or a StaffMember
     const isStaffMember = await prisma.staffMember.findUnique({ where: { id: targetId } });
     const isUser = !isStaffMember ? await prisma.user.findUnique({ where: { id: targetId } }) : null;

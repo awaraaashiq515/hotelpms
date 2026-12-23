@@ -1,4 +1,6 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
+import { sameOrganization } from '@/lib/staff-scope';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -21,6 +23,8 @@ export async function POST(request: NextRequest) {
     const targetDayEnd = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 23, 59, 59);
 
     // Fetch room type & property
+    await assertOwnsRecord(session, 'roomType', roomTypeId === 'all' ? null : roomTypeId, 'Room type not found');
+    if (propertyId && !(await sameOrganization(session, propertyId))) return apiError(new Error('Property not found'), 404);
     let roomType = null;
     if (roomTypeId && roomTypeId !== 'all') {
       roomType = await prisma.roomType.findUnique({

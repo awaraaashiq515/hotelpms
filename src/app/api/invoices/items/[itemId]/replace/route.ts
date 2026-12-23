@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -15,6 +16,8 @@ export async function POST(
     const body = await request.json();
     const { reason, replacementProductId, replacementQty } = body;
 
+    await assertOwnsRecord(session, 'invoiceItem', itemId, 'Item not found');
+    await assertOwnsRecord(session, 'product', replacementProductId, 'Product not found');
     const result = await prisma.$transaction(async (tx: any) => {
       const item = await tx.invoiceItem.findUnique({
         where: { id: itemId },

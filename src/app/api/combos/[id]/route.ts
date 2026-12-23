@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -12,6 +13,7 @@ export async function GET(
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
+    await assertOwnsRecord(session, 'combo', id, 'Combo not found');
     const combo = await prisma.combo.findUnique({
       where: { id: id },
       include: {
@@ -44,6 +46,7 @@ export async function PUT(
     const { name, description, price, isActive, items, image } = body;
 
     // First delete existing items
+    await assertOwnsRecord(session, 'combo', id, 'Combo not found');
     await prisma.comboItem.deleteMany({
       where: { comboId: id }
     });
@@ -87,6 +90,7 @@ export async function DELETE(
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
+    await assertOwnsRecord(session, 'combo', id, 'Combo not found');
     await prisma.combo.delete({
       where: { id: id }
     });

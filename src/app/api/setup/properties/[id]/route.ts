@@ -2,7 +2,8 @@ import { NextRequest } from 'next/server';
 import { parseTaxDetails } from '@/lib/hotel/specified-premises';
 import { forgetSpecifiedPremises } from '@/lib/hotel/fnb-tax-server';
 import { prisma } from '@/lib/prisma';
-import { apiResponse, apiResponseWithSecrets, apiError } from '@/lib/api-utils';
+import { assertManager, assertOwnsRecord } from '@/lib/record-access';
+import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 
 export async function PUT(
@@ -12,19 +13,17 @@ export async function PUT(
   const { id } = await params;
   try {
     const session = await getSession();
-    console.log('--- Property Update Start ---');
-    console.log('Session PropertyID:', session?.propertyId);
-    console.log('Target PropertyID [params.id]:', id);
 
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
-    // Restrict Settings to Owner / GM / Admins (H1, H10)
-    if (session.role === 'HOTEL_RECEPTIONIST') {
-      return apiError(new Error('Access Denied: Receptionist role is not authorized to edit Property Settings.'), 403);
-    }
-
+    // Settings are for the owner and managers of this hotel (H1, H10). Other staff may only pick
+    // the printer of the counter they work at. Never log the payload: it holds passwords.
+    await assertOwnsRecord(session, 'property', id, 'Property not found');
     const body = await request.json();
-    console.log('Incoming Payload:', body);
+    const onlyPrinter = Object.keys(body || {}).every((k) => ['thermalPrinterName', 'enableDirectPrinting'].includes(k));
+    if (!onlyPrinter || session.role === 'HOTEL_RECEPTIONIST') {
+      assertManager(session, 'Access Denied: only the owner or a manager can edit Property Settings.');
+    }
     const { name, brandName, logoUrl, city, state, country, address, phone, email, bookingEmail, gmailAppPassword, bookingEmailParserApiKey, starRating, hotelCategory, checkInTime, checkOutTime, taxDetails, posAutoLockTimeout, posLockScreenMessage, posLockScreenBgUrl, posTerminalPin, thermalPrinterName, enableDirectPrinting, restaurantPosEnabled, showRestaurantInQrMenu, barPosEnabled, showBarInQrMenu, cafePosEnabled, showCafeInQrMenu, deliveryEnabled, showDeliveryInQrMenu, upiId, upiName, upiLimit, upiId2, upiName2, upiLimit2, whatsAppEnabled, whatsAppProvider, metaAccessToken, metaPhoneId, metaVerifyToken, twilioAccountSid, twilioAuthToken, twilioFromNumber, whatsAppApiKey, whatsAppInstanceId, whatsAppTemplate, whatsAppWelcomeMessage, targetShiftHours, latitude, longitude, guestPortalEnabled, guestPortalPasswordMode, guestPortalDefaultPassword, hotelWifiName, hotelWifiPassword, breakfastTimings, poolTimings, gymTimings, checkoutPolicy, restaurantRoomChargingEnabled } = body;
     const isSuperAdmin = session.role === 'SUPER_ADMIN';
 
@@ -177,8 +176,6 @@ export async function PUT(
     if (upiLimit2 !== undefined) updateData.upiLimit2 = upiLimit2;
     if (targetShiftHours !== undefined) updateData.targetShiftHours = Number(targetShiftHours);
 
-    console.log('Processed Update Data:', updateData);
-
     if (Object.keys(updateData).length > 0) {
       await prisma.property.update({
         where: { id },
@@ -197,7 +194,7 @@ export async function PUT(
       (property as any).twilioFromNumber = null;
     }
 
-    return apiResponseWithSecrets(property, 'Branding settings updated successfully');
+    return apiResponse(property, 'Branding settings updated successfully');
   } catch (error: any) {
     console.error('Property update error [ID:', id, ']:', error);
     return apiError(error);
@@ -213,10 +210,8 @@ export async function GET(
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
-    // Restrict Settings to Owner / GM / Admins (H1, H10)
-    if (session.role === 'HOTEL_RECEPTIONIST') {
-      return apiError(new Error('Access Denied: Receptionist role is not authorized to edit Property Settings.'), 403);
-    }
+    await assertOwnsRecord(session, 'property', id, 'Property not found');
+    assertManager(session, 'Access Denied: only the owner or a manager can open Property Settings.');
 
     const property = await prisma.property.findUnique({
       where: { id },
@@ -234,7 +229,7 @@ export async function GET(
       (property as any).twilioFromNumber = null;
     }
 
-    return apiResponseWithSecrets(property);
+    return apiResponse(property);
   } catch (error) {
     return apiError(error);
   }

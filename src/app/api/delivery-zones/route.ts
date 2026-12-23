@@ -1,4 +1,6 @@
 import { NextRequest } from 'next/server';
+import { sameOrganization } from '@/lib/staff-scope';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -33,6 +35,7 @@ export async function POST(request: NextRequest) {
     const { id, ...data } = body;
 
     const propertyId = data.propertyId || session.propertyId;
+    if (propertyId && !(await sameOrganization(session, propertyId))) return apiError(new Error('Property not found'), 404);
     if (!propertyId) return apiError(new Error('propertyId required'), 400);
 
     if (id) {
@@ -91,9 +94,11 @@ export async function PUT(request: NextRequest) {
 
     // Handle rain override toggle specifically
     const updateData: any = { ...data };
+    delete updateData.propertyId;
     if (data.pincodes !== undefined) updateData.pincodes = JSON.stringify(data.pincodes);
     if (data.blackoutDates !== undefined) updateData.blackoutDates = JSON.stringify(data.blackoutDates);
 
+    await assertOwnsRecord(session, 'deliveryZone', id, 'Zone not found');
     const updated = await (prisma as any).deliveryZone.update({
       where: { id },
       data: updateData
@@ -115,6 +120,7 @@ export async function DELETE(request: NextRequest) {
     if (!id) return apiError(new Error('Zone id required'), 400);
 
     // Soft delete
+    await assertOwnsRecord(session, 'deliveryZone', id, 'Zone not found');
     await (prisma as any).deliveryZone.update({
       where: { id },
       data: { isActive: false }

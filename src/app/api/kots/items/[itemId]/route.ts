@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
+import { PropertyAccessError } from '@/lib/property-access';
+import { apiError } from '@/lib/api-utils';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 
@@ -14,6 +17,7 @@ export async function PATCH(
     const body = await request.json();
     const { status, remarks } = body;
 
+    await assertOwnsRecord(session, 'kotItem', itemId, 'KOT item not found');
     const oldKotItem = await (prisma as any).kotItem.findUnique({
       where: { id: itemId },
       include: { kot: true }
@@ -88,6 +92,7 @@ export async function PATCH(
 
     return NextResponse.json({ success: true, data: updatedItem });
   } catch (error: any) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('KOT Item Update Error:', error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

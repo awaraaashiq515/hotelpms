@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertCanEditSupplier } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -32,6 +33,7 @@ export async function POST(request: NextRequest) {
 
     if (!supplier) return apiError(new Error('Supplier not found'), 404);
 
+    if (!supplier.qrToken || regenerate) await assertCanEditSupplier(session, supplierId);
     // Only generate new token if: no token exists, or regenerate requested
     let token = supplier.qrToken;
     if (!token || regenerate) {
@@ -67,6 +69,7 @@ export async function PATCH(request: NextRequest) {
     const { supplierId, qrEnabled } = await request.json();
     if (!supplierId) return apiError(new Error('supplierId required'), 400);
 
+    await assertCanEditSupplier(session, supplierId);
     const updated = await prisma.b2BSupplier.update({
       where: { id: supplierId },
       data: { qrEnabled: Boolean(qrEnabled) },

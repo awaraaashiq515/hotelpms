@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -114,6 +115,7 @@ export async function PUT(request: NextRequest) {
 
     if (!id) return apiError(new Error('Task ID required'), 400);
 
+    await assertOwnsRecord(session, 'housekeepingTask', id, 'Task not found');
     const task = await prisma.housekeepingTask.update({
       where: { id },
       data: {

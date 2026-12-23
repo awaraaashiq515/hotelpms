@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { apiResponse, apiError } from "@/lib/api-utils";
@@ -16,6 +17,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       isActive, startDate, endDate, priority 
     } = body;
 
+    await assertOwnsRecord(session, 'offer', id, 'Offer not found');
+    await assertOwnsRecord(session, 'offer', nextOfferId, 'Offer not found');
     const updatedOffer = await prisma.offer.update({
       where: { id },
       data: {
@@ -49,6 +52,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const { id } = await params;
     
     // Check if offer is in use
+    await assertOwnsRecord(session, 'offer', id, 'Offer not found');
     const inUse = await prisma.driverOfferProgress.findFirst({
         where: { offerId: id }
     });

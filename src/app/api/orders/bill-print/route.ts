@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -19,6 +20,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 1. Find the active order for this table
+    await assertOwnsRecord(session, 'table', restaurantTableId, 'Table not found');
     const activeOrder = await (prisma as any).posOrder.findFirst({
       where: {
         deletedAt: null, 

@@ -1435,6 +1435,54 @@
     ]
   },
   {
+    "id": "AUD-SEC-11",
+    "severity": "Critical",
+    "module": "Access and sign-in",
+    "title": "A hotel cannot open, change or delete the menu, customers, bills, stock, staff or settings records of another hotel by their id",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22-records.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-SEC-12",
+    "severity": "Critical",
+    "module": "Access and sign-in",
+    "title": "Hotel settings (UPI id, passwords, PINs) are only for the owner and managers of that hotel, and saved passwords are never sent back",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22-records.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-SEC-13",
+    "severity": "High",
+    "module": "Access and sign-in",
+    "title": "Staff screens never receive the mailbox password, manager discount PIN or door lock keys",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22-records.spec.ts"
+    ]
+  },
+  {
+    "id": "AUD-SEC-14",
+    "severity": "High",
+    "module": "Access and sign-in",
+    "title": "Guest queries stay inside the hotel that recorded them; website leads are for the platform admin only",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22-records.spec.ts"
+    ]
+  },
+  {
     "id": "AUD-POS-07",
     "severity": "Medium",
     "module": "Restaurant POS",

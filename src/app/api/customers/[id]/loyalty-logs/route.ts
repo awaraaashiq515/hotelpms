@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -13,6 +14,7 @@ export async function GET(
 
     const { id } = await params;
 
+    await assertOwnsRecord(session, 'guest', id, 'Guest not found');
     const logs = await prisma.loyaltyLog.findMany({
       where: { guestId: id },
       orderBy: { createdAt: 'desc' },
@@ -40,6 +42,7 @@ export async function POST(
       return apiError(new Error('Invalid points value'), 400);
     }
 
+    await assertOwnsRecord(session, 'guest', id, 'Guest not found');
     const guest = await prisma.guest.findUnique({
       where: { id },
     });

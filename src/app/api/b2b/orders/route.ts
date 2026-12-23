@@ -1,4 +1,7 @@
+import { assertOrderParty } from '@/lib/record-access';
 import { guardSession } from '@/lib/api-guard';
+import { PropertyAccessError } from '@/lib/property-access';
+import { apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -250,6 +253,7 @@ export async function PATCH(request: Request) {
     }
 
     // Handle Restaurant rating and feedback submission
+    await assertOrderParty(__session, orderId);
     if (rating !== undefined) {
       const updatedOrder = await prisma.b2BOrder.update({
         where: { id: orderId },
@@ -289,6 +293,7 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json(updatedOrder);
   } catch (error) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('Update B2B Order Error:', error);
     return NextResponse.json({ error: 'Failed to update order' }, { status: 500 });
   }

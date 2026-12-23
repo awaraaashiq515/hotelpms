@@ -1,9 +1,13 @@
 import { NextRequest } from 'next/server';
+import { assertManager, assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 
 async function resolveHotelProperty(session: any, propertyIdParam?: string | null) {
+  if (propertyIdParam && !['all', 'null', 'undefined'].includes(propertyIdParam)) {
+    await assertOwnsRecord(session, 'property', propertyIdParam, 'Property not found');
+  }
   const propertyId = propertyIdParam || session.propertyId;
   let targetPropertyId = propertyId;
 
@@ -108,6 +112,7 @@ export async function DELETE(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const mode = searchParams.get('mode') || 'bookings'; // 'bookings' or 'all'
+    assertManager(session, 'Only the owner or a manager can delete data.');
     const targetPropertyId = await resolveHotelProperty(session, searchParams.get('propertyId'));
     const orgId = session.organizationId;
 

@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiError, apiResponse } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -13,6 +14,9 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const { action } = body;
+    for (const t of [body.tableId, body.fromTableId, body.toTableId]) await assertOwnsRecord(session, 'table', t, 'Table not found');
+    await assertOwnsRecord(session, 'posOrder', body.orderId, 'Order not found');
+    await assertOwnsRecord(session, 'user', body.userId, 'Waiter not found');
 
     if (action === 'ASSIGN_TABLE_WAITER') {
       const { tableId, userId, orderId } = body;

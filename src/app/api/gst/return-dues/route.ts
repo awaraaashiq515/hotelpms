@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -67,6 +68,7 @@ export async function PATCH(req: NextRequest) {
 
     if (!id) return apiError(new Error('id is required'), 400);
 
+    await assertOwnsRecord(session, 'gstReturnDue', id, 'Return not found');
     const due = await (prisma as any).gstReturnDue.update({
       where: { id },
       data: {
@@ -92,6 +94,7 @@ export async function DELETE(req: NextRequest) {
     const id = searchParams.get('id');
     if (!id) return apiError(new Error('id is required'), 400);
 
+    await assertOwnsRecord(session, 'gstReturnDue', id, 'Return not found');
     await (prisma as any).gstReturnDue.delete({ where: { id } });
     return apiResponse(null, 'GST return due date deleted');
   } catch (err) {

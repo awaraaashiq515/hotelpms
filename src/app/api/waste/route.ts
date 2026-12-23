@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { effectiveItemTax, NO_GST_TAX_TYPES } from '@/lib/hotel/fnb-tax';
 import { specifiedPremisesFor } from '@/lib/hotel/fnb-tax-server';
 import { prisma } from '@/lib/prisma';
@@ -88,6 +89,8 @@ export async function POST(request: NextRequest) {
       return apiError(new Error('Product name, quantity, and reason are required'), 400);
     }
 
+    await assertOwnsRecord(session, 'posOrderItem', orderItemId, 'Order item not found');
+    await assertOwnsRecord(session, 'product', productId, 'Product not found');
     const result = await prisma.$transaction(async (tx: any) => {
       // 1. Create Waste Record
       let finalCostPrice = costPrice || 0;

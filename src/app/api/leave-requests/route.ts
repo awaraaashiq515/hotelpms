@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { sameOrganization } from '@/lib/staff-scope';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { apiError, apiResponse, getMultiTenantWhere } from '@/lib/api-utils';
@@ -78,6 +79,7 @@ export async function POST(request: NextRequest) {
     const data = createSchema.parse(body);
 
     const propertyId = body.propertyId || session?.propertyId || staffUser?.propertyId;
+    if (propertyId && !(await sameOrganization((session || staffUser), propertyId))) return apiError(new Error('Property not found'), 404);
     if (!propertyId) return apiError(new Error('Property ID required'), 400);
 
     let resolvedStaffId = data.staffId;

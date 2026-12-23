@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { sameOrganization } from '@/lib/staff-scope';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { apiError, apiResponse, getMultiTenantWhere } from '@/lib/api-utils';
@@ -143,6 +144,7 @@ export async function POST(request: Request) {
     }
 
     const propertyId = session.propertyId || body.propertyId;
+    if (propertyId && !(await sameOrganization(session, propertyId))) return apiError(new Error('Property not found'), 404);
     if (!propertyId) {
       return NextResponse.json({ success: false, message: 'Property ID is required' }, { status: 400 });
     }

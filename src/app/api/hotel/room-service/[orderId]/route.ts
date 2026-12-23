@@ -1,4 +1,5 @@
 import { sameOrganization } from '@/lib/staff-scope';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiError } from '@/lib/api-utils';
@@ -167,6 +168,7 @@ export async function GET(
     if (!session && !wtUser) return apiError(new Error('Unauthorized'), 401);
 
     const { orderId } = await params;
+    await assertOwnsRecord(session || wtUser, 'posOrder', orderId, 'Order not found');
     const order = await prisma.posOrder.findFirst({
       where: { deletedAt: null, id: orderId },
       include: {

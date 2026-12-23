@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -115,6 +116,7 @@ export async function POST(request: NextRequest) {
     // 3. Optional Coupon template loading
     let couponTemplate: any = null;
     if (couponId) {
+      await assertOwnsRecord(session, 'coupon', couponId, 'Coupon not found');
       couponTemplate = await prisma.coupon.findUnique({
         where: { id: couponId },
       });

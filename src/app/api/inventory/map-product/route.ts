@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -14,6 +15,8 @@ export async function POST(request: NextRequest) {
 
     if (!productId) return apiError(new Error('productId required'), 400);
 
+    await assertOwnsRecord(session, 'product', productId, 'Product not found');
+    await assertOwnsRecord(session, 'stockItem', stockItemId, 'Stock item not found');
     const updated = await prisma.product.update({
       where: { id: productId },
       data: {

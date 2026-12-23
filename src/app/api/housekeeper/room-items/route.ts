@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { sameOrganization } from '@/lib/staff-scope';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getWTUserFromRequest } from '@/lib/walkie-talkie-auth';
@@ -27,6 +28,7 @@ export async function POST(request: NextRequest) {
       if (prop) targetPropertyId = prop.id;
     }
     const propertyId = targetPropertyId;
+    if (propertyId && !(await sameOrganization((session || staff), propertyId))) return apiError(new Error('Property not found'), 404);
 
     if (!propertyId || !roomId || !Array.isArray(items) || items.length === 0) {
       return apiError(new Error('propertyId, roomId, and items[] are required'), 400);

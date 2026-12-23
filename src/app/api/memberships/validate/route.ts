@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -49,6 +50,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    await assertOwnsRecord(session, 'membershipCard', card?.id, 'Valid Membership Card not found');
     if (!card) {
       return apiError(new Error('Valid Membership Card not found'), 404);
     }

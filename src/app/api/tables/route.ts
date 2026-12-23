@@ -1,3 +1,4 @@
+import { scrubPropertySecrets } from '@/lib/property-secrets';
 import { sameOrganization } from '@/lib/staff-scope';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -165,7 +166,7 @@ export async function GET(request: NextRequest) {
     });
 
 
-    return NextResponse.json({ success: true, data: enhancedTables });
+    return NextResponse.json({ success: true, data: scrubPropertySecrets(enhancedTables) });
   } catch (error) {
 
 
