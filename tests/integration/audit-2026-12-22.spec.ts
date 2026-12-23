@@ -4,6 +4,7 @@
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { prisma } from '@/lib/prisma';
+import { businessDate } from '@/lib/time';
 import { api, current, day, Hotel, makeHotel, signIn } from '../helpers/audit-hotel';
 
 vi.mock('@/lib/session', async (orig) => ({ ...(await orig<any>()), getSession: async () => current.session }));
@@ -195,7 +196,7 @@ describe('[AUD-POS] restaurant bill', () => {
 });
 
 describe('[AUD-REP] reports', () => {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessDate(); // the India date: the UTC date is yesterday until 5:30 AM
   const q = (h: Hotel) => `?propertyId=${h.prop}&startDate=${today}&endDate=${today}&date=${today}`;
 
   it('[AUD-REP-01] food on a room bill is counted once in sales and tax', async () => {

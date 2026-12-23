@@ -110,66 +110,13 @@ export default function FeedbackPage() {
   const currentOrigin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
   const qrRedirectUrl = `${currentOrigin}/review-redirect?hotel=${encodeURIComponent(hotelName)}&text=${encodeURIComponent(comments || 'Had a wonderful stay!')}&googleUrl=${encodeURIComponent(googleReviewUrl || '')}&placeId=${encodeURIComponent(googlePlaceId || '')}`;
 
-  const generateFallbackReview = (styleToUse: string) => {
-    const c = ratings.cleanliness || 5;
-    const f = ratings.food || 5;
-    const s = ratings.service || 5;
-    const o = ratings.overall || 5;
-    const hName = hotelName || 'this hotel';
-
-    if (styleToUse === 'HINGLISH') {
-      if (o >= 4) {
-        const parts = [
-          `${hName} mein humara stay bohot hi shandar aur memorable raha!`,
-          c >= 4 ? 'Rooms ekdum clean aur comfortable the.' : '',
-          s >= 4 ? 'Yahan ka staff bohot polite, welcoming aur helpful hai.' : '',
-          f >= 4 ? 'Khana bohot tasty aur fresh tha, breakfast buffet zabardast laga!' : '',
-          'Sabhi travelers aur families ko strongly recommend karunga. 5/5 stars!'
-        ];
-        return parts.filter(Boolean).join(' ');
-      }
-      return `${hName} ka overall experience theek-thaak raha. Staff supportive tha, lekin kuch service aur amenities ko aur behtar banaya ja sakta hai.`;
-    }
-
-    if (styleToUse === 'CONCISE') {
-      if (o >= 4) {
-        const highlights: string[] = [];
-        if (c >= 4) highlights.push('spotless rooms');
-        if (s >= 4) highlights.push('courteous staff');
-        if (f >= 4) highlights.push('delicious food');
-        return `Outstanding experience at ${hName}! Loved the ${highlights.join(', ')}. Seamless check-in and great hospitality. Highly recommended!`;
-      }
-      return `Decent stay at ${hName}. Clean rooms and good location, though a few services could be improved.`;
-    }
-
-    if (styleToUse === 'FAMILY') {
-      return `We visited with family and had a delightful experience at ${hName}. The rooms were spacious, immaculately cleaned, and child-friendly. The staff went out of their way to assist us with a smile, and the dining was wholesome and tasty. Will definitely stay here again on our next trip!`;
-    }
-
-    if (styleToUse === 'BUSINESS') {
-      return `Stayed at ${hName} for a business trip. Prompt service, spotless room, comfortable desk setup, and high-speed Wi-Fi made my work smooth. The staff was professional and food was served fresh and on time. Perfect choice for corporate travelers.`;
-    }
-
-    if (styleToUse === 'FOOD_LOVER') {
-      return `An absolute treat of a stay at ${hName}! The culinary spread was simply exceptional — loved the rich flavors, fresh spreads, and warm dining service. Paired with clean and cozy rooms, it made our trip unforgettable. Big kudos to the chefs and staff!`;
-    }
-
-    // Default: WARM_DETAILED
-    const points: string[] = [];
-    if (c >= 4) points.push('The rooms were pristine, beautifully maintained, and very cozy.');
-    if (s >= 4) points.push('The hospitality of the staff was top-tier — always attentive, polite, and quick to help.');
-    if (f >= 4) points.push('The dining and buffet spreads were delicious with great variety and fresh ingredients.');
-
-    return `Had an exceptional stay at ${hName}! ${points.join(' ')} Everything exceeded our expectations. Truly a 5-star experience from arrival to departure. Can't wait to visit again!`;
-  };
-
   const handleAiGenerate = async (styleOverride?: typeof AI_STYLES[number]['id']) => {
     const styleToUse = styleOverride || selectedStyle;
     setAiGenerating(true);
     try {
       const res = await fetch('/api/room-portal/feedback/ai-generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('room_portal_token') || ''}` },
         body: JSON.stringify({
           ratings,
           hotelName,
@@ -188,10 +135,7 @@ export default function FeedbackPage() {
       }
     } catch {}
 
-    // Instant local AI synthesis fallback
-    const localReview = generateFallbackReview(styleToUse);
-    setComments(localReview);
-    toast.success('✨ AI drafted your review!');
+    toast.error('Could not draft a review. Please write your own.');
     setAiGenerating(false);
   };
 

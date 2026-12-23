@@ -1529,5 +1529,257 @@
     "tests": [
       "tests/integration/audit-2026-12-22.spec.ts"
     ]
+  },
+  {
+    "id": "AI-01",
+    "severity": "Critical",
+    "module": "AI Concierge",
+    "title": "A guest could read chats of earlier guests and of other hotels with the same room number",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "AI-02",
+    "severity": "High",
+    "module": "AI Concierge",
+    "title": "Ordinary words raised maintenance tickets; \"Hi, I need towels\" was treated as only a greeting",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "AI-03",
+    "severity": "Critical",
+    "module": "AI Concierge",
+    "title": "Guests were told a doctor was notified when no urgent alert was sent",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "AI-04",
+    "severity": "High",
+    "module": "AI Concierge",
+    "title": "Every hotel gave out the Wi-Fi password, prices and timings of an invented resort",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "AI-05",
+    "severity": "High",
+    "module": "AI Concierge",
+    "title": "Four invented guests and fixed statistics on the staff screen; saved details were not saved",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "AI-06",
+    "severity": "High",
+    "module": "AI Concierge",
+    "title": "A staff reply could go to the guest who stayed before; failures looked like success",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "AI-07",
+    "severity": "High",
+    "module": "AI settings",
+    "title": "The Gemini key saved by the admin was ignored by three AI features",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "AI-08",
+    "severity": "High",
+    "module": "AI review writer",
+    "title": "Used a model Google has shut down, was open to anyone, and wrote 5-star text for 1-star ratings",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "AI-09",
+    "severity": "High",
+    "module": "AI settings",
+    "title": "A hotel admin could read and replace the AI key of the whole platform",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "AI-10",
+    "severity": "High",
+    "module": "AI error check",
+    "title": "Four of five checks failed silently and reported healthy; all hotels were read",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "AI-11",
+    "severity": "High",
+    "module": "AI menu scan",
+    "title": "Menu scan needed a program on the developer computer and never worked on the live site",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "AI-12",
+    "severity": "Critical",
+    "module": "AI auto-fix",
+    "title": "Auto-fix marked dirty rooms of every hotel as clean",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "AI-13",
+    "severity": "Critical",
+    "module": "WhatsApp bot",
+    "title": "Orders could go to the kitchen of the first hotel in the database",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "AI-14",
+    "severity": "Medium",
+    "module": "WhatsApp bot",
+    "title": "Dish names with brackets lost the message; any text starting EAAP was accepted as a verify token",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "RPT-A1",
+    "severity": "Critical",
+    "module": "Reports",
+    "title": "Reports and the revenue screen showed random or fixed figures as real",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "RPT-A2",
+    "severity": "High",
+    "module": "Reports",
+    "title": "Income, occupancy and channel reports did not match the records",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "RPT-A3",
+    "severity": "High",
+    "module": "Reports",
+    "title": "A user without a hotel received the figures of every hotel",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "GST-D1",
+    "severity": "High",
+    "module": "GST",
+    "title": "Bills made from midnight to 5:30 AM were in the previous day of the tax report",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "GST-D2",
+    "severity": "High",
+    "module": "GST",
+    "title": "An order billed after midnight on the last day was filed in the wrong month",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/integration/audit-2026-12-24.spec.ts"
+    ]
+  },
+  {
+    "id": "GST-D3",
+    "severity": "Medium",
+    "module": "GST",
+    "title": "Rupee-rounded tax gave rates such as 5.71% in GSTR-1",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/unit/gstr1-export.spec.ts"
+    ]
+  },
+  {
+    "id": "GST-D4",
+    "severity": "High",
+    "module": "GST",
+    "title": "GSTR-1 Table 13 mixed the hotel and restaurant number series and never counted cancelled bills",
+    "whatHappensNow": "Found on commit 0a7b001 (audit of 24 December 2026); fixed on branch audit/2026-12-24-ai-gst-reports.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-24",
+    "tests": [
+      "tests/unit/gstr1-export.spec.ts"
+    ]
   }
 ]

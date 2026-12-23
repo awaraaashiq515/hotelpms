@@ -60,7 +60,10 @@ export async function POST(request: NextRequest) {
                 propertyId: session.propertyId!,
                 categoryId: categoryId,
                 hsnCode: item.hsnCode || null,
-                taxRate: Number(item.taxRate || 5),
+                // Liquor is outside GST; everything else keeps its rate, 5% when none is given
+                taxRate: item.taxType === 'NON_GST' ? 0 : Number(item.taxRate || 5),
+                taxType: item.taxType === 'NON_GST' ? 'NON_GST' : 'EXCLUSIVE',
+                isVeg: item.isVeg !== false,
                 trackInventory: Boolean(item.trackInventory),
                 isActive: item.isActive !== undefined ? Boolean(item.isActive) : true,
                 availabilityStatus: item.showInMenu !== undefined ? Boolean(item.showInMenu) : true,

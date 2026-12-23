@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { getSession } from '@/lib/session';
 import { getGeminiApiKey } from '@/lib/claude';
+import { askGemini } from '@/lib/gemini';
 
 export async function POST(request: NextRequest) {
   try {
@@ -20,10 +20,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
-    const result = await model.generateContent('Reply with exactly: OK');
-    const text = result.response.text().trim();
+    const text = (await askGemini('Reply with exactly: OK', { apiKey, retries: 0 })).trim();
 
     return NextResponse.json({
       success: true,

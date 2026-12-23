@@ -145,11 +145,10 @@ export function ChatWindow({
     onUpdateSessionHistory(session.id, [...session.history, staffMessage], 'ACTIVE');
     setInput('');
     playNotificationSound('success');
-    toast.success(`✅ Staff reply sent to Room ${session.room}!`);
 
     // Persist to database and broadcast to guest room portal
     try {
-      fetch('/api/hotel/ai-concierge', {
+      const sent = await fetch('/api/hotel/ai-concierge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -159,9 +158,12 @@ export function ChatWindow({
           message: content.trim(),
           senderName: 'Front Desk Associate'
         })
-      }).catch((err) => {
-        console.error('[Send Staff Message Error]:', err);
-      });
+      }).then((r) => r.json()).catch(() => null);
+      if (!sent?.success) {
+        toast.error(sent?.message || 'The message was not sent. Please try again.');
+        return;
+      }
+      toast.success(`✅ Staff reply sent to Room ${session.room}!`);
 
       if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
         const bc = new BroadcastChannel('concierge_chat_channel');
@@ -208,8 +210,7 @@ export function ChatWindow({
               message: rawText,
               guestName: session.guest,
               roomNumber: session.room,
-              language,
-              knowledgeSettings: knowledge
+              language
             })
           });
           if (res.ok) {
@@ -221,8 +222,10 @@ export function ChatWindow({
         } catch (e) {}
 
         if (!aiResult) {
-          await new Promise(r => setTimeout(r, 650 + Math.random() * 400));
-          aiResult = processHotelConciergeQuery(rawText, session.guest, session.room, knowledge, language);
+          // Without the server nothing was recorded, so no reply may say that it was
+          toast.error('The request was not saved. Please try again.');
+          setLoading(false);
+          return;
         }
 
         if (isCoPilotMode) {

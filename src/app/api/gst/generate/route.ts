@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { buildGstr1, ExportDoc, istPeriod, splitIntraState } from '@/lib/hotel/gstr1-export';
-import { collectOutwardDocs } from '@/lib/hotel/gst-period';
+import { cancelledDocNos, collectOutwardDocs } from '@/lib/hotel/gst-period';
 
 // ────────────────────────────────────────────────────────────────────────────
 // GSTN JSON Builder — GSTR-1 / GSTR-3B
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
 
     // Accommodation and restaurant service are taxed where the hotel is (IGST Act s.12(3)/(2)),
     // so these documents are intra-State.
-    const { json: gstJson, totals } = buildGstr1(docs, { gstin, stateCode, fp: filingPeriod });
+    const { json: gstJson, totals } = buildGstr1(docs, { gstin, stateCode, fp: filingPeriod }, (await cancelledDocNos(propertyId, startDate, endDate)).filter((n) => !docs.some((d) => d.docNo === n)));
     const totalTaxable = totals.taxable, totalCgst = totals.cgst, totalSgst = totals.sgst, totalIgst = totals.igst, totalGrand = totals.total;
 
     const detailedInvoices = docs.map((d) => {

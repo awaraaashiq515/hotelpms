@@ -1,8 +1,7 @@
 import { NextRequest } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { apiResponse, apiError } from '@/lib/api-utils';
-import { prisma } from '@/lib/prisma';
-import { withGeminiRetry, getGeminiErrorMessage } from '@/lib/gemini-retry';
+import { getGeminiErrorMessage } from '@/lib/gemini-retry';
+import { askGemini, parseAiJson, AiNotConfiguredError } from '@/lib/gemini';
 import { guardSession } from '@/lib/api-guard';
 
 export async function POST(req: NextRequest) {
@@ -10,19 +9,8 @@ export async function POST(req: NextRequest) {
     const guard = await guardSession({ roles: ['SUPER_ADMIN'] });
     if (guard.denied) return guard.denied;
     const { topic, type } = await req.json();
-    let apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-
-    if (!apiKey) {
-      const settings = await prisma.websiteSettings.findFirst();
-      apiKey = settings?.geminiApiKey || undefined;
-    }
-
-    if (!apiKey) {
-      return apiError('AI API Key not configured. Please add GEMINI_API_KEY to your .env file or update it in the Blog Studio settings.', 400);
-    }
-
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: 'gemini-3-flash-preview' });
+    if (!topic?.trim()) return apiError('Topic is required', 400);
+    if (type !== 'blog' && type !== 'seo') return apiError('Unknown content type', 400);
 
     let prompt = '';
     if (type === 'blog') {
@@ -46,17 +34,12 @@ export async function POST(req: NextRequest) {
       - keywords: 5-10 comma-separated keywords`;
     }
 
-    const result = await withGeminiRetry(() => model.generateContent(prompt));
-    const response = await result.response;
-    const text = response.text();
-
-    // Clean JSON from potential markdown markers
-    const jsonStr = text.replace(/```json/g, '').replace(/```/g, '').trim();
-    const data = JSON.parse(jsonStr);
+    const data = parseAiJson(await askGemini(prompt, { json: true }));
 
     return apiResponse(data);
   } catch (error: any) {
     console.error('AI Generation Error:', error);
+    if (error instanceof AiNotConfiguredError) return apiError(error.message, 400);
     const message = getGeminiErrorMessage(error);
     return apiError(message, error?.status === 503 || error?.status === 429 ? 503 : 500);
   }

@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { guardRequest } from '@/lib/api-guard';
+import { parseBusinessDate } from '@/lib/time';
 import { collectOutwardDocs } from '@/lib/hotel/gst-period';
 
 export async function GET(request: NextRequest) {
@@ -17,8 +18,10 @@ export async function GET(request: NextRequest) {
       return apiError(new Error('Start and End dates are required (YYYY-MM-DD)'), 400);
     }
 
-    const start = new Date(startDate + 'T00:00:00');
-    const end = new Date(endDate + 'T23:59:59.999');
+    // India calendar days, as in GSTR-1 (G-11), whatever zone the server runs in
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) return apiError(new Error('Dates must be YYYY-MM-DD'), 400);
+    const start = parseBusinessDate(startDate);
+    const end = new Date(parseBusinessDate(endDate).getTime() + 86_400_000 - 1);
 
     // Same documents as GSTR-1 and GSTR-3B: every issued bill, paid or not (tax is due on issue),
     // food charged to a room only once (on the hotel invoice), credit notes subtracted.

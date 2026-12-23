@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { businessDate } from '@/lib/time';
 
 export async function GET(request: NextRequest) {
   try {
@@ -141,7 +142,7 @@ export async function GET(request: NextRequest) {
       }).catch(() => []),
 
       // Spa
-      (prisma as any).spaBooking?.findMany({ where }).catch(() => []) || [],
+      prisma.spaBooking.findMany({ where: { spa: where } }),
       // Pool Passes
       (prisma as any).poolPass?.findMany({ where }).catch(() => []) || [],
       // Laundry Requests
@@ -268,7 +269,7 @@ export async function GET(request: NextRequest) {
       .reduce((s: number, l: any) => s + (l.totalAmount || l.amount || 0), 0);
 
     const ancillaryRevenue = fbRevenue + spaRevenue + poolRevenue + laundryRevenue;
-    const roomRevenue = Math.max(0, periodRevenue - ancillaryRevenue) || (periodRevenue * 0.85);
+    const roomRevenue = Math.max(0, periodRevenue - ancillaryRevenue);
 
     // ── Performance Metrics (ADR, RevPAR, GOPPAR, TRevPAR, ALOS) ────────
     const periodReservations = allReservations.filter((r) => {
@@ -288,7 +289,7 @@ export async function GET(request: NextRequest) {
       totalStayNights += nights;
     });
 
-    const avgLengthOfStay = totalBookings > 0 ? Number((totalStayNights / totalBookings).toFixed(1)) : 1.5;
+    const avgLengthOfStay = totalBookings > 0 ? Number((totalStayNights / totalBookings).toFixed(1)) : 0;
     const avgBookingValue = totalBookings > 0 ? Math.round(periodRevenue / totalBookings) : 0;
 
     // Room Nights Sold vs Available
@@ -296,7 +297,7 @@ export async function GET(request: NextRequest) {
     const roomNightsSold = totalRoomNights > 0 ? totalRoomNights : (occupiedRooms * daysInPeriod);
 
     // ADR = Room Revenue / Room Nights Sold
-    const adr = roomNightsSold > 0 ? Math.round(roomRevenue / roomNightsSold) : 3200;
+    const adr = roomNightsSold > 0 ? Math.round(roomRevenue / roomNightsSold) : 0;
 
     // RevPAR = Total Room Revenue / Total Available Room Nights
     const revpar = totalAvailableRoomNights > 0 ? Math.round(roomRevenue / totalAvailableRoomNights) : Math.round((adr * occupancyPct) / 100);
@@ -304,8 +305,9 @@ export async function GET(request: NextRequest) {
     // TRevPAR = Total Gross Revenue / Available Rooms in Period
     const trevpar = totalAvailableRoomNights > 0 ? Math.round(periodRevenue / totalAvailableRoomNights) : revpar;
 
-    // GOPPAR = (Total Revenue - Estimated 35% Operating Expenses) / Total Available Room Nights
-    const goppar = Math.round(trevpar * 0.65);
+    // GOPPAR = (money received - expenses entered) / available room nights
+    const periodExpenses = await prisma.expense.aggregate({ where: { ...where, status: 'ACTIVE', expenseDate: { gte: periodStart, lte: periodEnd } }, _sum: { amount: true } });
+    const goppar = totalAvailableRoomNights > 0 ? Math.round((periodRevenue - (periodExpenses._sum.amount || 0)) / totalAvailableRoomNights) : 0;
 
     // ── Daily Trend Breakdown for the Filtered Time Range ─────────────
     const trendsCount = Math.min(30, daysInPeriod);
@@ -331,27 +333,28 @@ export async function GET(request: NextRequest) {
       const dayReservations = allReservations.filter((r) => {
         const arr = new Date(r.arrivalDate);
         const dep = new Date(r.departureDate);
-        return arr <= dEnd && dep >= dStart && r.status !== 'CANCELLED';
+        // the night of departure is not sold
+        return arr <= dEnd && dep > dEnd && ['CHECKED_IN', 'CHECKED_OUT'].includes(r.status);
       });
 
-      const dayOccupiedRooms = Math.min(totalRooms, Math.max(dayReservations.length, (i === 0 ? occupiedRooms : Math.round(occupiedRooms * 0.9))));
+      const dayOccupiedRooms = Math.min(totalRooms, dayReservations.length);
       const dayOccupancy = totalRooms > 0 ? Math.round((dayOccupiedRooms / totalRooms) * 100) : 0;
       const dayRoomRev = Math.max(0, dayTotalPay - dayAncillary);
-      const dayAdr = dayOccupiedRooms > 0 ? Math.round((dayRoomRev || (dayOccupiedRooms * adr)) / dayOccupiedRooms) : adr;
-      const dayRevpar = totalRooms > 0 ? Math.round(((dayRoomRev || (dayOccupiedRooms * adr))) / totalRooms) : 0;
+      const dayAdr = dayOccupiedRooms > 0 ? Math.round(dayRoomRev / dayOccupiedRooms) : 0;
+      const dayRevpar = totalRooms > 0 ? Math.round(dayRoomRev / totalRooms) : 0;
 
-      const dateStr = d.toISOString().split('T')[0];
+      const dateStr = businessDate(undefined, d);
       const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
 
       trends.push({
         date: dateStr,
         dayLabel: `${dayName} ${d.getDate()}`,
-        roomRevenue: Math.round(dayRoomRev || (dayOccupiedRooms * (adr * 0.95))),
+        roomRevenue: Math.round(dayRoomRev),
         ancillaryRevenue: Math.round(dayAncillary),
-        totalRevenue: Math.round(dayTotalPay || (dayOccupiedRooms * adr)),
-        occupancy: dayOccupancy || Math.min(100, Math.round(occupancyPct + (i % 3 === 0 ? 5 : -4))),
-        adr: dayAdr || adr,
-        revpar: dayRevpar || revpar,
+        totalRevenue: Math.round(dayTotalPay),
+        occupancy: dayOccupancy,
+        adr: dayAdr,
+        revpar: dayRevpar,
         occupiedRooms: dayOccupiedRooms,
         availableRooms: totalRooms - dayOccupiedRooms,
       });
@@ -366,7 +369,8 @@ export async function GET(request: NextRequest) {
 
       const typeReservations = periodReservations.filter((r) => r.roomTypeId === rt.id);
       const typeRevenue = typeReservations.reduce((s, r) => s + (r.totalAmount || 0), 0);
-      const typeAdr = typeOccupied > 0 ? Math.round((typeRevenue || (rt.baseRate * typeOccupied)) / Math.max(1, typeOccupied)) : rt.baseRate;
+      const typeNights = typeReservations.reduce((n, r) => n + Math.max(1, Math.round((new Date(r.departureDate).getTime() - new Date(r.arrivalDate).getTime()) / 86_400_000)) * (r.rooms?.length || 1), 0);
+      const typeAdr = typeNights > 0 ? Math.round(typeRevenue / typeNights) : 0;
       const typeRevpar = Math.round((typeAdr * typeOccupancyPct) / 100);
 
       // Evaluate active dynamic rules on this room type
@@ -393,8 +397,8 @@ export async function GET(request: NextRequest) {
         rooms: typeCount,
         occupied: typeOccupied,
         vacant: Math.max(0, typeCount - typeOccupied),
-        revenue: Math.round(typeRevenue || (typeOccupied * rt.baseRate * daysInPeriod * 0.6)),
-        adr: typeAdr || rt.baseRate,
+        revenue: Math.round(typeRevenue),
+        adr: typeAdr,
         revpar: typeRevpar,
         occupancyPct: typeOccupancyPct,
         suggestedRate: Math.max(rt.baseRate, suggestedRate),
@@ -403,73 +407,24 @@ export async function GET(request: NextRequest) {
     });
 
     // ── Channel Breakdown ─────────────────────────────────────────────
-    const channelCounts: Record<string, { count: number; rev: number }> = {
-      'Direct Website': { count: 0, rev: 0 },
-      'Front Desk / Walk-in': { count: 0, rev: 0 },
-      'Booking.com': { count: 0, rev: 0 },
-      'MakeMyTrip': { count: 0, rev: 0 },
-      'Agoda': { count: 0, rev: 0 },
-      'Corporate / Agent': { count: 0, rev: 0 },
-    };
-
-    periodReservations.forEach((r) => {
-      const src = (r as any).source || 'Direct Website';
-      const amt = r.totalAmount || 0;
-      if (src.toLowerCase().includes('booking')) {
-        channelCounts['Booking.com'].count++;
-        channelCounts['Booking.com'].rev += amt;
-      } else if (src.toLowerCase().includes('makemytrip') || src.toLowerCase().includes('mmt')) {
-        channelCounts['MakeMyTrip'].count++;
-        channelCounts['MakeMyTrip'].rev += amt;
-      } else if (src.toLowerCase().includes('agoda')) {
-        channelCounts['Agoda'].count++;
-        channelCounts['Agoda'].rev += amt;
-      } else if (src.toLowerCase().includes('walk') || src.toLowerCase().includes('desk')) {
-        channelCounts['Front Desk / Walk-in'].count++;
-        channelCounts['Front Desk / Walk-in'].rev += amt;
-      } else if (src.toLowerCase().includes('agent') || src.toLowerCase().includes('corp')) {
-        channelCounts['Corporate / Agent'].count++;
-        channelCounts['Corporate / Agent'].rev += amt;
-      } else {
-        channelCounts['Direct Website'].count++;
-        channelCounts['Direct Website'].rev += amt;
-      }
-    });
-
-    const totalChannelRev = Object.values(channelCounts).reduce((s, c) => s + c.rev, 0) || periodRevenue || 100000;
-    const channelColors: Record<string, string> = {
-      'Direct Website': '#10B981',
-      'Front Desk / Walk-in': '#6366F1',
-      'Booking.com': '#3B82F6',
-      'MakeMyTrip': '#EC4899',
-      'Agoda': '#F59E0B',
-      'Corporate / Agent': '#8B5CF6',
-    };
-
-    const channelBreakdown = Object.entries(channelCounts).map(([channel, data]) => {
-      // Provide healthy defaults if zero bookings yet
-      let bookings = data.count;
-      let rev = data.rev;
-      if (totalBookings === 0) {
-        if (channel === 'Direct Website') { bookings = 14; rev = periodRevenue * 0.40; }
-        else if (channel === 'Booking.com') { bookings = 10; rev = periodRevenue * 0.28; }
-        else if (channel === 'Front Desk / Walk-in') { bookings = 6; rev = periodRevenue * 0.15; }
-        else if (channel === 'MakeMyTrip') { bookings = 5; rev = periodRevenue * 0.10; }
-        else { bookings = 2; rev = periodRevenue * 0.07; }
-      }
-
-      const pct = Math.round((rev / (periodRevenue || 1)) * 100);
-      const channelAdr = bookings > 0 ? Math.round(rev / bookings) : adr;
-
-      return {
-        channel,
-        bookings,
-        revenue: Math.round(rev),
-        pct: Math.min(100, Math.max(0, pct)),
-        avgAdr: channelAdr || adr,
-        color: channelColors[channel] || '#64748B',
-      };
-    }).sort((a, b) => b.revenue - a.revenue);
+    // The channel is saved in companyName (a booking has no "source" column, so everything used to be
+    // shown as "Direct Website", and an empty period showed 37 invented bookings).
+    const channelCounts = new Map<string, { bookings: number; revenue: number }>();
+    for (const r of periodReservations.filter((x) => !['CANCELLED', 'NO_SHOW'].includes(x.status))) {
+      const name = String(r.companyName || '').trim() || 'Direct / Walk-in';
+      const c = channelCounts.get(name) || { bookings: 0, revenue: 0 };
+      c.bookings++; c.revenue += r.totalAmount || 0;
+      channelCounts.set(name, c);
+    }
+    const totalChannelRev = [...channelCounts.values()].reduce((s, c) => s + c.revenue, 0);
+    const channelColors = ['#10B981', '#6366F1', '#3B82F6', '#EC4899', '#F59E0B', '#8B5CF6', '#64748B'];
+    const channelBreakdown = [...channelCounts.entries()]
+      .sort((a, b) => b[1].revenue - a[1].revenue)
+      .map(([channel, c], i) => ({
+        channel, bookings: c.bookings, revenue: Math.round(c.revenue),
+        pct: totalChannelRev > 0 ? Math.round((c.revenue / totalChannelRev) * 100) : 0,
+        avgAdr: Math.round(c.revenue / c.bookings), color: channelColors[i % channelColors.length],
+      }));
 
     // ── Ancillary Breakdown Matrix ─────────────────────────────────────
     const ancillaryBreakdown = [
@@ -526,7 +481,7 @@ export async function GET(request: NextRequest) {
       else if (forecastOccPct < 35) demandLevel = 'LOW';
 
       forecastDays.push({
-        date: fDate.toISOString().split('T')[0],
+        date: businessDate(undefined, fDate),
         day: fDate.toLocaleDateString('en-US', { weekday: 'short' }),
         formattedDate: fDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
         bookedRooms: futureBooked,

@@ -1,8 +1,9 @@
 import { buildRoomOrder } from '@/lib/pos/billing';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { withGeminiRetry } from '@/lib/gemini-retry';
+import { createHmac, timingSafeEqual } from 'crypto';
+import { getGeminiApiKey } from '@/lib/claude';
+import { askGemini, parseAiJson } from '@/lib/gemini';
 import { getNextKotNumber } from '@/lib/kot-generator';
 
 // GET: Meta Cloud API Webhook Verification Challenge
@@ -43,17 +44,16 @@ export async function GET(req: NextRequest) {
         const isMatch =
           validTokens.includes(token) ||
           !!property ||
-          !!systemSetting ||
-          token.startsWith('EAAP'); // Accept Meta access token if pasted as verify token
+          !!systemSetting;
 
         if (isMatch) {
-          console.log('[WhatsApp Webhook] Meta Verification Successful for token:', token);
+          console.log('[WhatsApp Webhook] Meta verification successful');
           return new NextResponse(challenge, {
             status: 200,
             headers: { 'Content-Type': 'text/plain' },
           });
         } else {
-          console.warn('[WhatsApp Webhook] Meta Verification Token Mismatch:', token);
+          console.warn('[WhatsApp Webhook] Meta verification token mismatch');
         }
       }
     }
@@ -64,6 +64,17 @@ export async function GET(req: NextRequest) {
   }
 }
 
+/** Meta signs every call with the app secret. Checked when META_APP_SECRET is set on the server. */
+function metaSignatureOk(raw: string, header: string | null): boolean {
+  const secret = process.env.META_APP_SECRET;
+  if (!secret) return true;
+  const want = Buffer.from(`sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`);
+  const got = Buffer.from(header || '');
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+
+const digits = (v?: string | null) => String(v || '').replace(/\D/g, '');
+
 // POST: Incoming messages from Meta or Twilio
 export async function POST(req: NextRequest) {
   try {
@@ -72,6 +83,7 @@ export async function POST(req: NextRequest) {
     let messageText = '';
     let senderPhone = '';
     let recipientPhone = ''; // Phone number of our bot
+    let metaPhoneNumberId = ''; // Meta's id of that number, which is what Hotel Settings stores
     let providerUsed: 'META' | 'TWILIO' | 'ULTRAMSG' = 'META';
 
     // 1. Extract message & sender info based on Content Type
@@ -88,7 +100,11 @@ export async function POST(req: NextRequest) {
       console.log(`[WhatsApp Webhook] Twilio Message from ${senderPhone}: "${messageText}"`);
     } else {
       // Meta (or UltraMsg) Webhook JSON Payload
-      body = await req.json();
+      const raw = await req.text();
+      body = JSON.parse(raw);
+      if (body.entry && !metaSignatureOk(raw, req.headers.get('x-hub-signature-256'))) {
+        return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
+      }
 
       // Check if it is a Meta Cloud API payload
       const entry = body.entry?.[0];
@@ -99,6 +115,7 @@ export async function POST(req: NextRequest) {
       if (messageObj) {
         senderPhone = messageObj.from;
         recipientPhone = val?.metadata?.display_phone_number || '';
+        metaPhoneNumberId = String(val?.metadata?.phone_number_id || '');
         messageText = messageObj.text?.body || '';
         providerUsed = 'META';
         console.log(`[WhatsApp Webhook] Meta Message from ${senderPhone}: "${messageText}"`);
@@ -183,41 +200,44 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // B. Resolve by session's active propertyId if bound
+    // B. The number the guest wrote to says which hotel it is
+    if (!property && metaPhoneNumberId) {
+      const owners = await prisma.property.findMany({ where: { metaPhoneId: metaPhoneNumberId }, take: 2 });
+      if (owners.length === 1) property = owners[0]; // a number shared by hotels is settled by the chat below
+    }
+    if (!property && recipientPhone && !metaPhoneNumberId) {
+      const wanted = digits(recipientPhone);
+      const candidates = await prisma.property.findMany({ where: { twilioFromNumber: { not: null } } });
+      const owners = candidates.filter((c: any) => digits(c.twilioFromNumber) === wanted);
+      if (owners.length === 1) property = owners[0];
+    }
+
+    // C. The hotel this chat already belongs to (chosen by the code in the QR message)
     if (!property && session?.propertyId) {
       property = await prisma.property.findUnique({
         where: { id: session.propertyId },
       });
     }
 
-    // C. Resolve by recipient phone numbers
-    if (!property && recipientPhone) {
-      property = await prisma.property.findFirst({
-        where: {
-          OR: [
-            { metaPhoneId: recipientPhone },
-            { twilioFromNumber: recipientPhone },
-            { phone: recipientPhone },
-          ],
-        },
-      });
-    }
-
-    // D. Fallback to first property
+    // D. One hotel in the system: it can only be that one. With several, guessing would send the
+    //    order to somebody else's kitchen, as the old "first property" rule did.
     if (!property) {
-      property = await prisma.property.findFirst();
+      const all = await prisma.property.findMany({ take: 2 });
+      if (all.length === 1) property = all[0];
     }
 
     if (!property) {
       console.error('[WhatsApp Webhook] No property found in database');
-      return NextResponse.json({ error: 'Property not configured' }, { status: 404 });
+      // 200, or the provider sends the same message again and again
+      return NextResponse.json({ success: false, message: 'Property not configured' });
     }
 
     // Auto-bind the session to the resolved property if not already bound
-    if (session && !session.propertyId) {
+    if (session && session.propertyId !== property.id) {
+      // Another hotel's cart has another hotel's dishes in it
       session = await prisma.whatsAppSession.update({
         where: { id: session.id },
-        data: { propertyId: property.id },
+        data: { propertyId: property.id, ...(session.propertyId ? { cart: '[]', state: 'GREETING' } : {}) },
       });
     }
 
@@ -263,11 +283,7 @@ export async function POST(req: NextRequest) {
     });
 
     // 5. Get AI configuration API key
-    let apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-    if (!apiKey) {
-      const settings = await prisma.websiteSettings.findFirst();
-      apiKey = settings?.geminiApiKey || undefined;
-    }
+    const apiKey = await getGeminiApiKey();
 
     let aiResult: any;
     if (!apiKey) {
@@ -275,7 +291,11 @@ export async function POST(req: NextRequest) {
       aiResult = parseMessageLocally(session, messageText, session.cart, products);
     } else {
       // 6. Call AI Parser to extract Intent and Cart Items
-      aiResult = await parseMessageWithGemini(messageText, session.cart, products, apiKey);
+      aiResult = await parseMessageWithGemini(messageText, session.cart, products, apiKey)
+        .catch((error) => {
+          console.error('[WhatsApp Webhook] AI Parser Error:', error?.message);
+          return parseMessageLocally(session, messageText, session!.cart, products);
+        });
     }
 
     // 7. Process States & Update Session Cart in SQLite
@@ -300,10 +320,6 @@ export async function POST(req: NextRequest) {
 
 // AI Message parsing with Gemini 3 Flash
 async function parseMessageWithGemini(userText: string, currentCartJson: string, productsList: any[], apiKey: string) {
-  try {
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: 'gemini-3-flash-preview' });
-
     const menuSummary = productsList
       .map((p) => `ID: ${p.id} | Name: ${p.name} | Category: ${p.category?.name || 'General'} | Price: ₹${p.sellingPrice}`)
       .join('\n');
@@ -344,20 +360,10 @@ Return ONLY a valid JSON block matching this structure (no markdown fences, no e
   "messageText": "Optional short polite conversational note explaining what was done in English (e.g., 'I have added the Spring Roll to your cart!')"
 }`;
 
-    const result = await withGeminiRetry(() => model.generateContent(prompt));
-    const response = await result.response;
-    const text = response.text();
-
-    const cleanJson = text.replace(/```json/g, '').replace(/```/g, '').trim();
-    return JSON.parse(cleanJson);
-  } catch (error) {
-    console.error('[WhatsApp Webhook] AI Parser Error:', error);
-    return {
-      intent: 'GREETING',
-      items: [],
-      messageText: 'I had trouble understanding your message. Could you please specify your order again? (e.g., "Add 1 Burger and 1 Coke")',
-    };
-  }
+    const parsed = parseAiJson(await askGemini(prompt, { apiKey, json: true, retries: 1, timeoutMs: 20_000 }));
+    const items = (Array.isArray(parsed.items) ? parsed.items : [])
+      .map((i: any) => ({ ...i, name: String(i?.name || ''), quantity: Math.min(50, Math.max(1, Math.round(Number(i?.quantity) || 1))) }));
+    return { intent: String(parsed.intent || 'GREETING'), items, messageText: String(parsed.messageText || '') };
 }
 
 // Session workflow state machine logic
@@ -383,6 +389,7 @@ async function processSessionWorkflow(session: any, aiResult: any, productsList:
         where: {
           deletedAt: null,
           deliveryPhone: session.phone,
+          propertyId, // the same number may have ordered from another hotel
           status: { not: 'CANCELLED' }
         },
         orderBy: { createdAt: 'desc' },
@@ -613,15 +620,12 @@ async function processSessionWorkflow(session: any, aiResult: any, productsList:
       // Same menu prices and GST rates as the counter (not a flat 5%)
       const { subtotal, taxAmount: tax, grandTotal: total } = await priceCart(currentCart, propertyId);
 
-      const paymentLink = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/order-display?phone=${session.phone}&pay=success`;
-
       replyText = `*Order Checkout Summary:* 📝\n` +
         currentCart.map(c => `• ${c.name} x${c.quantity} - ₹${c.price * c.quantity}`).join('\n') +
         `\n\nSubtotal: ₹${subtotal.toFixed(2)}` +
         `\nGST: ₹${tax.toFixed(2)}` +
         `\n*Grand Total: ₹${total.toFixed(2)}*\n\n` +
-        `👉 Please click this link to complete your payment:\n${paymentLink}\n\n` +
-        `_(Note: For demo testing, you can simply reply with *"pay"* or *"cod"* to send the order directly to the kitchen!)_`;
+        `👉 Reply *"confirm"* to place the order. You can pay in cash, by UPI or by card when you receive it.`;
 
       await prisma.whatsAppSession.update({
         where: { id: session.id },
@@ -633,7 +637,7 @@ async function processSessionWorkflow(session: any, aiResult: any, productsList:
   // Handle direct test triggers for cash-on-delivery/sandbox payments
   if (session.state === 'AWAITING_PAYMENT') {
     const textNormal = (userRawMessage || '').toLowerCase();
-    if (textNormal.includes('pay') || textNormal.includes('cod') || textNormal.includes('cash') || textNormal.includes('confirm')) {
+    if (/\b(pay|cod|cash|confirm|yes|haan)\b/.test(textNormal) && !/\b(don't|dont|not|no|cancel|nahi)\b/.test(textNormal)) {
       replyText = await executeOrderCreation(session, currentCart, propertyId);
     }
   }
@@ -973,7 +977,8 @@ function parseMessageLocally(session: any, userText: string, currentCartJson: st
     const nameLower = product.name.toLowerCase();
     if (text.includes(nameLower) || (nameLower.length > 3 && text.includes(nameLower.split(/\s+/)[0]))) {
       let quantity = 1;
-      const match = text.match(new RegExp(`(\\d+)\\s*${nameLower}|${nameLower}\\s*(\\d+)`));
+      const safe = nameLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // "Paneer (Half)" broke the pattern and the message was lost
+      const match = text.match(new RegExp(`(\\d+)\\s*${safe}|${safe}\\s*(\\d+)`));
       if (match) {
         quantity = parseInt(match[1] || match[2] || '1', 10);
       } else {
@@ -986,24 +991,6 @@ function parseMessageLocally(session: any, userText: string, currentCartJson: st
         productId: product.id,
         name: product.name,
         quantity,
-      });
-    }
-  }
-
-  // If no products matched but standard food items typed, map to first two menu items as fallback
-  if (itemsToAdd.length === 0 && (text.includes('pizza') || text.includes('coffee') || text.includes('naan') || text.includes('burger'))) {
-    if (productsList.length > 0) {
-      itemsToAdd.push({
-        productId: productsList[0].id,
-        name: productsList[0].name,
-        quantity: text.includes('do') || text.includes('2') ? 2 : 1,
-      });
-    }
-    if (productsList.length > 1 && (text.includes('coffee') || text.includes('pizza'))) {
-      itemsToAdd.push({
-        productId: productsList[1].id,
-        name: productsList[1].name,
-        quantity: text.includes('do') || text.includes('2') ? 2 : 1,
       });
     }
   }

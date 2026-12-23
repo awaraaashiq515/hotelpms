@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Tesseract from 'tesseract.js';
 import { Filter, Package, Tag, Edit, Trash2, Plus, ChevronDown, Download, Sparkles, Upload, Check, AlertCircle } from 'lucide-react';
 import { PageHeader } from '@/components/shared/page-header';
 import { SearchToolbar } from '@/components/shared/search-toolbar';
@@ -856,7 +855,7 @@ const AiScannerPanel: React.FC<AiScannerPanelProps> = ({ propertyId, properties,
   const startScan = async () => {
     if (!file) return;
     setScanning(true);
-    setScanStatus('📖 Step 1/2: Reading menu text with browser OCR...');
+    setScanStatus('📖 Uploading the menu...');
     setError('');
     const formData = new FormData();
     formData.append('file', file);
@@ -865,68 +864,18 @@ const AiScannerPanel: React.FC<AiScannerPanelProps> = ({ propertyId, properties,
     formData.append('scanMode', scanMode);
 
     try {
-      if (imagePreviewUrl) {
-        const { data: { text } } = await Tesseract.recognize(imagePreviewUrl, 'eng+hin', {
-          logger: () => {}
-        });
-        formData.append('rawOcrText', text);
-      }
+      setScanStatus('🧠 AI is reading the menu...');
 
-      setScanStatus('🧠 Step 2/2: AI is parsing menu items...');
-
-      const res = await fetch('http://localhost:8000/api/scan-menu', {
+      const res = await fetch('/api/ai/scan-menu', {
         method: 'POST',
         body: formData,
       });
-      
-      if (!res.ok) {
-        const errText = await res.text();
-        setError(`Local scanning backend failed: ${errText}`);
+      const result = await res.json().catch(() => null);
+      if (!res.ok || !result?.success) {
+        setError(result?.message || result?.error || 'The menu could not be scanned. Please try again.');
         return;
       }
-
-      const pythonData = await res.json();
-      
-      const mappedCategories = (pythonData.categories || []).map((category: any) => {
-        const items = (category.items || []).map((item: any) => {
-          const sellingPrice = item.price || 0.0;
-          const halfPrice = item.half_price !== undefined && item.half_price !== null ? item.half_price : null;
-          const costPrice = Math.round(sellingPrice * 0.4 * 100) / 100;
-          const taxRate = item.gst_rate !== undefined ? item.gst_rate : (includeTax ? 5 : 0);
-          const hsnCode = item.hsn_code ? item.hsn_code : (includeHsn ? "9963" : "---");
-          
-          const cleanCat = category.category_name?.replace(/[^a-zA-Z]/g, '').substring(0, 3).toUpperCase() || 'GEN';
-          const cleanName = item.name?.replace(/[^a-zA-Z]/g, '').substring(0, 8).toUpperCase() || 'ITEM';
-          const randId = Math.floor(100 + Math.random() * 900);
-          const sku = `${cleanCat}-${cleanName}-${randId}`;
-          const barcode = Math.floor(10000000 + Math.random() * 90000000).toString();
-
-          return {
-            name: item.name,
-            sellingPrice,
-            halfPrice,
-            costPrice,
-            hsnCode,
-            taxRate,
-            sku,
-            barcode,
-            productType: 'REVENUE_ITEM',
-            trackInventory: false,
-            isActive: true,
-            showInMenu: true,
-            description: item.description || `Delicious ${item.name}`,
-            isVeg: item.is_vegetarian !== undefined ? Boolean(item.is_vegetarian) : true,
-            isSpicy: item.is_spicy !== undefined ? Boolean(item.is_spicy) : false
-          };
-        });
-
-        return {
-          name: category.category_name,
-          items
-        };
-      });
-
-      setScannedData({ categories: mappedCategories });
+      setScannedData(result.data);
     } catch (err: any) {
       console.error('Scan failed:', err);
       setError('Network error. Check connection and try again.');

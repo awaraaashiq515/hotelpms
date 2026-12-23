@@ -1,3 +1,4 @@
+import { parseBusinessDate } from '@/lib/time';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere } from '@/lib/api-utils';
@@ -19,14 +20,14 @@ export async function GET(request: NextRequest) {
     // Build date filter
     let dateFilter: any = {};
     if (date) {
-      const dayStart = new Date(date + 'T00:00:00');
-      const dayEnd = new Date(date + 'T23:59:59.999');
+      const dayStart = parseBusinessDate(date);
+      const dayEnd = new Date(parseBusinessDate(date).getTime() + 86_400_000 - 1);
       dateFilter = { createdAt: { gte: dayStart, lte: dayEnd } };
     } else if (startDate && endDate) {
       dateFilter = {
         createdAt: {
-          gte: new Date(startDate + 'T00:00:00'),
-          lte: new Date(endDate + 'T23:59:59.999'),
+          gte: parseBusinessDate(startDate),
+          lte: new Date(parseBusinessDate(endDate).getTime() + 86_400_000 - 1),
         },
       };
     }

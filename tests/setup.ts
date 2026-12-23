@@ -4,6 +4,8 @@
  */
 import { beforeAll, afterAll } from 'vitest';
 import dotenv from 'dotenv';
+// As the server does at start (instrumentation.ts): days begin at midnight in the hotel's zone
+import '../src/lib/ist-time';
 dotenv.config();
 
 // Ensure we never accidentally run tests against production DB

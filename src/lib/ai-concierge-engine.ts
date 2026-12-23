@@ -24,7 +24,8 @@ export interface ChatAction {
     | 'CAB_BOOKING_PREPARED' 
     | 'LATE_CHECKOUT_ELIGIBLE' 
     | 'DND_ACTIVATED' 
-    | 'MEDICAL_ASSISTANCE_ALERT';
+    | 'MEDICAL_ASSISTANCE_ALERT'
+    | 'STAFF_REQUEST';
   ticketNo?: string;
   title: string;
   description: string;
@@ -81,413 +82,155 @@ export interface AIConciergeResponse {
   sentiment: 'POSITIVE' | 'NEUTRAL' | 'URGENT';
 }
 
+/**
+ * Nothing is assumed about a hotel. An empty field means "not entered", and the concierge says it
+ * will check with the front desk. (Audit 24 Dec 2026: every hotel's guests were told the Wi-Fi
+ * password, pool, spa and room prices of an invented "OrderMint Grand Luxury Resort".)
+ */
 export const DEFAULT_KNOWLEDGE: HotelKnowledge = {
-  hotelName: 'OrderMint Grand Luxury Resort & Suites',
-  wifiName: 'OrderMint-Resort-5G',
-  wifiPassword: 'Welcome@Guest2026',
-  breakfastTime: '7:00 AM – 10:30 AM (Level 1, The Palm Court)',
-  roomServiceHours: '24 Hours (Dial 9 from room phone)',
-  poolHours: '6:00 AM – 10:00 PM (Rooftop Deck, 5th Floor)',
-  gymHours: '5:00 AM – 11:00 PM (Level 2, Keycard access)',
-  spaHours: '9:00 AM – 9:00 PM (Level 3, Ayurvedic & Swedish Therapies)',
-  checkoutTime: 'Standard: 11:00 AM · Express Checkout available',
-  lateCheckoutPolicy: 'Complimentary until 1:00 PM for Gold/VIP guests, ₹500/hr thereafter',
-  conciergePhone: '+91 98765 43210 / Ext 0',
-  doctorOnCall: '24/7 Medical assistance available (Dial 0 for Emergency Desk)',
+  hotelName: '', wifiName: '', wifiPassword: '', breakfastTime: '', roomServiceHours: '', poolHours: '',
+  gymHours: '', spaHours: '', checkoutTime: '', lateCheckoutPolicy: '', conciergePhone: '', doctorOnCall: '',
 };
 
-export const INITIAL_SESSIONS: HotelSession[] = [
-  {
-    id: 'sess-204',
-    room: '204',
-    roomType: 'Deluxe Suite',
-    guest: 'Priya Mehta',
-    guestPhone: '+91 98201 12345',
-    tier: 'Gold Loyalty',
-    checkIn: '2026-09-19',
-    checkOut: '2026-09-23',
-    status: 'ACTIVE',
-    lastMsg: 'Can you book a spa slot?',
-    time: '2m ago',
-    unreadCount: 1,
-    history: [
-      { id: '1', role: 'assistant', content: 'Good afternoon, Ms. Priya Mehta! Welcome to Room 204. I am your personal AI Concierge. How may I assist you today?', time: '2:15 PM' },
-      { id: '2', role: 'user', content: 'What time is breakfast tomorrow?', time: '2:16 PM' },
-      { id: '3', role: 'assistant', content: 'Breakfast is served from 7:00 AM to 10:30 AM at The Palm Court restaurant on Level 1. A complimentary buffet with live dosa and waffle counters is included in your booking.', time: '2:16 PM' },
-      { id: '4', role: 'user', content: 'Can you book a spa slot?', time: '2:18 PM' }
-    ]
-  },
-  {
-    id: 'sess-307',
-    room: '307',
-    roomType: 'Executive King',
-    guest: 'Ramesh Sharma',
-    guestPhone: '+91 98450 67890',
-    tier: 'Silver Member',
-    checkIn: '2026-09-20',
-    checkOut: '2026-09-22',
-    status: 'RESOLVED',
-    lastMsg: 'Need extra towels',
-    time: '5m ago',
-    unreadCount: 0,
-    history: [
-      { id: '10', role: 'assistant', content: 'Hello Mr. Sharma, welcome to Room 307. How can we make your stay more comfortable?', time: '1:30 PM' },
-      { id: '11', role: 'user', content: 'Need extra towels please', time: '1:32 PM' },
-      { 
-        id: '12', 
-        role: 'assistant', 
-        content: 'I have dispatched 2 fresh bath towels to Room 307 right away. Our housekeeping associate will deliver them within 10–12 minutes.', 
-        time: '1:32 PM',
-        action: { type: 'HOUSEKEEPING_CREATED', ticketNo: 'HK-307-882', title: 'Housekeeping Dispatched', description: '2 Extra Bath Towels requested for Room 307' }
-      }
-    ]
-  },
-  {
-    id: 'sess-102',
-    room: '102',
-    roomType: 'Club Twin',
-    guest: 'John Smith',
-    guestPhone: '+1 415 890 1234',
-    tier: 'Platinum VIP',
-    checkIn: '2026-09-18',
-    checkOut: '2026-09-24',
-    status: 'ACTIVE',
-    lastMsg: 'What restaurants are nearby?',
-    time: '12m ago',
-    unreadCount: 0,
-    history: [
-      { id: '20', role: 'assistant', content: 'Welcome Mr. John Smith! It is an honor to host you in Room 102 as our Platinum VIP guest.', time: '12:00 PM' },
-      { id: '21', role: 'user', content: 'What restaurants are nearby?', time: '12:02 PM' },
-      { id: '22', role: 'assistant', content: 'Within 500m of the resort:\n1. The Spice Garden (Fine Indian dining, 4.8★)\n2. Café Roma (Authentic Italian & wine cellar, 4.7★)\n3. Dragon Palace (Pan-Asian & Dimsums, 4.9★)\n\nWould you like me to reserve a VIP table or order in-room dining from our kitchen?', time: '12:02 PM' }
-    ]
-  },
-  {
-    id: 'sess-415',
-    room: '415',
-    roomType: 'Presidential Suite',
-    guest: 'Ananya Roy',
-    guestPhone: '+91 99001 54321',
-    tier: 'Gold Loyalty',
-    checkIn: '2026-09-20',
-    checkOut: '2026-09-25',
-    status: 'URGENT',
-    lastMsg: 'AC cooling is low',
-    time: '18m ago',
-    unreadCount: 1,
-    history: [
-      { id: '30', role: 'assistant', content: 'Good day Ms. Roy, hope you are enjoying your stay in Suite 415!', time: '11:15 AM' },
-      { id: '31', role: 'user', content: 'The AC cooling is very low, room is warm.', time: '11:18 AM' }
-    ]
-  }
-];
+/** Matches whole words only ("ac" must not match "place"); Hindi script is matched as written. */
+function has(q: string, words: string): boolean {
+  return words.split('|').some((w) =>
+    /[^\x00-\x7f]/.test(w)
+      ? q.includes(w)
+      : new RegExp(`(^|[^a-z0-9])(?:${w})(?![a-z0-9])`).test(q));
+}
 
-// Comprehensive NLP processor for Hotel Inquiries
+const HINDI = 'chahiye|chaiye|karo|kardo|kar do|bhejo|bhej do|kahan|kaha|hai|kitne|baje|madad|theek|nahi|mujhe|mera|kya';
+
+/**
+ * Understands the common guest requests without any outside AI service. Replies only state what the
+ * server does with the request: the caller records `action` and replaces the reply if that fails.
+ */
 export function processHotelConciergeQuery(
   rawMessage: string,
   guestName: string = 'Guest',
-  roomNumber: string = '101',
+  roomNumber: string = '',
   knowledge: HotelKnowledge = DEFAULT_KNOWLEDGE,
-  preferredLanguage: string = 'en'
+  preferredLanguage: string = 'en',
 ): AIConciergeResponse {
-  const q = rawMessage.toLowerCase().trim();
+  const q = ` ${String(rawMessage || '').toLowerCase().trim()} `;
+  const hi = preferredLanguage === 'hi' || /[\u0900-\u097f]/.test(q);
+  const say = (en: string, hindi: string) => (hi ? hindi : en);
+  const room = `Room ${roomNumber}`;
+  const desk = knowledge.conciergePhone
+    ? say(` You can also call the front desk: ${knowledge.conciergePhone}.`, ` आप फ्रंट डेस्क को भी कॉल कर सकते हैं: ${knowledge.conciergePhone}.`)
+    : '';
+  const staffAction = (type: ChatAction['type'], title: string): ChatAction => ({ type, title, description: `${room} · ${guestName}`, status: 'PENDING' });
+  /** A fact the hotel has entered, or an honest "I will ask". */
+  const fact = (intent: AIConciergeResponse['intent'], label: string, value: string, quickReplies: string[]): AIConciergeResponse =>
+    value
+      ? { reply: `${label}: ${value}`, intent, quickReplies, sentiment: 'POSITIVE' }
+      : {
+          reply: say(`I don't have the ${label.toLowerCase()} details here, so I have passed your question to the front desk.${desk}`, `${label} की जानकारी मेरे पास नहीं है, इसलिए आपका सवाल फ्रंट डेस्क को भेज दिया है।${desk}`),
+          intent, action: staffAction('STAFF_REQUEST', `Question: ${label}`), quickReplies, sentiment: 'NEUTRAL',
+        };
 
-  // 1. GREETINGS & PLEASANTRIES
-  if (/^(hi|hello|hey|namaste|good\s*(morning|afternoon|evening)|hola|bonjour|salaam)/i.test(q)) {
-    if (preferredLanguage === 'hi' || /(namaste|kese|kaise)/i.test(q)) {
-      return {
-        reply: `नमस्ते ${guestName}! ${knowledge.hotelName} में आपका स्वागत है। Room ${roomNumber} के लिए मैं आपकी क्या सहायता कर सकता हूँ? आप रूम सर्विस, हाउसकीपिंग, स्पा या टैक्सी के लिए कह सकते हैं।`,
-        intent: 'GREETING',
-        quickReplies: ['रूम सर्विस आर्डर 🍽️', 'एक्स्ट्रा तौलिया 🛁', 'स्पा बुकिंग 🧖', 'WiFi पासवर्ड 📶'],
-        sentiment: 'POSITIVE'
-      };
-    }
+  // 1. Emergencies always come first and never depend on the AI service
+  if (has(q, 'doctor|medical|medicine|hospital|emergency|chest pain|pain|headache|fever|sick|vomiting|bleeding|unconscious|ambulance|dawa|dawai|bimar|fire|smoke|aag|डॉक्टर|दवा|दवाई|बीमार|बुखार|दर्द|आग|एम्बुलेंस')) {
     return {
-      reply: `Good day, ${guestName}! Warm welcome from ${knowledge.hotelName}. How may I elevate your stay in Room ${roomNumber} today? Feel free to request room service, extra amenities, maintenance, spa bookings, or local recommendations.`,
-      intent: 'GREETING',
-      quickReplies: ['Order Room Service 🍽️', 'Request Extra Towels 🛁', 'Book Spa Slot 🧖', 'WiFi Password 📶'],
-      sentiment: 'POSITIVE'
+      reply: say(
+        `I have sent an urgent alert to the front desk for ${room}. If this is an emergency, please do not wait for a reply here: call 112 now (108 for an ambulance).${knowledge.doctorOnCall ? ` Doctor: ${knowledge.doctorOnCall}.` : ''}${desk}`,
+        `${room} के लिए फ्रंट डेस्क को तुरंत सूचना भेज दी है। अगर इमरजेंसी है तो यहाँ जवाब का इंतज़ार न करें: अभी 112 पर कॉल करें (एम्बुलेंस के लिए 108)।${desk}`),
+      intent: 'EMERGENCY', action: staffAction('MEDICAL_ASSISTANCE_ALERT', 'URGENT: guest needs help'),
+      quickReplies: [say('Contact front desk', 'फ्रंट डेस्क')], sentiment: 'URGENT',
     };
   }
 
-  // 2. HOUSEKEEPING & AMENITIES
-  if (/(towel|towels|tauliya|bath|soap|shampoo|toiletr|clean|cleaning|saaf|housekeeping|linen|bedsheet|dental|shaving|brush|slippers|trash|dustbin|hair\s*dryer|dryer|body\s*wash|lotion)/i.test(q)) {
-    let item = 'Housekeeping service';
-    if (/(towel|tauliya)/i.test(q)) item = 'Fresh Bath Towels';
-    else if (/(clean|saaf|cleaning|sweep)/i.test(q)) item = 'Full Room Cleaning & Turn-Down';
-    else if (/(soap|shampoo|dental|toiletr|brush|kit|body\s*wash|lotion)/i.test(q)) item = 'Toiletry & Dental Kit';
-    else if (/(slippers)/i.test(q)) item = 'In-Room Luxury Slippers';
-    else if (/(hair\s*dryer|dryer)/i.test(q)) item = 'High-Power Ionic Hair Dryer';
-
-    const ticketNo = `HK-${roomNumber}-${Math.floor(100 + Math.random() * 900)}`;
-
+  // 2. Something is broken
+  const wifi = has(q, 'wifi|wi-fi|wi fi|internet|वाईफाई|इंटरनेट');
+  const broken = has(q, "not working|isn't working|is not|won't|doesn't|does not|broken|slow|problem|issue|kharab|khrab|band hai|nahi chal|nahi aa|theek karo|theek kar do|thik karo|repair|fix|stuck|jam|leaking|leak|leakage|खराब|ठीक|काम नहीं");
+  const drinkingWater = has(q, 'drink|drinking|bottle|bottles|flask|glass|pine ka|mineral|बोतल');
+  let issue = '';
+  if (has(q, 'ac|a/c|aircon|air conditioner|air conditioning|cooling|heater|एसी')) issue = 'AC / heating';
+  else if (has(q, 'geyser|shower|flush|tap|sink|drain|toilet blocked|plumbing|plumber|leak|leakage|leaking|गीजर|नल') || (has(q, 'hot water|garam pani') && !drinkingWater)) issue = 'Bathroom / hot water';
+  else if (has(q, 'tv|television|tv remote|टीवी')) issue = 'TV';
+  else if (has(q, 'key card|keycard|door lock|lock|locker')) issue = 'Door lock / key card';
+  else if (has(q, 'light|lights|bulb|fan|switch|socket|electricity|power|bijli|बिजली|लाइट|पंखा')) issue = 'Electrical';
+  else if (wifi && broken) issue = 'Wi-Fi';
+  else if (broken && has(q, 'window|door|bed|chair|table|kettle|fridge|phone|remote|darwaza|दरवाजा')) issue = 'Room repair';
+  if (issue) {
     return {
-      reply: `I have immediately scheduled a housekeeping dispatch for ${item} to Room ${roomNumber}. Our floor housekeeping associate has been notified and will arrive within 10 to 12 minutes.`,
-      intent: 'HOUSEKEEPING',
-      action: {
-        type: 'HOUSEKEEPING_CREATED',
-        ticketNo,
-        title: `Housekeeping: ${item}`,
-        description: `Delivering to Room ${roomNumber} (${guestName}) · Priority: Normal`,
-        status: 'PENDING'
-      },
-      quickReplies: ['Need Anything Else?', 'Check Delivery Status', 'Add Cleaning Instructions'],
-      sentiment: 'POSITIVE'
+      reply: say(`I am sorry about the ${issue} problem. I have raised a maintenance ticket for ${room} and our team can see it now.${desk}`, `असुविधा के लिए क्षमा करें। ${room} के लिए मेंटेनेंस टिकट (${issue}) दर्ज कर दिया है और हमारी टीम को दिख रहा है।${desk}`),
+      intent: 'MAINTENANCE', action: { type: 'MAINTENANCE_CREATED', title: `Maintenance: ${issue}`, description: `${room} · ${guestName}`, status: 'OPEN' },
+      quickReplies: [say('Contact front desk', 'फ्रंट डेस्क')], sentiment: 'URGENT',
     };
   }
 
-  // 2B. DRINKING WATER & BEVERAGE REPLENISHMENT
-  if (/(water|bottle|mineral|pani|kettle|milk|sugar|tea\s*bag|coffee\s*sachet)/i.test(q)) {
-    const ticketNo = `HK-${roomNumber}-${Math.floor(100 + Math.random() * 900)}`;
+  // 3. Housekeeping
+  let item = '';
+  if (has(q, 'pool towel|pool towels|towel|towels|tauliya|तौलिया')) item = 'Towels';
+  else if (has(q, 'water|water bottle|water bottles|pani|mineral water|पानी')) item = 'Drinking water';
+  else if (has(q, 'pillow|pillows|takia|blanket|blankets|kambal|quilt|duvet|bedsheet|bedsheets|bed sheet|linen|chadar|mattress|extra bed|तकिया|कंबल|चादर')) item = 'Pillows / bedding';
+  else if (has(q, 'soap|shampoo|toiletries|toiletry|dental kit|shaving kit|toothbrush|toothpaste|toilet paper|tissue|tissues|lotion|slippers|hair dryer|hairdryer|साबुन')) item = 'Toiletries';
+  else if (has(q, 'iron|ironing|istri|laundry|dry clean|dry cleaning|dhobi|kapde|clothes|इस्त्री|कपड़े')) item = 'Iron / laundry';
+  else if (has(q, 'tea bags|tea bag|coffee sachet|coffee sachets|sugar|kettle|hanger|hangers|ice|ice bucket')) item = 'Room supplies';
+  else if (has(q, 'clean|cleaning|cleaned|saaf|safai|housekeeping|sweep|mop|dustbin|trash|garbage|turn-down|turndown|सफाई|साफ')) item = 'Room cleaning';
+  if (item) {
     return {
-      reply: `I have dispatched complimentary mineral water bottles and tea/coffee replenishment to Room ${roomNumber}. Our associate is on the way and will arrive in 5–8 minutes.`,
-      intent: 'HOUSEKEEPING',
-      action: {
-        type: 'HOUSEKEEPING_CREATED',
-        ticketNo,
-        title: 'Housekeeping: Mineral Water & Coffee Kit',
-        description: `Complimentary delivery to Room ${roomNumber} (${guestName})`,
-        status: 'PENDING'
-      },
-      quickReplies: ['Need Extra Water (4 bottles)', 'Ice Bucket 🧊', 'Hot Water in Flask'],
-      sentiment: 'POSITIVE'
+      reply: say(`I have sent your request (${item}) for ${room} to housekeeping.`, `${room} के लिए आपका अनुरोध (${item}) हाउसकीपिंग को भेज दिया है।`),
+      intent: 'HOUSEKEEPING', action: { type: 'HOUSEKEEPING_CREATED', title: `Housekeeping: ${item}`, description: `${room} · ${guestName}`, status: 'PENDING' },
+      quickReplies: [say('Need anything else', 'कुछ और चाहिए'), say('Contact front desk', 'फ्रंट डेस्क')], sentiment: 'POSITIVE',
     };
   }
 
-  // 2C. EXTRA BEDDING, PILLOWS, BLANKETS
-  if (/(pillow|takia|blanket|kambal|quilt|duvet|bedsheet|chadar|mattress|extra\s*bed)/i.test(q)) {
-    const ticketNo = `HK-${roomNumber}-${Math.floor(100 + Math.random() * 900)}`;
+  // 4. Requests a person at the front desk completes
+  const forDesk = (intent: AIConciergeResponse['intent'], type: ChatAction['type'], title: string, en: string, hindi: string): AIConciergeResponse => ({
+    reply: say(`I have sent your request to the front desk: ${en}. They will confirm it with you.${desk}`, `आपका अनुरोध फ्रंट डेस्क को भेज दिया है: ${hindi}। वे आपसे पुष्टि करेंगे।${desk}`),
+    intent, action: staffAction(type, title), quickReplies: [say('Contact front desk', 'फ्रंट डेस्क')], sentiment: 'NEUTRAL',
+  });
+  if (has(q, 'dnd|do not disturb|dont disturb|disturb mat')) {
     return {
-      reply: `I have placed a request for extra pillows and plush sanitized blankets for Room ${roomNumber}. Housekeeping will bring them to your room within 10 minutes.`,
-      intent: 'HOUSEKEEPING',
-      action: {
-        type: 'HOUSEKEEPING_CREATED',
-        ticketNo,
-        title: 'Housekeeping: Extra Bedding & Blanket',
-        description: `Delivering to Room ${roomNumber} (${guestName})`,
-        status: 'PENDING'
-      },
-      quickReplies: ['Soft Pillows', 'Warm Heavy Blanket', 'Turn-Down Service'],
-      sentiment: 'POSITIVE'
+      reply: say(`${room} is now marked "Do Not Disturb". Tell the front desk when you want it removed.`, `${room} पर अब "Do Not Disturb" लगा दिया है। हटाने के लिए फ्रंट डेस्क को बताएं।`),
+      intent: 'DND', action: { type: 'DND_ACTIVATED', title: 'Do Not Disturb is on', description: room }, quickReplies: [say('Contact front desk', 'फ्रंट डेस्क')], sentiment: 'POSITIVE',
+    };
+  }
+  if (has(q, 'wake up|wake-up|wakeup|wake me|alarm|utha dena|jaga dena')) return forDesk('GENERAL', 'STAFF_REQUEST', 'Wake-up call request', 'a wake-up call', 'वेक-अप कॉल');
+  if (has(q, 'luggage|baggage|bags|bellboy|porter|saman|सामान')) return forDesk('GENERAL', 'STAFF_REQUEST', 'Luggage help', 'help with luggage', 'सामान में मदद');
+  if (has(q, 'taxi|cab|uber|ola|airport|pickup|pick up|railway station|bus stand|टैक्सी')) return forDesk('TRANSPORT', 'CAB_BOOKING_PREPARED', 'Taxi request', 'a taxi', 'टैक्सी');
+  if (has(q, 'late checkout|late check-out|late check out|extend|extend stay')) {
+    const r = forDesk('CHECKOUT', 'LATE_CHECKOUT_ELIGIBLE', 'Late checkout / extension request', 'late checkout or a longer stay', 'लेट चेकआउट');
+    return knowledge.lateCheckoutPolicy ? { ...r, reply: `${r.reply} ${say('Hotel policy', 'होटल नीति')}: ${knowledge.lateCheckoutPolicy}` } : r;
+  }
+
+  // 5. Questions about the hotel
+  if (has(q, 'checkout|check-out|check out|चेकआउट')) return fact('CHECKOUT', 'Checkout', knowledge.checkoutTime, [say('Late checkout', 'लेट चेकआउट')]);
+  if (has(q, 'bill|folio|invoice|total amount|बिल')) return { reply: say('You can see your current bill on the Bill page of this screen. Ask the front desk if anything looks wrong.', 'आपका बिल इसी स्क्रीन के Bill पेज पर दिखता है। कुछ गलत लगे तो फ्रंट डेस्क से पूछें।') + desk, intent: 'CHECKOUT', quickReplies: [say('Contact front desk', 'फ्रंट डेस्क')], sentiment: 'NEUTRAL' };
+  if (wifi || has(q, 'password|network')) return fact('FAQ', 'Wi-Fi', knowledge.wifiName ? `${knowledge.wifiName}${knowledge.wifiPassword ? ` · Password: ${knowledge.wifiPassword}` : ''}` : '', [say('Wi-Fi not working', 'वाईफाई खराब है')]);
+  if (has(q, 'spa|massage|sauna|steam|jacuzzi|मसाज')) {
+    if (has(q, 'book|slot|appointment|reserve')) return forDesk('SPA', 'SPA_RECOMMENDED', 'Spa booking request', 'a spa booking', 'स्पा बुकिंग');
+    return fact('SPA', 'Spa', knowledge.spaHours, [say('Book a spa slot', 'स्पा बुकिंग')]);
+  }
+  if (has(q, 'pool|swimming|swim|पूल')) return fact('FAQ', 'Pool', knowledge.poolHours, []);
+  if (has(q, 'gym|fitness|workout|treadmill|जिम')) return fact('FAQ', 'Gym', knowledge.gymHours, []);
+  if (has(q, 'breakfast|nashta|नाश्ता') && !has(q, 'order|send|bhejo|room service')) return fact('FAQ', 'Breakfast', knowledge.breakfastTime, [say('Order food', 'खाना ऑर्डर')]);
+  if (has(q, 'food|eat|dinner|lunch|breakfast|nashta|room service|menu|khana|chai|coffee|tea|snack|snacks|drinks|beverage|hungry|bhookh|order|biryani|pizza|burger|pasta|roti|dal|dessert|खाना|चाय|मेनू|नाश्ता')) {
+    return {
+      reply: say(`You can see the menu and order for ${room} with the button below.${knowledge.roomServiceHours ? ` Room service: ${knowledge.roomServiceHours}.` : ''}`, `नीचे के बटन से मेनू देखें और ${room} के लिए ऑर्डर करें।`),
+      intent: 'ROOM_SERVICE', action: { type: 'ROOM_SERVICE_MENU', title: say('In-room dining menu', 'मेनू'), description: say(`Order to ${room}`, `${room} के लिए ऑर्डर`) },
+      quickReplies: [say('View menu', 'मेनू देखें')], sentiment: 'POSITIVE',
+    };
+  }
+  if (has(q, 'nearby|near by|sightseeing|places to visit|tourist|market|mall|shopping|temple|restaurants|ghumne')) return forDesk('RECOMMENDATIONS', 'STAFF_REQUEST', 'Asks for local suggestions', 'local suggestions', 'आसपास की जगहों की जानकारी');
+
+  // 6. Only a greeting. Checked last, so "Hi, I need towels" is a request and not a greeting.
+  if (has(q, 'hi|hello|hey|namaste|good morning|good afternoon|good evening|hola|salaam|नमस्ते') && q.trim().split(/\s+/).length <= 4) {
+    return {
+      reply: say(`Hello ${guestName}! Welcome${knowledge.hotelName ? ` to ${knowledge.hotelName}` : ''}. How can I help you in ${room}?`, `नमस्ते ${guestName}! ${knowledge.hotelName ? `${knowledge.hotelName} में ` : ''}आपका स्वागत है। ${room} के लिए क्या मदद करूँ?`),
+      intent: 'GREETING', quickReplies: hi ? ['तौलिया चाहिए', 'पानी चाहिए', 'खाना ऑर्डर', 'वाईफाई'] : ['Need towels', 'Drinking water', 'Order food', 'Wi-Fi password'], sentiment: 'POSITIVE',
     };
   }
 
-  // 2D. IRON & LAUNDRY PRESSING
-  if (/(iron|ironing|press|istri|laundry|dry\s*clean|wash|dhobi|kapde|clothes)/i.test(q)) {
-    const ticketNo = `HK-${roomNumber}-${Math.floor(100 + Math.random() * 900)}`;
-    return {
-      reply: `I have scheduled an immediate housekeeping dispatch for Iron & Ironing Board / Laundry Bag to Room ${roomNumber}. Our housekeeping associate will deliver it within 8 to 10 minutes.`,
-      intent: 'HOUSEKEEPING',
-      action: {
-        type: 'HOUSEKEEPING_CREATED',
-        ticketNo,
-        title: 'Housekeeping: Iron & Laundry Kit',
-        description: `Delivering to Room ${roomNumber} (${guestName}) · Priority: Normal`,
-        status: 'PENDING'
-      },
-      quickReplies: ['Laundry Pricing Tariff', 'Express 2-Hr Pressing', 'Need Hangers Too'],
-      sentiment: 'POSITIVE'
-    };
-  }
-
-  // 3. MAINTENANCE & TECHNICAL ISSUES
-  if (/(ac|air\s*condition|cooling|cold|heater|remote|tv|television|water\s*leak|leakage|geyser|hot\s*water|plumb|tap|flush|light|bulb|electricity|power|keycard|key\s*card|door\s*lock|safe|locker|drain)/i.test(q)) {
-    let issue = 'Maintenance inspection';
-    if (/(ac|cooling|cold)/i.test(q)) issue = 'AC cooling & climate control';
-    else if (/(tv|remote)/i.test(q)) issue = 'TV/Remote control';
-    else if (/(geyser|hot\s*water)/i.test(q)) issue = 'Geyser / Hot water pressure';
-    else if (/(leak|leakage|plumb|tap|flush|drain)/i.test(q)) issue = 'Bathroom plumbing & drainage';
-    else if (/(keycard|key\s*card|door\s*lock)/i.test(q)) issue = 'Keycard sensor & door lock';
-    else if (/(light|bulb|electricity|power)/i.test(q)) issue = 'Electrical fixtures & lighting';
-
-    const ticketNo = `MNT-${roomNumber}-${Math.floor(100 + Math.random() * 900)}`;
-
-    return {
-      reply: `We sincerely apologize for the inconvenience with the ${issue} in Room ${roomNumber}. I have logged an urgent Maintenance Ticket (#${ticketNo}). An on-duty engineering technician has been dispatched to your room right away.`,
-      intent: 'MAINTENANCE',
-      action: {
-        type: 'MAINTENANCE_CREATED',
-        ticketNo,
-        title: `Engineering: ${issue}`,
-        description: `Room ${roomNumber} · Reported by ${guestName} · Priority: URGENT`,
-        status: 'DISPATCHED'
-      },
-      quickReplies: ['Contact Duty Manager', 'Request Technician ETA', 'Switch Room If Delayed'],
-      sentiment: 'URGENT'
-    };
-  }
-
-  // 4. ROOM SERVICE & DINING
-  if (/(food|eat|dinner|lunch|breakfast|room\s*service|menu|khana|chai|coffee|tea|snack|drink|beverage|hungry|chef|order|midnight|biryani|pizza|burger|pasta|roti|dal|dessert|mithai)/i.test(q)) {
-    return {
-      reply: `Our In-Room Dining is available 24/7! (${knowledge.roomServiceHours}).\n\n🍽️ You can browse our complete digital menu and place an order directly from your screen:\n\n🔥 Today's Chef Specials:\n• Mughlai Dum Biryani (Vegetable / Chicken / Lamb)\n• Wood-Fired Margherita Pizza & Fettuccine Alfredo\n• Dal Makhani with Tandoori Butter Naan\n• Classic Club Sandwich with Crinkle Fries & Espresso\n\nClick the "Open In-Room Dining Menu" button below to view all items and order directly to Room ${roomNumber}!`,
-      intent: 'ROOM_SERVICE',
-      action: {
-        type: 'ROOM_SERVICE_MENU',
-        title: '24/7 In-Room Dining Menu',
-        description: `Tap button below to browse all dishes & order directly to Room ${roomNumber}`
-      },
-      quickReplies: ['View Full Menu 📜', 'Order Dum Biryani 🍲', 'Tea / Coffee Set ☕', 'Breakfast Timings 🍳'],
-      sentiment: 'POSITIVE'
-    };
-  }
-
-  // 5. BREAKFAST INQUIRY
-  if (/(breakfast|nashta|morning\s*meal|buffet)/i.test(q)) {
-    return {
-      reply: `Breakfast is served daily from ${knowledge.breakfastTime}. Our breakfast spread includes live South Indian dosas, American waffles, fresh fruit juices, and artisanal bakery selections. In-room breakfast can also be ordered by dialing 9.`,
-      intent: 'FAQ',
-      quickReplies: ['View Breakfast Menu', 'Set 7:00 AM Wake-Up Call', 'Order Breakfast to Bed'],
-      sentiment: 'POSITIVE'
-    };
-  }
-
-  // 6. SPA & WELLNESS
-  if (/(spa|massage|sauna|jacuzzi|ayurved|facial|therapy|wellness|relax)/i.test(q)) {
-    return {
-      reply: `Our Sanctuary Wellness Spa is open from ${knowledge.spaHours}. Available treatments:\n• Swedish Deep Relaxation Massage (60 min)\n• Aromatherapy Anti-Stress Session (75 min)\n• Ayurvedic Herbal Oil Shirodhara\n\nNext available slots for Room ${roomNumber} today are 4:00 PM and 6:30 PM. Would you like me to reserve one?`,
-      intent: 'SPA',
-      action: {
-        type: 'SPA_RECOMMENDED',
-        title: 'Sanctuary Luxury Spa',
-        description: 'Available slots: 4:00 PM & 6:30 PM · Level 3'
-      },
-      quickReplies: ['Book 4:00 PM Slot 💆', 'Book 6:30 PM Slot 🧖', 'View Spa Tariff 📜'],
-      sentiment: 'POSITIVE'
-    };
-  }
-
-  // 7. SWIMMING POOL & GYM
-  if (/(pool|swim|swimming|gym|fitness|workout|exercise|treadmill)/i.test(q)) {
-    return {
-      reply: `🏊 Swimming Pool: Open daily from ${knowledge.poolHours} on the Rooftop Deck (5th Floor). Heated to 28°C with complimentary poolside towels.\n\n🏋️ Fitness Center: Open daily from ${knowledge.gymHours} on Level 2 with state-of-the-art cardio and strength equipment. Access using your room keycard.`,
-      intent: 'FAQ',
-      quickReplies: ['Request Pool Towels 🏊', 'Personal Trainer Info', 'Locker Room Access'],
-      sentiment: 'POSITIVE'
-    };
-  }
-
-  // 8. TAXI & AIRPORT TRANSIT
-  if (/(taxi|cab|airport|uber|driver|car|pickup|drop|transfer|flight)/i.test(q)) {
-    const bookingRef = `CAB-${Math.floor(1000 + Math.random() * 9000)}`;
-    return {
-      reply: `I can arrange a chauffeur-driven hotel cab for you. We provide sanitized premium sedans and SUVs:\n\n• Airport Drop (Sedan): ₹850 flat\n• Airport Drop (Innova Crysta SUV): ₹1,400 flat\n• 8-Hour City Sightseeing: ₹2,200\n\nPlease let me know your preferred departure time and luggage count to finalize booking ref #${bookingRef}.`,
-      intent: 'TRANSPORT',
-      action: {
-        type: 'CAB_BOOKING_PREPARED',
-        ref: bookingRef,
-        title: 'Chauffeur Cab Initiated',
-        description: `Room ${roomNumber} · Chauffeur arrangement for ${guestName}`
-      },
-      quickReplies: ['Book Airport Sedan (₹850)', 'Book Airport SUV (₹1400)', 'Flight Status Check'],
-      sentiment: 'POSITIVE'
-    };
-  }
-
-  // 9. CHECKOUT & LATE CHECKOUT
-  if (/(checkout|check-out|check\s*out|late\s*checkout|extend|departure|bill|folio)/i.test(q)) {
-    return {
-      reply: `${knowledge.checkoutTime}.\n\nLate Checkout: ${knowledge.lateCheckoutPolicy}. I can submit a request for complimentary late checkout until 1:00 PM for Room ${roomNumber}. Shall I confirm this for you?`,
-      intent: 'CHECKOUT',
-      action: {
-        type: 'LATE_CHECKOUT_ELIGIBLE',
-        title: 'Late Checkout Request',
-        description: `Room ${roomNumber} · Extension requested up to 1:00 PM`
-      },
-      quickReplies: ['Confirm Late Checkout 1:00 PM', 'View Room Bill / Folio', 'Book Airport Cab'],
-      sentiment: 'POSITIVE'
-    };
-  }
-
-  // 10. WIFI DETAILS
-  if (/(wifi|wi-fi|internet|password|connect|network)/i.test(q)) {
-    return {
-      reply: `High-speed complimentary Wi-Fi is active throughout the resort!\n\n📶 Network: "${knowledge.wifiName}"\n🔑 Password: "${knowledge.wifiPassword}"\n\nSimply select the network and enter the credentials. For high-bandwidth conference calls, dial 0 for IT assistance.`,
-      intent: 'FAQ',
-      quickReplies: ['Test Connection Speed', 'Connect Smart TV', 'Contact IT Desk'],
-      sentiment: 'POSITIVE'
-    };
-  }
-
-  // 11. DO NOT DISTURB (DND)
-  if (/(dnd|do\s*not\s*disturb|disturb|shanti|so\s*raha|sleep)/i.test(q)) {
-    return {
-      reply: `I have placed Room ${roomNumber} on "Do Not Disturb" (DND). Housekeeping and service associates will not knock or ring your room bell. Have a wonderful and peaceful rest!`,
-      intent: 'DND',
-      action: {
-        type: 'DND_ACTIVATED',
-        title: 'Do Not Disturb Active',
-        description: `Room ${roomNumber} marked DND on Reception Console`
-      },
-      quickReplies: ['Remove DND Later', 'Schedule Wake-Up Call', 'Quiet Hours Policy'],
-      sentiment: 'POSITIVE'
-    };
-  }
-
-  // 12. MEDICAL & EMERGENCY
-  if (/(doctor|medical|medicine|hospital|emergency|pain|headache|fever|sick|ambulance|dawa|tab)/i.test(q)) {
-    return {
-      reply: `Your health and well-being are our highest priority. We have first-aid and on-call medical assistance available 24/7. Our Duty Manager has been alerted for Room ${roomNumber}. If you need an on-call physician or medicine delivered from the pharmacy, we will arrange it right away.`,
-      intent: 'EMERGENCY',
-      action: {
-        type: 'MEDICAL_ASSISTANCE_ALERT',
-        title: 'Priority Medical Alert Triggered',
-        description: `Front Desk & On-call Doctor notified for Room ${roomNumber}`
-      },
-      quickReplies: ['Connect Duty Manager 📞', 'First Aid / Painkiller Needed', 'Call Emergency Ambulance 🚑'],
-      sentiment: 'URGENT'
-    };
-  }
-
-  // 13. LUGGAGE & PORTER ASSISTANCE
-  if (/(luggage|bag|bags|baggage|bellboy|porter|carry|heavy|saman)/i.test(q)) {
-    return {
-      reply: `A bellboy has been assigned to assist you with your luggage in Room ${roomNumber}. Our associate will be at your door within 3 to 5 minutes.`,
-      intent: 'TRANSPORT',
-      action: {
-        type: 'CAB_BOOKING_PREPARED',
-        title: 'Bellboy Assistance Dispatched',
-        description: `Luggage porter arriving at Room ${roomNumber} for ${guestName}`
-      },
-      quickReplies: ['Departure Luggage Pickup', 'Luggage Storage Desk', 'Airport Cab Needed'],
-      sentiment: 'POSITIVE'
-    };
-  }
-
-  // 14. WAKE-UP CALL
-  if (/(wake|wakeup|wake-up|alarm|uthana|call\s*me)/i.test(q)) {
-    return {
-      reply: `Your wake-up call has been noted for Room ${roomNumber}. Our front desk reception team will ring your room telephone at your desired wake-up time.`,
-      intent: 'FAQ',
-      quickReplies: ['Set 6:00 AM Call ⏰', 'Set 7:00 AM Call ⏰', 'Set 8:00 AM Call ⏰'],
-      sentiment: 'POSITIVE'
-    };
-  }
-
-  // 15. LOCAL RECOMMENDATIONS & SIGHTSEEING
-  if (/(restaurant|nearby|places|visit|sightseeing|shopping|mall|market|attraction|tourism)/i.test(q)) {
-    return {
-      reply: `Here are the top attractions and dining spots near ${knowledge.hotelName}:\n\n🍽️ Top Dining:\n• The Spice Garden (500m) - Fine heritage Indian cuisine (4.8★)\n• Waterfront Grill (1.2 km) - Sunset lake-view lounge (4.7★)\n• Café Roma (400m) - Authentic stone-baked Italian (4.8★)\n\n🏛️ Sightseeing & Culture:\n• Heritage City Palace & Museum (3.5 km)\n• Sunset Point & Botanical Walk (2.0 km)\n• Grand Central Shopping Arcade (1.5 km)\n\nOur concierge desk can arrange VIP reservations and chauffeur cars. Would you like me to book a table or taxi?`,
-      intent: 'RECOMMENDATIONS',
-      quickReplies: ['Reserve Spice Garden', 'Book City Sightseeing Tour', 'Cab to Shopping Mall'],
-      sentiment: 'POSITIVE'
-    };
-  }
-
-  // 16. HINDI / HINGLISH QUERIES FALLBACK
-  if (/(chahiye|karo|bhejo|kahan|hai|kitne|baje|madad|theek|nahi|samajh|kardo)/i.test(q)) {
-    return {
-      reply: `नमस्ते ${guestName}! मैंने आपकी बात समझ ली है। Room ${roomNumber} के लिए हमारी होटल रिसेप्शन टीम तत्पर है। क्या आप तौलिया, पानी, रूम की सफाई, या खाना मंगवाना चाहते हैं? बस बताइए, तुरंत अरेंज हो जाएगा!`,
-      intent: 'GENERAL_HINDI',
-      quickReplies: ['तौलिया चाहिए 🛁', 'पानी की बोतल 💧', 'खाना मंगवाना है 🍲', 'AC ठीक करो ❄️'],
-      sentiment: 'POSITIVE'
-    };
-  }
-
-  // DEFAULT / FALLBACK (Flags for manual staff reply from hotel reception console)
+  // 7. Anything else goes to a person
   return {
-    reply: `Thank you for your message, ${guestName}! I have notified our Front Desk Duty Manager and Reception team for Room ${roomNumber}. Our on-duty receptionist is reviewing your message right now and will assist you manually.\n\nYou can also reach Front Desk by dialing 0.`,
-    intent: 'GENERAL',
-    quickReplies: ['View Food Menu 🍽️', 'Housekeeping 🧹', 'Front Desk Contact ☎️', 'WiFi Details 📶'],
-    sentiment: 'URGENT'
+    reply: hi || has(q, HINDI)
+      ? `आपका संदेश फ्रंट डेस्क को भेज दिया है। वे यहीं जवाब देंगे।${desk}`
+      : `I have passed your message to the front desk, and they will reply here.${desk}`,
+    intent: hi ? 'GENERAL_HINDI' : 'GENERAL', action: staffAction('STAFF_REQUEST', 'Guest needs a reply'),
+    quickReplies: hi ? ['मेनू देखें', 'सफाई चाहिए'] : ['View menu', 'Room cleaning', 'Wi-Fi password'], sentiment: 'URGENT',
   };
 }

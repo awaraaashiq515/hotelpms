@@ -4,21 +4,27 @@
  * and the GSTR-3B summary, so the three always agree.
  */
 import { prisma } from '@/lib/prisma';
-import { ExportDoc, hasSaleTimeTax, hotelInvoiceLines, posOrderLines } from '@/lib/hotel/gstr1-export';
+import { ExportDoc, GST_BILL_STATUSES, GST_CANCELLED_STATUSES, hasSaleTimeTax, hotelInvoiceLines, posOrderLines } from '@/lib/hotel/gstr1-export';
 import { ensureCreditNoteTable, invoiceRateLines } from '@/lib/hotel/credit-note-service';
 import { creditNoteLines } from '@/lib/hotel/credit-note';
 import type { TurnoverSplit } from '@/lib/hotel/itc';
 
 export async function collectOutwardDocs(propertyId: string, startDate: Date, endDate: Date): Promise<ExportDoc[]> {
     // ── 3. POS bills not posted to a room (room-posted food is on the hotel invoice, G-07) ──
+  // The bill's own date decides the month. An order taken at 11:50 PM on the 31st and billed after
+  // midnight was filed in the old month with a bill dated in the new one.
+  const billedInPeriod = await prisma.invoice.findMany({
+    where: { deletedAt: null, propertyId, posOrderId: { not: null }, invoiceDate: { gte: startDate, lte: endDate } },
+    select: { posOrderId: true },
+  });
   const orders = await prisma.posOrder.findMany({
     where: {
       deletedAt: null,
       propertyId,
       folioId: null,
       items: { some: {} }, // an order merged into another bill is not a document
-      status: { in: ['SETTLED', 'COMPLETED', 'BILL_PRINTED'] },
-      createdAt: { gte: startDate, lte: endDate },
+      status: { in: GST_BILL_STATUSES },
+      OR: [{ createdAt: { gte: startDate, lte: endDate } }, { id: { in: billedInPeriod.map((i: any) => i.posOrderId as string) } }],
     },
     include: {
       guest: { select: { gstNumber: true } },
@@ -40,7 +46,7 @@ export async function collectOutwardDocs(propertyId: string, startDate: Date, en
       deletedAt: null,
       propertyId,
       posOrderId: null,
-      invoiceStatus: { notIn: ['VOID', 'CANCELLED', 'CANCELED', 'PROFORMA'] },
+      invoiceStatus: { notIn: [...GST_CANCELLED_STATUSES, 'PROFORMA'] },
       paymentStatus: { not: 'COMPLIMENTARY' },
       invoiceDate: { gte: startDate, lte: endDate },
     },
@@ -52,8 +58,9 @@ export async function collectOutwardDocs(propertyId: string, startDate: Date, en
     orderBy: { invoiceDate: 'asc' },
   });
 
+  const inPeriod = (d: Date | string) => new Date(d) >= startDate && new Date(d) <= endDate;
   const docs: ExportDoc[] = [
-    ...orders.map((o: any) => {
+    ...orders.filter((o: any) => inPeriod((posInvoiceNo.get(o.id) as any)?.invoiceDate || o.createdAt)).map((o: any) => {
       const inv = posInvoiceNo.get(o.id) as any;
       return {
         docNo: inv?.invoiceNo || o.orderNo, date: inv?.invoiceDate || o.createdAt, source: 'POS' as const,
@@ -94,6 +101,15 @@ export async function collectOutwardDocs(propertyId: string, startDate: Date, en
     }
   }
   return docs;
+}
+
+/** Numbers of bills cancelled in the period: they are not sales, but Table 13 of GSTR-1 counts them. */
+export async function cancelledDocNos(propertyId: string, startDate: Date, endDate: Date): Promise<string[]> {
+  const rows = await prisma.invoice.findMany({
+    where: { propertyId, invoiceDate: { gte: startDate, lte: endDate }, invoiceStatus: { in: GST_CANCELLED_STATUSES } },
+    select: { invoiceNo: true },
+  });
+  return rows.map((r: any) => r.invoiceNo);
 }
 
 /**

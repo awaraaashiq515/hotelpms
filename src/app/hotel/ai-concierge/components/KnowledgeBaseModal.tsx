@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { X, Save, RotateCcw, Sparkles, Wifi, Clock, Utensils, Waves, ShieldCheck } from 'lucide-react';
 import { HotelKnowledge, DEFAULT_KNOWLEDGE } from '@/lib/ai-concierge-engine';
 
@@ -8,17 +9,26 @@ interface KnowledgeBaseModalProps {
   isOpen: boolean;
   onClose: () => void;
   knowledge: HotelKnowledge;
-  onSave: (updated: HotelKnowledge) => void;
+  onSave: (updated: HotelKnowledge) => Promise<boolean>;
 }
 
 export function KnowledgeBaseModal({ isOpen, onClose, knowledge, onSave }: KnowledgeBaseModalProps) {
   const [formData, setFormData] = useState<HotelKnowledge>({ ...knowledge });
   const [saved, setSaved] = useState(false);
 
+  // The hotel's saved details arrive after the first render
+  useEffect(() => {
+    if (isOpen) setFormData({ ...knowledge });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  const handleSave = () => {
-    onSave(formData);
+  const handleSave = async () => {
+    if (!(await onSave(formData))) {
+      toast.error('Could not save. Please try again.');
+      return;
+    }
     setSaved(true);
     setTimeout(() => {
       setSaved(false);

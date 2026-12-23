@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildGstr1, posOrderLines, hotelInvoiceLines, istPeriod, splitIntraState, impliedRate, ExportDoc } from '@/lib/hotel/gstr1-export'
+import { buildGstr1, posOrderLines, hotelInvoiceLines, istPeriod, splitIntraState, impliedRate, documentSeries, ExportDoc } from '@/lib/hotel/gstr1-export'
 
 const supplier = { gstin: '02ABCDE1234F1Z5', stateCode: '02', fp: '122026' }
 
@@ -86,5 +86,19 @@ describe('G-11: IST periods', () => {
     const p = istPeriod({ month: 12, year: 2026 })
     const sale = new Date('2026-12-01T01:00:00+05:30')
     expect(sale >= p.start && sale <= p.end).toBe(true)
+  })
+})
+
+describe('Audit 24 Dec 2026', () => {
+  it('[GST-D3] tax rounded to the rupee stays at its slab', () => {
+    expect(impliedRate(4, 70)).toBe(5) // 5.71% is not a GST rate and the portal rejects it
+    expect(impliedRate(13, 70)).toBe(18)
+    expect(impliedRate(200, 2000)).toBe(10) // a really wrong rate is still shown as it is
+  })
+  it('[GST-D4] Table 13 has one row per number series, with cancelled bills counted', () => {
+    expect(documentSeries(['INV/2026-27/0002', 'PJ/26-27/00009', 'INV/2026-27/0010', 'PJ/26-27/00010'], ['INV/2026-27/0003'])).toEqual([
+      { num: 1, from: 'INV/2026-27/0002', to: 'INV/2026-27/0010', totnum: 3, cancel: 1, net_issue: 2 },
+      { num: 2, from: 'PJ/26-27/00009', to: 'PJ/26-27/00010', totnum: 2, cancel: 0, net_issue: 2 },
+    ])
   })
 })

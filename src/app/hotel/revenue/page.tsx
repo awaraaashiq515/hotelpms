@@ -449,7 +449,7 @@ export default function RevenuePage() {
 
         <div className="rounded-2xl bg-slate-900/60 border border-white/5 p-3.5">
           <p className="text-[10px] font-bold uppercase text-slate-400">Average Stay (ALOS)</p>
-          <p className="text-lg font-black text-white mt-0.5">{metrics?.avgLengthOfStay ?? 1.5} Nights</p>
+          <p className="text-lg font-black text-white mt-0.5">{metrics?.avgLengthOfStay ?? 0} Nights</p>
           <p className="text-[9px] text-slate-500">Across {metrics?.totalBookings ?? 0} period bookings</p>
         </div>
 

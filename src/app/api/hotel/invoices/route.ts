@@ -1,3 +1,4 @@
+import { parseBusinessDate } from '@/lib/time';
 import { NextRequest } from 'next/server';
 import { splitAdvanceByMode, isCashCredit } from '@/lib/hotel/advance-mode';
 import { prisma } from '@/lib/prisma';
@@ -20,8 +21,8 @@ export async function GET(request: NextRequest) {
     const startDateParam = searchParams.get('startDate');
     const endDateParam = searchParams.get('endDate');
 
-    const startBound = startDateParam ? new Date(`${startDateParam}T00:00:00.000`) : null;
-    const endBound = endDateParam ? new Date(`${endDateParam}T23:59:59.999`) : null;
+    const startBound = startDateParam ? parseBusinessDate(startDateParam) : null;
+    const endBound = endDateParam ? new Date(parseBusinessDate(endDateParam).getTime() + 86_400_000 - 1) : null;
     const isWithinDateRange = (dateInput: string | Date | null | undefined) => {
       if (!startBound && !endBound) return true;
       if (!dateInput) return false;

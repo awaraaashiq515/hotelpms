@@ -1,5 +1,4 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { withGeminiRetry } from '@/lib/gemini-retry';
+import { askGemini, parseAiJson } from '@/lib/gemini';
 import { getGeminiApiKey } from '@/lib/claude';
 import {
   parseEmailBookingDetails,
@@ -120,15 +119,6 @@ export async function parseEmailWithGemini(params: {
   }
 
   try {
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({
-      model: 'gemini-2.5-flash',
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.1,
-      },
-    });
-
     const roomTypeList =
       roomTypes.length > 0
         ? roomTypes.map((rt) => `- id: "${rt.id}", name: "${rt.name}"`).join('\n')
@@ -174,9 +164,7 @@ Return a single JSON object with these exact keys:
   "billingAddress": string or null
 }`;
 
-    const result = await withGeminiRetry(() => model.generateContent(prompt), 2);
-    const rawText = result.response.text();
-    const parsedJson = JSON.parse(rawText);
+    const parsedJson = parseAiJson(await askGemini(prompt, { json: true, temperature: 0.1 }));
 
     const checkInDate = parseDateInput(parsedJson.checkIn) || fallbackResult.checkIn;
     const checkOutDate = parseDateInput(parsedJson.checkOut) || fallbackResult.checkOut;

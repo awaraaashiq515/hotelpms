@@ -1,3 +1,4 @@
+import { parseBusinessDate } from '@/lib/time';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
@@ -12,8 +13,8 @@ export async function GET(request: NextRequest) {
     const propertyId = session.propertyId!;
     const dateStr = searchParams.get('date') || new Date().toISOString().split('T')[0];
 
-    const dayStart = new Date(dateStr + 'T00:00:00');
-    const dayEnd = new Date(dateStr + 'T23:59:59.999');
+    const dayStart = parseBusinessDate(dateStr);
+    const dayEnd = new Date(parseBusinessDate(dateStr).getTime() + 86_400_000 - 1);
 
     // 1. Cash Sales from Bills/Invoices
     // We look for Payments recorded today with CASH mode

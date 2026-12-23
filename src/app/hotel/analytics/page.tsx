@@ -685,7 +685,7 @@ export default function AnalyticsPage() {
                 <span className="text-[10px] font-bold text-slate-400 uppercase">Average Length of Stay</span>
                 <span className="text-xs font-black text-indigo-400">ALOS</span>
               </div>
-              <p className="text-2xl font-black text-white">{kpis?.avgLengthOfStay ?? 1.6} Nights</p>
+              <p className="text-2xl font-black text-white">{kpis?.avgLengthOfStay ?? 0} Nights</p>
               <p className="text-[10px] text-slate-500 mt-1">Across all room types</p>
             </div>
 

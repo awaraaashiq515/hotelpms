@@ -20,6 +20,9 @@
  * tax without the split — done so the two halves always sum to the total exactly.
  */
 
+import { businessDate } from '@/lib/time';
+import { isRegisteredGstin } from '@/lib/hotel/gstr1-export';
+
 /** Rounds to paise. */
 export const money = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -218,7 +221,8 @@ export function summarizeGstInvoices(
     const recipientGstin = String(
       inv.folio?.reservation?.gstNumber || inv.guest?.gstNumber || ''
     ).trim().toUpperCase();
-    const isB2B = recipientGstin.length > 0 && recipientGstin !== 'URP';
+    // Same test as the GSTR-1 file, so an unusable GSTIN is B2C in both
+    const isB2B = isRegisteredGstin(recipientGstin);
     const total = money(Number(inv.totalAmount) || 0);
     const supplyType: 'B2B' | 'B2CS' | 'B2CL' = isB2B
       ? 'B2B'
@@ -267,7 +271,7 @@ export function summarizeGstInvoices(
 
     rows.push({
       invoiceNo: inv.invoiceNo,
-      date: new Date(inv.invoiceDate).toISOString().split('T')[0],
+      date: businessDate(undefined, new Date(inv.invoiceDate)), // India date, as printed on the bill
       supplyType,
       category,
       hsnSac: [...sacCodes].sort().join(', ') || '—',

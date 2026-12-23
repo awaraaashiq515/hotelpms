@@ -194,7 +194,8 @@ export async function GET(request: NextRequest) {
     const adr = roomNightsSold > 0 ? Math.round(roomRevenue / roomNightsSold) : 0;
     const revpar = totalAvailableRoomNights > 0 ? Math.round(roomRevenue / totalAvailableRoomNights) : 0;
     const trevpar = totalAvailableRoomNights > 0 ? Math.round(periodRevenue / totalAvailableRoomNights) : 0;
-    const goppar = Math.round(trevpar * 0.65);
+    const periodExpenses = await prisma.expense.aggregate({ where: { propertyId, status: 'ACTIVE', expenseDate: { gte: periodStart, lte: periodEnd } }, _sum: { amount: true } });
+    const goppar = totalAvailableRoomNights > 0 ? Math.round((periodRevenue - (periodExpenses._sum.amount || 0)) / totalAvailableRoomNights) : 0;
 
     // Repeat Guests Rate (Real calculation)
     const guestBookingCounts: Record<string, number> = {};

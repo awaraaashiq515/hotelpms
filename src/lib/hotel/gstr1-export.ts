@@ -20,12 +20,47 @@ const SLABS = [0.25, 1.5, 3, 5, 12, 18, 28, 40];
 
 export const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
 
-/** Rate (percent) implied by tax on a taxable value, snapped to a notified slab. */
+/** Bills that are issued documents. Used by GSTR-1, GSTR-3B, the tax report and the GST report alike. */
+export const GST_BILL_STATUSES = ['SETTLED', 'COMPLETED', 'BILL_PRINTED'];
+export const GST_CANCELLED_STATUSES = ['VOID', 'CANCELLED', 'CANCELED'];
+
+/** A recipient that can go in the B2B part of GSTR-1. */
+export const isRegisteredGstin = (v?: string | null) => /^[0-9]{2}[A-Z0-9]{13}$/.test(String(v || '').trim().toUpperCase());
+
+/**
+ * Rate (percent) implied by tax on a taxable value, snapped to a notified slab. Tax rounded to the
+ * rupee on a small bill is still at its slab (₹4 on ₹70 is 5%, not 5.71%, which the portal rejects).
+ */
 export function impliedRate(tax: number, taxable: number): number {
   if (!(taxable > 0) || !(tax > 0)) return 0;
   const raw = (tax / taxable) * 100;
   for (const s of SLABS) if (Math.abs(raw - s) <= 0.3) return s;
+  const near = SLABS.filter((s) => s >= 5).sort((a, b) => Math.abs(raw - a) - Math.abs(raw - b))[0];
+  if (Math.abs(tax - (taxable * near) / 100) <= 0.51 && Math.abs(raw - near) <= 1.5) return near;
   return Math.round(raw * 100) / 100;
+}
+
+/**
+ * GSTR-1 Table 13: each number series is its own row. "INV/2026-27/0012" and "PJ/26-27/00040" were
+ * reported as one run from the first bill of the month to the last, whichever series they were in.
+ */
+export function documentSeries(issued: string[], cancelled: string[] = []) {
+  const groups = new Map<string, { no: string; n: number; cancelled: boolean }[]>();
+  const add = (no: string, isCancelled: boolean) => {
+    if (!no) return;
+    const m = /^(.*?)(\d+)$/.exec(no);
+    const prefix = m ? m[1] : no;
+    const list = groups.get(prefix) || [];
+    list.push({ no, n: m ? Number(m[2]) : 0, cancelled: isCancelled });
+    groups.set(prefix, list);
+  };
+  issued.forEach((n) => add(n, false));
+  cancelled.forEach((n) => add(n, true));
+  return [...groups.values()].map((list, i) => {
+    list.sort((a, b) => a.n - b.n);
+    const cancel = list.filter((x) => x.cancelled).length;
+    return { num: i + 1, from: list[0].no, to: list[list.length - 1].no, totnum: list.length, cancel, net_issue: list.length - cancel };
+  });
 }
 
 /** CGST/SGST halves that always add up to the tax. */
@@ -154,7 +189,7 @@ export function istPeriod(opts: { month?: string | number; year?: string | numbe
   return { start, end, fp: `${m}${y}` };
 }
 
-export function buildGstr1(docs: ExportDoc[], supplier: { gstin: string; stateCode: string; fp: string }) {
+export function buildGstr1(docs: ExportDoc[], supplier: { gstin: string; stateCode: string; fp: string }, cancelledNos: string[] = []) {
   const b2bMap = new Map<string, { ctin: string; inv: any[] }>();
   const b2cl: Record<string, { pos: string; inv: any[] }> = {};
   const b2cs = new Map<string, { sply_ty: string; pos: string; typ: string; rt: number; txval: number; iamt: number; camt: number; samt: number; csamt: number }>();
@@ -167,7 +202,7 @@ export function buildGstr1(docs: ExportDoc[], supplier: { gstin: string; stateCo
   const cdnur: any[] = [];
   const addCreditNote = (d: ExportDoc) => {
     const ctin = String(d.recipientGstin || '').trim().toUpperCase();
-    const registered = /^[0-9]{2}[A-Z0-9]{13}$/.test(ctin);
+    const registered = isRegisteredGstin(ctin);
     const inter = Boolean(d.interState);
     const pos = d.pos || supplier.stateCode;
     total = r2(total - d.total);
@@ -207,7 +242,7 @@ export function buildGstr1(docs: ExportDoc[], supplier: { gstin: string; stateCo
   for (const d of sorted) {
     if (d.noteOf) { addCreditNote(d); continue; }
     const ctin = String(d.recipientGstin || '').trim().toUpperCase();
-    const registered = /^[0-9]{2}[A-Z0-9]{13}$/.test(ctin);
+    const registered = isRegisteredGstin(ctin);
     const inter = Boolean(d.interState);
     const pos = d.pos || supplier.stateCode;
     total = r2(total + d.total);
@@ -267,8 +302,8 @@ export function buildGstr1(docs: ExportDoc[], supplier: { gstin: string; stateCo
     ...(nilInv.length && { nil: { inv: nilInv } }),
     ...(hsn.size && { hsn: hsnTables(hsn) }),
     doc_issue: { doc_det: [
-      { doc_num: 1, docs: [{ num: 1, from: docNos[0] || '', to: docNos[docNos.length - 1] || '', totnum: docNos.length, cancel: 0, net_issue: docNos.length }] },
-      ...(noteNos.length ? [{ doc_num: 5, docs: [{ num: 1, from: noteNos[0], to: noteNos[noteNos.length - 1], totnum: noteNos.length, cancel: 0, net_issue: noteNos.length }] }] : []),
+      { doc_num: 1, docs: documentSeries(docNos, cancelledNos) },
+      ...(noteNos.length ? [{ doc_num: 5, docs: documentSeries(noteNos) }] : []),
     ] },
   };
   return { json, totals: { taxable, cgst, sgst, igst, total, nil: r2(nil.intra_reg + nil.intra_unreg + nil.inter_reg + nil.inter_unreg + expt.intra_reg + expt.intra_unreg + expt.inter_reg + expt.inter_unreg), b2bCount: [...b2bMap.values()].reduce((s, e) => s + e.inv.length, 0), creditNotes: noteNos.length } };

@@ -41,6 +41,8 @@ vi.mock('next/headers', () => ({
 const db: any = {
   property: { findUnique: vi.fn(), findFirst: vi.fn() },
   reservation: { findMany: vi.fn(async () => []), findFirst: vi.fn() },
+  checkIn: { findMany: vi.fn(async () => []) },
+  systemSetting: { findUnique: vi.fn(async () => null) },
   roomPortalActivityLog: { findMany: vi.fn(async () => []), findFirst: vi.fn(), create: vi.fn() },
   spa: { findUnique: vi.fn() },
   spaService: { create: vi.fn(async ({ data }: any) => ({ id: 's1', ...data })) },
@@ -124,13 +126,13 @@ describe('SEC-10 AI concierge needs a staff login and stays in its hotel', () =>
     const { GET } = await import('../../src/app/api/hotel/ai-concierge/route');
     const res = await GET(req('/api/hotel/ai-concierge'));
     expect(res.status).toBe(401);
-    expect(db.reservation.findMany).not.toHaveBeenCalled();
+    expect(db.checkIn.findMany).not.toHaveBeenCalled();
   });
   it('reads only the signed-in hotel', async () => {
     session = { id: 'u1', role: 'HOTEL_ADMIN', propertyId: 'P1', organizationId: 'O1' };
     const { GET } = await import('../../src/app/api/hotel/ai-concierge/route');
     await GET(req('/api/hotel/ai-concierge'));
-    expect(db.reservation.findMany.mock.calls[0][0].where.propertyId).toBe('P1');
+    expect(db.checkIn.findMany.mock.calls[0][0].where.reservation.propertyId).toBe('P1');
     expect(db.roomPortalActivityLog.findMany.mock.calls[0][0].where.propertyId).toBe('P1');
   });
 });

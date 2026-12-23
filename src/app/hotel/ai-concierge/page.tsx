@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
-  Sparkles, Brain, MessageSquare, BarChart3, Settings, 
+  Brain, MessageSquare, BarChart3, Settings, 
   Search, Globe, Phone, Calendar, ShieldCheck, UserCheck,
   Plus, CheckCircle2, AlertCircle, Clock, Zap, Volume2, Bell, X, ArrowUpRight
 } from 'lucide-react';
@@ -10,7 +10,7 @@ import { ChatWindow } from './components/ChatWindow';
 import { QuickRequests } from './components/QuickRequests';
 import { KnowledgeBaseModal } from './components/KnowledgeBaseModal';
 import { 
-  INITIAL_SESSIONS, DEFAULT_KNOWLEDGE, HotelSession, 
+  DEFAULT_KNOWLEDGE, HotelSession, 
   HotelKnowledge, ChatMessage 
 } from '@/lib/ai-concierge-engine';
 import { playNotificationSound, setupAudioUnlock } from '@/lib/notification-sound';
@@ -25,8 +25,8 @@ interface IncomingMessageAlert {
 }
 
 export default function AIConcierge() {
-  const [sessions, setSessions] = useState<HotelSession[]>(INITIAL_SESSIONS);
-  const [activeSessionId, setActiveSessionId] = useState<string>('sess-204');
+  const [sessions, setSessions] = useState<HotelSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'RESOLVED' | 'URGENT'>('ALL');
   const [preferredLanguage, setPreferredLanguage] = useState<string>('en');
@@ -75,16 +75,16 @@ export default function AIConcierge() {
     fetch('/api/hotel/ai-concierge')
       .then(res => res.json())
       .then(data => {
+        if (data.success && data.knowledge) setKnowledge(data.knowledge);
         if (data.success && data.sessions?.length) {
           setSessions(data.sessions);
-          if (data.knowledge) setKnowledge(data.knowledge);
           // Mark existing messages so we don't alert for old ones on load
           if (data.recentGuestMessages) {
             data.recentGuestMessages.forEach((m: any) => knownMessageIdsRef.current.add(m.id));
           }
           // Automatically focus on the first session (which has the latest live message!)
           setActiveSessionId((curr) => {
-            if (!curr || curr === 'sess-204' || !data.sessions.some((s: any) => s.id === curr)) {
+            if (!curr || !data.sessions.some((s: any) => s.id === curr)) {
               return data.sessions[0].id;
             }
             return curr;
@@ -260,7 +260,7 @@ export default function AIConcierge() {
             setSessions(data.sessions);
             // If activeSessionId is not in the list, set to the first one
             setActiveSessionId((curr) => {
-              if (!curr || curr === 'sess-204' || !data.sessions.some((s: any) => s.id === curr)) {
+              if (!curr || !data.sessions.some((s: any) => s.id === curr)) {
                 return data.sessions[0].id;
               }
               return curr;
@@ -300,6 +300,14 @@ export default function AIConcierge() {
   };
 
   const handleToggleStatus = (sessionId: string, status: 'ACTIVE' | 'RESOLVED') => {
+    const target = sessions.find(s => s.id === sessionId);
+    if (target) {
+      fetch('/api/hotel/ai-concierge', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'UPDATE_STATUS', roomNumber: target.room, status }),
+      }).catch(() => {});
+    }
     setSessions(prev => {
       const updated = prev.map(s => s.id === sessionId ? { ...s, status } : s);
       try {
@@ -309,11 +317,20 @@ export default function AIConcierge() {
     });
   };
 
-  const handleSaveKnowledge = (updated: HotelKnowledge) => {
-    setKnowledge(updated);
+  const handleSaveKnowledge = async (updated: HotelKnowledge): Promise<boolean> => {
     try {
-      localStorage.setItem('ordermint_ai_knowledge', JSON.stringify(updated));
-    } catch (e) {}
+      const res = await fetch('/api/hotel/ai-concierge', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'SAVE_KNOWLEDGE', knowledgeSettings: updated }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) return false;
+      setKnowledge(data.knowledge);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   // Active session object
@@ -336,15 +353,16 @@ export default function AIConcierge() {
 
   // Dynamic statistics
   const stats = useMemo(() => {
-    const totalRequests = sessions.reduce((acc, s) => acc + s.history.filter(m => m.role === 'user').length, 120);
-    const resolvedCount = sessions.filter(s => s.status === 'RESOLVED').length;
-    const resolvedPercent = Math.round((resolvedCount / Math.max(sessions.length, 1)) * 100);
+    // Counted from the chats on this screen; nothing here is estimated
+    const guestMessages = sessions.reduce((acc, s) => acc + s.history.filter(m => m.role === 'user').length, 0);
+    const requests = sessions.reduce((acc, s) => acc + s.history.filter(m => m.action?.ticketNo).length, 0);
+    const waiting = sessions.filter(s => s.status === 'URGENT').length;
 
     return [
-      { label: 'Requests Processed', value: `${totalRequests}`, sub: '+24% today', color: 'text-violet-300 border-violet-500/20 bg-violet-950/30' },
-      { label: 'AI Auto-Resolved', value: `${Math.max(92, resolvedPercent)}%`, sub: 'Instant assistance', color: 'text-emerald-300 border-emerald-500/20 bg-emerald-950/30' },
-      { label: 'Avg Response Time', value: '1.1s', sub: 'Real-time NLP engine', color: 'text-sky-300 border-sky-500/20 bg-sky-950/30' },
-      { label: 'Guest Rating', value: '4.9★', sub: '5-star satisfaction', color: 'text-yellow-300 border-yellow-500/20 bg-yellow-950/30' },
+      { label: 'Guest Messages', value: `${guestMessages}`, sub: 'Guests staying now', color: 'text-violet-300 border-violet-500/20 bg-violet-950/30' },
+      { label: 'Tickets Raised', value: `${requests}`, sub: 'Housekeeping & maintenance', color: 'text-emerald-300 border-emerald-500/20 bg-emerald-950/30' },
+      { label: 'Waiting For Staff', value: `${waiting}`, sub: 'Need a reply', color: 'text-sky-300 border-sky-500/20 bg-sky-950/30' },
+      { label: 'Rooms In-House', value: `${sessions.length}`, sub: 'Checked in now', color: 'text-yellow-300 border-yellow-500/20 bg-yellow-950/30' },
     ];
   }, [sessions]);
 
@@ -504,7 +522,7 @@ export default function AIConcierge() {
             <div className="divide-y divide-white/5 max-h-[380px] overflow-y-auto">
               {filteredSessions.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-500 font-bold">
-                  No sessions match your search.
+                  {sessions.length === 0 ? 'No guests are checked in right now.' : 'No sessions match your search.'}
                 </div>
               ) : (
                 filteredSessions.map(c => {
@@ -587,21 +605,10 @@ export default function AIConcierge() {
                 </div>
                 <div>
                   <span className="text-[8px] text-slate-500 uppercase font-black tracking-wider block">Guest Phone</span>
-                  <span className="text-slate-300 font-mono text-[10px]">{activeSession.guestPhone}</span>
+                  <span className="text-slate-300 font-mono text-[10px]">{activeSession.guestPhone || '—'}</span>
                 </div>
               </div>
 
-              {/* AI Insight Box */}
-              <div className="p-3 rounded-xl bg-violet-950/40 border border-violet-500/20 text-[10px] space-y-1.5">
-                <div className="flex items-center gap-1.5 text-violet-300 font-black">
-                  <Sparkles size={12} />
-                  <span>AI Guest Recommendation</span>
-                </div>
-                <p className="text-slate-400 leading-relaxed text-[9px]">
-                  Guest {activeSession.guest} holds {activeSession.tier}. Proactively offering a complimentary 
-                  spa booking slot or room service dessert increases guest loyalty rating by 35%.
-                </p>
-              </div>
             </div>
           )}
         </div>

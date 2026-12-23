@@ -51,11 +51,6 @@ export async function getAnthropicClient(): Promise<Anthropic> {
   return new Anthropic({ apiKey });
 }
 
-// Fallback static instance if env is present
-export const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY || 'dummy_key',
-});
-
 // Task types for smart routing
 export type AITask =
   | 'reasoning'   // → Claude (complex decisions, multi-step thinking)
@@ -105,7 +100,7 @@ export async function askClaude(
     params.system = systemPrompt;
   }
 
-  // Model fallback chain: claude-haiku-5-5 -> claude-sonnet-5-5 -> claude-3-5-sonnet-latest
+  // Model fallback chain: claude-haiku-5-5 -> claude-sonnet-5-5, and any other model -> claude-sonnet-5-5
   try {
     const message = await client.messages.create(params);
     const block = message.content[0];
@@ -113,8 +108,7 @@ export async function askClaude(
     return block.text;
   } catch (err: any) {
     if (err?.status === 404 || err?.message?.includes('not_found_error')) {
-      // Fallback to sonnet-5-5 or 3-5-sonnet
-      const fallbackModel = model === 'claude-haiku-5-5' ? 'claude-sonnet-5-5' : 'claude-3-5-sonnet-latest';
+      const fallbackModel = model === 'claude-sonnet-5-5' ? 'claude-haiku-5-5' : 'claude-sonnet-5-5';
       const fallbackMessage = await client.messages.create({ ...params, model: fallbackModel });
       const block = fallbackMessage.content[0];
       if (block.type !== 'text') throw new Error('Unexpected response type from Claude');
@@ -201,21 +195,16 @@ Return a JSON object with this exact structure:
     return await askClaudeJSON<AIAuditResult>(
       prompt,
       'You are a strict cybersecurity and audit AI for a hotel management system. Be thorough, accurate, and output only valid JSON.',
-      'claude-3-5-sonnet-latest',
+      'claude-sonnet-5-6',
     );
   } catch (claudeErr: any) {
     console.warn('[AI Audit] Claude failed or insufficient credits, attempting fallback...', claudeErr?.message);
 
     // 2. Fallback to Gemini if configured
-    const geminiKey = await getGeminiApiKey();
-    if (geminiKey) {
+    if (await getGeminiApiKey()) {
       try {
-        const { GoogleGenerativeAI } = await import('@google/generative-ai');
-        const genAI = new GoogleGenerativeAI(geminiKey);
-        const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-        const result = await model.generateContent(`${prompt}\nIMPORTANT: Respond with pure JSON only, no markdown markers.`);
-        const text = result.response.text().replace(/```json/g, '').replace(/```/g, '').trim();
-        return JSON.parse(text) as AIAuditResult;
+        const { askGemini, parseAiJson } = await import('@/lib/gemini');
+        return parseAiJson<AIAuditResult>(await askGemini(prompt, { json: true }));
       } catch (geminiErr: any) {
         console.warn('[AI Audit] Gemini fallback also failed:', geminiErr?.message);
       }
@@ -230,7 +219,16 @@ Return a JSON object with this exact structure:
  * Local heuristic audit fallback when API credits are exhausted
  */
 function generateLocalRuleBasedAudit(data: any, originalError?: string): AIAuditResult {
-  const alerts = Array.isArray(data) ? data : [];
+  if (!Array.isArray(data)) {
+    // Never report "healthy" for something that was not checked.
+    return {
+      issues: [{ severity: 'warning', type: 'AI_UNAVAILABLE', description: `The AI check could not run: ${originalError || 'unknown error'}`, suggestedFix: 'Check the AI key and its balance, then run the check again.' }],
+      summary: 'Not checked: the AI service is unavailable.',
+      totalIssues: 1,
+      isHealthy: false,
+    };
+  }
+  const alerts = data;
   const issues: AIIssue[] = [];
 
   const criticals = alerts.filter((a: any) => a.severity === 'critical' || a.type === 'SQL_INJECTION');
@@ -284,7 +282,7 @@ function generateLocalRuleBasedAudit(data: any, originalError?: string): AIAudit
 export async function checkClaudeHealth(): Promise<{ ok: boolean; model: string; error?: string }> {
   try {
     const text = await askClaude('Reply with exactly: {"status":"ok"}', undefined, 'claude-haiku-5-5', 50);
-    const parsed = JSON.parse(text.trim());
+    const parsed = JSON.parse(text.replace(/```(?:json)?/g, '').trim());
     return { ok: parsed.status === 'ok', model: 'claude-haiku-5-5' };
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : String(err);

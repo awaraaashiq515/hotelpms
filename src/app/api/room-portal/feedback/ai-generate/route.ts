@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { jwtVerify } from 'jose';
+import { getGeminiApiKey } from '@/lib/claude';
+import { askGemini } from '@/lib/gemini';
+import { getJwtKey } from '@/lib/jwt-secret';
 
 interface GenerateRequest {
   ratings: {
@@ -24,6 +27,14 @@ function generateSmartFallback(
   const o = ratings.overall || 5;
 
   const hName = hotelName || 'this hotel';
+
+  // An unhappy guest must not be handed a 5-star review
+  if (o <= 3) {
+    const good = [c >= 4 && 'the room was clean', s >= 4 && 'the staff were helpful', f >= 4 && 'the food was good'].filter(Boolean).join(', ');
+    const bad = [c <= 3 && 'cleanliness', s <= 3 && 'service', f <= 3 && 'food'].filter(Boolean).join(', ');
+    if (style === 'HINGLISH') return `${hName} mein humara experience ${o === 3 ? 'theek-thaak' : 'accha nahi'} raha.${bad ? ` ${bad} mein sudhaar ki zaroorat hai.` : ''}`;
+    return `My stay at ${hName} was ${o === 3 ? 'average' : 'disappointing'}.${good ? ` On the positive side, ${good}.` : ''}${bad ? ` The hotel should improve: ${bad}.` : ''}`;
+  }
 
   if (style === 'HINGLISH') {
     if (o >= 4) {
@@ -74,17 +85,19 @@ function generateSmartFallback(
 
 export async function POST(req: NextRequest) {
   try {
+    // Guests signed in to the room portal only: this was open to anyone and used the paid AI key
+    try {
+      const { payload } = await jwtVerify((req.headers.get('authorization') || '').replace(/^Bearer /, ''), getJwtKey(), { algorithms: ['HS256'] });
+      if (payload.type !== 'ROOM_PORTAL') throw new Error('wrong token');
+    } catch {
+      return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
+    }
     const body: GenerateRequest = await req.json();
     const { ratings = {}, hotelName = 'the hotel', guestName = 'Guest', style = 'WARM_DETAILED' } = body;
 
-    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-
-    if (apiKey) {
+    if (await getGeminiApiKey()) {
       try {
-        const genAI = new GoogleGenerativeAI(apiKey);
-        const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
-
-        const prompt = `You are helping a hotel guest write an authentic, high-converting Google Maps review for their stay at "${hotelName}".
+        const prompt = `You are helping a hotel guest write an honest Google Maps review for their stay at "${hotelName}".
 Guest Name: ${guestName}
 Ratings given by guest:
 - Cleanliness: ${ratings.cleanliness || 5}/5
@@ -95,12 +108,12 @@ Tone / Style requested: ${style}
 
 Instructions:
 1. Write a natural, genuine-sounding Google review (2 to 4 sentences).
-2. Highlight the areas with high ratings (cleanliness, hospitality, food).
-3. Do NOT use buzzwords like "unparalleled luxury" or sound like an advertisement. Write like a real happy guest.
+2. The tone must match the ratings: praise what is rated 4-5, and say plainly what is rated 1-3. Never make a low rating sound happy.
+   Do not invent details the ratings do not show.
+3. Do NOT use buzzwords like "unparalleled luxury" or sound like an advertisement. Write like a real guest.
 4. Output ONLY the review text directly, no quotes, no extra formatting.`;
 
-        const result = await model.generateContent(prompt);
-        const text = result.response.text().trim().replace(/^["']|["']$/g, '');
+        const text = (await askGemini(prompt, { retries: 0, timeoutMs: 15_000 })).trim().replace(/^["']|["']$/g, '');
         if (text) {
           return NextResponse.json({ success: true, reviewText: text });
         }

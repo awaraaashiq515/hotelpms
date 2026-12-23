@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
-import { DEFAULT_KNOWLEDGE, processHotelConciergeQuery } from '@/lib/ai-concierge-engine';
+import { conciergeReply, loadConciergeKnowledge, recordConciergeAction } from '@/lib/concierge-service';
 import { getJwtKey } from '@/lib/jwt-secret';
 
 
@@ -39,6 +39,7 @@ async function authenticateGuest(request: NextRequest) {
           bookingNo: true,
           status: true,
           propertyId: true,
+          wifiPassword: true,
           property: { select: { id: true, name: true, brandName: true } },
         },
       }),
@@ -63,18 +64,17 @@ export async function GET(request: NextRequest) {
     const { guest, room, reservation, propertyId } = auth;
 
     // Fetch all messages logged for this room or reservation
-    const logs = await prisma.roomPortalActivityLog.findMany({
+    const logs = (await prisma.roomPortalActivityLog.findMany({
       where: {
         action: { in: ['GUEST_MESSAGE', 'CONCIERGE_REPLY'] },
-        OR: [
-          { roomId: room.id },
-          { reservationId: reservation.id },
-          { details: { contains: `"roomNumber":"${room.roomNumber}"` } },
-        ],
+        // Only this stay. Matching the room or its number also returned the chats of earlier guests,
+        // and of guests in other hotels that have a room with the same number.
+        propertyId,
+        reservationId: reservation.id,
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: { createdAt: 'desc' },
       take: 100,
-    });
+    })).reverse();
 
     const messages = logs.map((log) => {
       let parsed: any = {};
@@ -106,7 +106,7 @@ export async function GET(request: NextRequest) {
     });
   } catch (err: any) {
     console.error('[Room Portal Chat GET Error]:', err);
-    return NextResponse.json({ success: false, message: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, message: 'Chat is not available right now' }, { status: 500 });
   }
 }
 
@@ -170,13 +170,13 @@ export async function POST(request: NextRequest) {
       },
     }).catch(() => {});
 
-    // 3. Process with AI Concierge Engine to generate intelligent reply
-    const aiResult = processHotelConciergeQuery(
-      message.trim(),
-      guest.firstName,
-      room.roomNumber,
-      DEFAULT_KNOWLEDGE,
-      language
+    // 3. Reply, and record what the guest asked for before telling them it was sent
+    const knowledge = await loadConciergeKnowledge(propertyId);
+    if (reservation.wifiPassword) knowledge.wifiPassword = reservation.wifiPassword;
+    const text = message.trim();
+    const aiResult = await recordConciergeAction(
+      await conciergeReply({ message: text, guestName: guest.firstName, roomNumber: room.roomNumber, knowledge, language }),
+      { propertyId, roomId: room.id, reservationId: reservation.id, roomNumber: room.roomNumber, guestName: guestFullName, message: text, source: 'ROOM_PORTAL_CONCIERGE' },
     );
 
     const aiMsgObj = {
@@ -188,6 +188,7 @@ export async function POST(request: NextRequest) {
       quickReplies: aiResult.quickReplies,
       roomNumber: room.roomNumber,
       senderName: 'AI Concierge',
+      needsStaff: aiResult.sentiment === 'URGENT',
     };
 
     // 4. Save AI Reply to activity log
@@ -202,36 +203,6 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    // 5. If automated task action was generated (e.g. housekeeping dispatch or maintenance), create task in DB
-    if (aiResult.action) {
-      if (aiResult.action.type === 'HOUSEKEEPING_CREATED') {
-        await prisma.housekeepingTask.create({
-          data: {
-            propertyId,
-            roomId: room.id,
-            taskType: 'GUEST_REQUEST',
-            priority: 'NORMAL',
-            status: 'PENDING',
-            notes: `Guest Portal Concierge: ${message.trim()} (Room ${room.roomNumber} - ${guestFullName})`,
-            source: 'ROOM_PORTAL_CONCIERGE',
-          },
-        }).catch(() => {});
-      } else if (aiResult.action.type === 'MAINTENANCE_CREATED') {
-        await prisma.maintenanceTicket.create({
-          data: {
-            propertyId,
-            roomId: room.id,
-            ticketNo: aiResult.action.ticketNo || `MNT-${room.roomNumber}-${Math.floor(100 + Math.random() * 900)}`,
-            issueType: 'ROOM_ISSUE',
-            priority: 'URGENT',
-            description: `Guest Portal Ticket: ${message.trim()} (Room ${room.roomNumber} - ${guestFullName})`,
-            raisedBy: 'Guest Portal AI',
-            status: 'OPEN',
-          },
-        }).catch(() => {});
-      }
-    }
-
     return NextResponse.json({
       success: true,
       userMessage: userMsgObj,
@@ -239,6 +210,6 @@ export async function POST(request: NextRequest) {
     });
   } catch (err: any) {
     console.error('[Room Portal Chat POST Error]:', err);
-    return NextResponse.json({ success: false, message: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, message: 'Chat is not available right now' }, { status: 500 });
   }
 }

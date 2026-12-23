@@ -1,3 +1,4 @@
+import { parseBusinessDate } from '@/lib/time';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
@@ -20,8 +21,8 @@ export async function GET(request: NextRequest) {
       where: {
         propertyId: session.propertyId!,
         settlementDate: {
-          gte: new Date(startDate + 'T00:00:00'),
-          lte: new Date(endDate + 'T23:59:59.999'),
+          gte: parseBusinessDate(startDate),
+          lte: new Date(parseBusinessDate(endDate).getTime() + 86_400_000 - 1),
         },
       },
       orderBy: { settlementDate: 'desc' },

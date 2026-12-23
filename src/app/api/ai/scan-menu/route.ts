@@ -1,102 +1,87 @@
 import { NextRequest } from 'next/server';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { askGemini, parseAiJson, AiNotConfiguredError } from '@/lib/gemini';
+import { getGeminiErrorMessage } from '@/lib/gemini-retry';
+
+/**
+ * Reads a menu photo or PDF into categories and items for review before saving.
+ *
+ * Audit 24 Dec 2026: this needed a separate scanner program on localhost:8000, which exists only
+ * on the developer's computer, so scanning never worked on the live site. It now uses Gemini.
+ * Set MENU_SCANNER_URL to keep using the separate scanner.
+ */
+const MAX_BYTES = 12 * 1024 * 1024;
+const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
+
+const PROMPT = `Read this restaurant menu and return JSON:
+{"categories":[{"category_name":string,"items":[{"name":string,"price":number,"half_price":number|null,"description":string|null,"is_vegetarian":boolean|null,"is_spicy":boolean,"is_alcohol":boolean}]}]}
+Rules:
+- Copy names and prices exactly as printed. Never invent an item or a price; leave out items whose price cannot be read.
+- "price" is the full portion. When half and full prices are printed, put the half price in "half_price".
+- "is_alcohol" is true only for alcoholic drinks for human consumption.
+- "is_vegetarian" is null when the menu does not make it clear.
+- "description" only when it is printed on the menu.`;
+
+async function scan(file: File, form: FormData): Promise<any> {
+  const url = process.env.MENU_SCANNER_URL;
+  if (url) {
+    const fd = new FormData();
+    fd.append('file', file);
+    for (const k of ['scanMode', 'rawOcrText']) if (form.get(k)) fd.append(k, String(form.get(k)));
+    const res = await fetch(`${url.replace(/\/$/, '')}/api/scan-menu`, { method: 'POST', body: fd });
+    if (!res.ok) throw new Error('The menu scanner did not respond');
+    return res.json();
+  }
+  const data = Buffer.from(await file.arrayBuffer()).toString('base64');
+  return parseAiJson(await askGemini([{ inlineData: { data, mimeType: file.type } }, PROMPT], { json: true, temperature: 0, timeoutMs: 120_000 }));
+}
+
+const price = (v: unknown): number => {
+  const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/[^0-9.]/g, ''));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+};
+const letters = (s: string, n: number, fallback: string) => s.replace(/[^a-zA-Z]/g, '').slice(0, n).toUpperCase() || fallback;
 
 export async function POST(request: NextRequest) {
   try {
     const session = await getSession();
-    if (!session || !session.propertyId) {
-      return apiError(new Error('Unauthorized or no property selected'), 401);
-    }
+    if (!session || !session.propertyId) return apiError(new Error('Unauthorized or no property selected'), 401);
 
-    const formData = await request.formData();
-    const file = formData.get('file') as File;
-    const includeTax = formData.get('includeTax') === 'true';
-    const includeHsn = formData.get('includeHsn') === 'true';
-    const scanMode = (formData.get('scanMode') as string) || 'semantic';
+    const form = await request.formData();
+    const file = form.get('file');
+    if (!(file instanceof File)) return apiError(new Error('No image or PDF file uploaded'), 400);
+    if (!TYPES.includes(file.type)) return apiError(new Error('Upload a photo (JPG, PNG, WebP, HEIC) or a PDF'), 400);
+    if (file.size > MAX_BYTES) return apiError(new Error('The file is larger than 12 MB'), 400);
 
-    if (!file) {
-      return apiError(new Error('No image or PDF file uploaded'), 400);
-    }
-
-    // 1. Create FormData to forward the file to the local FastAPI backend (port 8000)
-    const pythonFormData = new FormData();
-    pythonFormData.append('file', file);
-    pythonFormData.append('scanMode', scanMode);
-    
-    const rawOcrText = formData.get('rawOcrText');
-    if (rawOcrText) {
-      pythonFormData.append('rawOcrText', rawOcrText as string);
-    }
-
-    console.log("Forwarding menu image to local FastAPI backend on http://localhost:8000/api/scan-menu...");
-    
-    // 2. Call local Python FastAPI backend
-    const pythonRes = await fetch('http://localhost:8000/api/scan-menu', {
-      method: 'POST',
-      body: pythonFormData,
-    });
-
-    if (!pythonRes.ok) {
-      const errText = await pythonRes.text();
-      console.error("Local Python backend error:", errText);
-      return apiError(new Error(`Local scanning backend failed: ${errText}`), 500);
-    }
-
-    const pythonData = await pythonRes.json();
-    console.log("Local Python backend response received successfully!");
-
-    // 3. Map Python backend response schema to Next.js products schema
-    const categories = (pythonData.categories || []).map((category: any) => {
-      const items = (category.items || []).map((item: any) => {
-        const sellingPrice = item.price || 0.0;
-        const halfPrice = item.half_price !== undefined && item.half_price !== null ? item.half_price : null;
-        const costPrice = Math.round(sellingPrice * 0.4 * 100) / 100; // 40% estimated cost price
-        const taxRate = item.gst_rate !== undefined ? item.gst_rate : (includeTax ? 5 : 0);
-        const hsnCode = item.hsn_code ? item.hsn_code : (includeHsn ? "9963" : "---");
-        
-        // Generate high-fidelity unique SKU from category and item name
-        const cleanCat = category.category_name.replace(/[^a-zA-Z]/g, '').substring(0, 3).toUpperCase();
-        const cleanName = item.name.replace(/[^a-zA-Z]/g, '').substring(0, 8).toUpperCase();
-        const randId = Math.floor(100 + Math.random() * 900);
-        const sku = `${cleanCat}-${cleanName}-${randId}`;
-        
-        // Generate random 8 digit barcode
-        const barcode = Math.floor(10000000 + Math.random() * 90000000).toString();
-
+    const raw = await scan(file, form);
+    let serial = Date.now() % 1_000_000;
+    const categories = (Array.isArray(raw?.categories) ? raw.categories : []).map((c: any) => {
+      const name = String(c?.category_name || 'Menu').trim();
+      const items = (Array.isArray(c?.items) ? c.items : []).filter((i: any) => String(i?.name || '').trim()).map((i: any) => {
+        const itemName = String(i.name).trim();
+        const sellingPrice = price(i.price);
+        const alcohol = i.is_alcohol === true;
+        serial += 1;
         return {
-          name: item.name,
-          sellingPrice,
-          halfPrice,
-          costPrice,
-          hsnCode,
-          taxRate,
-          sku,
-          barcode,
-          productType: 'REVENUE_ITEM',
-          trackInventory: false,
-          isActive: true,
-          showInMenu: true,
-          description: item.description || `Delicious ${item.name}`,
-          isVeg: item.is_vegetarian !== undefined ? Boolean(item.is_vegetarian) : true
+          name: itemName, sellingPrice, halfPrice: price(i.half_price) || null,
+          costPrice: 0, // not on a menu; the hotel enters it
+          // Food and soft drinks served here are restaurant service (SAC 9963); liquor is outside GST
+          hsnCode: alcohol ? '' : '9963', taxRate: alcohol ? 0 : 5, taxType: alcohol ? 'NON_GST' : 'EXCLUSIVE',
+          sku: `${letters(name, 3, 'GEN')}-${letters(itemName, 8, 'ITEM')}-${serial}`,
+          barcode: String(10_000_000 + Math.floor(Math.random() * 89_999_999)),
+          productType: 'REVENUE_ITEM', trackInventory: false, isActive: true, showInMenu: true,
+          description: String(i.description || '').trim(), isVeg: i.is_vegetarian !== false, isSpicy: i.is_spicy === true,
         };
       });
+      return { name, items };
+    }).filter((c: any) => c.items.length);
 
-      return {
-        name: category.category_name,
-        items
-      };
-    });
-
-    const parsedData = { categories };
-    return apiResponse(parsedData, 'Menu scanned successfully');
-
+    if (!categories.length) return apiError(new Error('No menu items could be read. Try a clearer, straight photo.'), 422);
+    return apiResponse({ categories }, 'Menu scanned. Check the items before saving.');
   } catch (error: any) {
-    console.error('Next.js Proxy AI Scan Error:', error);
-    try {
-      const fs = require('fs');
-      fs.writeFileSync('/Users/ritchie/Desktop/live website /posendwebsite/scratch/nextjs_error.log', error.stack || error.message);
-    } catch (e) {}
-    return apiError(new Error(error.message || 'Scanning process failed'), 500);
+    console.error('AI menu scan error:', error);
+    if (error instanceof AiNotConfiguredError) return apiError(error.message, 400);
+    return apiError(new Error(getGeminiErrorMessage(error)), 502);
   }
 }

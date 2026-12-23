@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { apiResponse, apiError } from '@/lib/api-utils';
-import { runErrorCheck, getAnthropicApiKey } from '@/lib/claude';
+import { runErrorCheck } from '@/lib/claude';
 
 // GET /api/admin/security-monitor
 // Returns: recent alerts, stats, system health
@@ -101,9 +101,9 @@ export async function POST(req: NextRequest) {
         return apiResponse({
           aiAudit: {
             issues: [],
-            summary: `Audit processed via fallback: ${auditErr?.message || 'Ready'}`,
+            summary: 'Not checked: the audit could not run.',
             totalIssues: 0,
-            isHealthy: true,
+            isHealthy: false,
           },
         });
       }
@@ -126,6 +126,21 @@ export async function POST(req: NextRequest) {
     console.error('[Security Monitor POST]', error);
     return apiError(error.message, 500);
   }
+}
+
+/**
+ * Rooms that are free but dirty need cleaning, not a new label. (This "fix" used to mark every
+ * dirty room of every hotel as CLEAN, so uncleaned rooms could be given to guests.)
+ */
+async function sendDirtyRoomsToHousekeeping(roomId?: string): Promise<number> {
+  const rooms = await prisma.room.findMany({
+    where: { ...(roomId ? { id: roomId } : {}), status: 'AVAILABLE', housekeepingStatus: 'DIRTY', housekeepingTasks: { none: { status: { in: ['PENDING', 'IN_PROGRESS', 'ASSIGNED'] } } } },
+    select: { id: true, propertyId: true },
+  });
+  if (rooms.length) {
+    await prisma.housekeepingTask.createMany({ data: rooms.map((r) => ({ propertyId: r.propertyId, roomId: r.id, taskType: 'CLEANING', priority: 'HIGH', status: 'PENDING', source: 'STAFF', notes: 'Room is free but not cleaned' })) });
+  }
+  return rooms.length;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -280,7 +295,7 @@ async function runAllSystemChecks() {
     items: stuckRooms,
     canAutoFix: stuckRooms.length > 0,
     fixType: 'FIX_STUCK_ROOMS',
-    fixLabel: 'Auto-Fix: Mark as Cleaning / Available',
+    fixLabel: 'Create cleaning tasks',
   });
 
   return results;
@@ -288,11 +303,7 @@ async function runAllSystemChecks() {
 
 async function executeAutoFix(fixType: string, targetId?: string) {
   if (fixType === 'FIX_STUCK_ROOMS') {
-    // Auto-fix: Synchronize rooms that are stuck as AVAILABLE + DIRTY
-    const updated = await (prisma as any).room.updateMany({
-      where: targetId ? { id: targetId } : { status: 'AVAILABLE', housekeepingStatus: 'DIRTY' },
-      data: { housekeepingStatus: 'CLEAN' },
-    });
+    const sent = await sendDirtyRoomsToHousekeeping(targetId);
 
     // Also auto-resolve corresponding security alerts
     await (prisma as any).securityAlert.updateMany({
@@ -302,8 +313,8 @@ async function executeAutoFix(fixType: string, targetId?: string) {
 
     return {
       success: true,
-      fixedCount: updated.count,
-      message: `AI Auto-Fix successful! Cleaned up and synchronized ${updated.count} corrupted room records.`,
+      fixedCount: sent,
+      message: `${sent} cleaning task(s) created. The rooms stay marked dirty until housekeeping cleans them.`,
     };
   }
 
@@ -324,11 +335,8 @@ async function executeAutoFix(fixType: string, targetId?: string) {
   }
 
   if (fixType === 'FIX_ALL_UNRESOLVED') {
-    // 1. Fix all corrupted room status inconsistencies
-    const fixedRooms = await (prisma as any).room.updateMany({
-      where: { status: 'AVAILABLE', housekeepingStatus: 'DIRTY' },
-      data: { housekeepingStatus: 'CLEAN' },
-    });
+    // 1. Ask housekeeping to clean free rooms that are dirty
+    const roomTasks = await sendDirtyRoomsToHousekeeping();
 
     // 2. Block IPs for any active attacks
     const activeAlerts = await (prisma as any).securityAlert.findMany({
@@ -357,7 +365,7 @@ async function executeAutoFix(fixType: string, targetId?: string) {
 
     return {
       success: true,
-      message: `AI Auto-Fix Complete! Fixed ${fixedRooms.count} corrupted rooms and healed ${resolvedAlerts.count} security/bug alerts.`,
+      message: `${roomTasks} cleaning task(s) created and ${resolvedAlerts.count} alert(s) closed.`,
       healedCount: resolvedAlerts.count,
     };
   }
@@ -373,10 +381,7 @@ async function executeAutoFix(fixType: string, targetId?: string) {
 
     // 1. If it's a data inconsistency (like room status mismatch), fix the rooms
     if (alertItem.type === 'DATA_INCONSISTENCY') {
-      await (prisma as any).room.updateMany({
-        where: { status: 'AVAILABLE', housekeepingStatus: 'DIRTY' },
-        data: { housekeepingStatus: 'CLEAN' },
-      });
+      await sendDirtyRoomsToHousekeeping();
     }
 
     // 2. If it's an IP attack, block the IP

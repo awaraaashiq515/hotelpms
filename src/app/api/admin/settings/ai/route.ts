@@ -8,15 +8,9 @@ export async function GET(request: NextRequest) {
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
-    const hasPermission = session.role === 'SUPER_ADMIN' || session.role === 'RESTAURANTS_ADMIN' || await prisma.rolePermission.findFirst({
-      where: { 
-        roleId: session.roleId,
-        permission: { module: 'Settings' }
-      }
-    });
-
-    if (!hasPermission) {
-      return apiError(new Error('Unauthorized'), 401);
+    // One key serves every hotel, so only the platform admin may read or change it.
+    if (session.role !== 'SUPER_ADMIN') {
+      return apiError(new Error('Forbidden'), 403);
     }
 
     const setting = await prisma.systemSetting.findUnique({
@@ -35,15 +29,9 @@ export async function POST(request: NextRequest) {
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
-    const hasPermission = session.role === 'SUPER_ADMIN' || session.role === 'RESTAURANTS_ADMIN' || await prisma.rolePermission.findFirst({
-      where: { 
-        roleId: session.roleId,
-        permission: { module: 'Settings' }
-      }
-    });
-
-    if (!hasPermission) {
-      return apiError(new Error('Unauthorized'), 401);
+    // One key serves every hotel, so only the platform admin may read or change it.
+    if (session.role !== 'SUPER_ADMIN') {
+      return apiError(new Error('Forbidden'), 403);
     }
 
     const body = await request.json();
@@ -53,7 +41,7 @@ export async function POST(request: NextRequest) {
       return apiError(new Error('API Key is required'), 400);
     }
 
-    const setting = await prisma.systemSetting.upsert({
+    await prisma.systemSetting.upsert({
       where: { key: 'GEMINI_API_KEY' },
       update: { value: geminiApiKey },
       create: { key: 'GEMINI_API_KEY', value: geminiApiKey }
