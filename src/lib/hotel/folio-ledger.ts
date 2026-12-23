@@ -228,7 +228,7 @@ export interface InvoiceLine {
 export function buildInvoiceLines(txns: LedgerTxn[], ctx: LedgerContext, roomLabel = 'Room') {
   if (ctx.complimentary) {
     const line: InvoiceLine = { description: `Complimentary / hosted stay - ${roomLabel}`, qty: 1, unitPrice: 0, taxable: 0, taxAmount: 0, cgst: 0, sgst: 0, totalAmount: 0, sacCode: '996311', hsnCode: '996311', status: 'COMPLIMENTARY' };
-    return { lines: [line], subtotal: 0, tax: 0, total: 0 };
+    return { lines: [line], subtotal: 0, tax: 0, total: 0, roundOff: 0 };
   }
   const debits = txns.filter((t) => isDebit(t) && !['REFUND'].includes(lineKind(t)));
   const gstByKind: Record<string, number> = { ROOM: 0, FOOD: 0, OTHER: 0 };
@@ -298,7 +298,8 @@ export function buildInvoiceLines(txns: LedgerTxn[], ctx: LedgerContext, roomLab
   const tax = r2(lines.reduce((s, l) => s + l.taxAmount, 0));
   const rawTotal = r2(lines.reduce((s, l) => s + l.totalAmount, 0));
   const total = Math.round(rawTotal);
-  return { lines, subtotal: r2(total - tax), tax, total };
+  // subtotal = taxable value. The rupee rounding (Section 170) is shown apart, never hidden in the taxable value.
+  return { lines, subtotal: r2(rawTotal - tax), tax, total, roundOff: r2(total - rawTotal) };
 }
 
 /** Calendar nights between arrival and departure (ignores time-of-day so 07 Dec 08:00 -> 09 Dec 18:00 is 2 nights, not 3). */

@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { sameOrganization } from '@/lib/staff-scope';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -431,6 +432,7 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json().catch(() => ({}));
     const propertyId = body.propertyId || (await resolveAdminProperty(session, prisma));
+    if (propertyId && !(await sameOrganization(session, propertyId))) return apiError(new Error('Property not found'), 404);
     const menuType: string = body.menuType || 'ALL';
 
     if (!propertyId) {

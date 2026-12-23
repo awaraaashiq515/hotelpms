@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
+import { PropertyAccessError } from '@/lib/property-access';
+import { apiError } from '@/lib/api-utils';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 
@@ -103,6 +106,7 @@ export async function PUT(request: NextRequest) {
     if (endTime) updateData.endTime = new Date(endTime);
     if (status) updateData.status = status;
 
+    await assertOwnsRecord(session, 'performance', id, 'Performance not found');
     const performance = await prisma.performance.update({
       where: { id },
       data: updateData,
@@ -113,6 +117,7 @@ export async function PUT(request: NextRequest) {
 
     return NextResponse.json({ success: true, message: 'Performance updated successfully.', data: performance });
   } catch (error: any) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('[Admin Performances PUT Error]:', error);
     return NextResponse.json({ success: false, message: error.message || 'Server error' }, { status: 500 });
   }
@@ -133,12 +138,14 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Performance ID is required.' }, { status: 400 });
     }
 
+    await assertOwnsRecord(session, 'performance', id, 'Performance not found');
     await prisma.performance.delete({
       where: { id }
     });
 
     return NextResponse.json({ success: true, message: 'Performance deleted successfully.' });
   } catch (error: any) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('[Admin Performances DELETE Error]:', error);
     return NextResponse.json({ success: false, message: error.message || 'Server error' }, { status: 500 });
   }

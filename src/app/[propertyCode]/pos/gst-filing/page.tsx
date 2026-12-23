@@ -8,6 +8,7 @@ import { PeriodSelectCard } from './components/period-select-card';
 import { SummaryPreviewCard } from './components/summary-preview-card';
 import { UploadInstructionsCard } from './components/upload-instructions-card';
 import { FilingHistoryCard } from './components/filing-history-card';
+import { esc } from '@/lib/print-html';
 
 const MONTHS = [
   { val: '01', label: 'January — Jan' },
@@ -347,7 +348,7 @@ export default function GstFilingPage() {
     const htmlContent = `
       <html>
         <head>
-          <title>GST Return - ${summary?.period}</title>
+          <title>GST Return - ${esc(summary?.period)}</title>
           <style>
             @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
             body { font-family: 'Inter', system-ui, sans-serif; color: #1e293b; line-height: 1.6; padding: 40px; background: white; }
@@ -379,14 +380,14 @@ export default function GstFilingPage() {
           <h1>GST GSTR-1 Summary Report</h1>
           
           <div class="header-info">
-            <div><strong>GSTIN:</strong> ${summary?.gstin || 'N/A'}</div>
-            <div><strong>Filing Period:</strong> ${formatPeriod(summary?.period) || 'N/A'}</div>
+            <div><strong>GSTIN:</strong> ${esc(summary?.gstin || 'N/A')}</div>
+            <div><strong>Filing Period:</strong> ${esc(formatPeriod(summary?.period) || 'N/A')}</div>
             <div><strong>Return Type:</strong> GSTR-1 (Outward Supplies)</div>
             <div><strong>Total GST Payable:</strong> ₹${((summary?.totalCGST || 0) + (summary?.totalSGST || 0)).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div>
           </div>
           
           <div class="grid">
-            <div class="stat"><div class="stat-label">Total Orders/Invoices</div><div class="stat-val">${summary?.totalInvoices || 0}</div></div>
+            <div class="stat"><div class="stat-label">Total Orders/Invoices</div><div class="stat-val">${esc(summary?.totalInvoices || 0)}</div></div>
             <div class="stat"><div class="stat-label">Taxable Value</div><div class="stat-val">₹${summary?.totalTaxableValue?.toLocaleString('en-IN', {minimumFractionDigits: 2}) || 0}</div></div>
             <div class="stat"><div class="stat-label">Total CGST</div><div class="stat-val">₹${summary?.totalCGST?.toLocaleString('en-IN', {minimumFractionDigits: 2}) || 0}</div></div>
             <div class="stat"><div class="stat-label">Total SGST</div><div class="stat-val">₹${summary?.totalSGST?.toLocaleString('en-IN', {minimumFractionDigits: 2}) || 0}</div></div>
@@ -422,9 +423,9 @@ export default function GstFilingPage() {
               <tbody>
                 ${gstJson.b2cs.map((r: any) => `
                   <tr>
-                    <td>${r.pos || ''}</td>
-                    <td>${r.sply_ty || 'OE'}</td>
-                    <td>${r.rt || 0}%</td>
+                    <td>${esc(r.pos || '')}</td>
+                    <td>${esc(r.sply_ty || 'OE')}</td>
+                    <td>${esc(r.rt || 0)}%</td>
                     <td>₹${(r.txval||0).toFixed(2)}</td>
                     <td>₹${(r.camt||0).toFixed(2)}</td>
                     <td>₹${(r.samt||0).toFixed(2)}</td>
@@ -453,11 +454,11 @@ export default function GstFilingPage() {
               <tbody>
                 ${gstJson.hsn.data.map((r: any) => `
                   <tr>
-                    <td>${r.hsn_sc || ''}</td>
-                    <td>${r.desc || ''}</td>
-                    <td>${r.uqc || ''}</td>
-                    <td>${r.qty || 0}</td>
-                    <td>${r.rt || 0}%</td>
+                    <td>${esc(r.hsn_sc || '')}</td>
+                    <td>${esc(r.desc || '')}</td>
+                    <td>${esc(r.uqc || '')}</td>
+                    <td>${esc(r.qty || 0)}</td>
+                    <td>${esc(r.rt || 0)}%</td>
                     <td>₹${(r.txval||0).toFixed(2)}</td>
                     <td>₹${(r.camt||0).toFixed(2)}</td>
                     <td>₹${(r.samt||0).toFixed(2)}</td>
@@ -485,9 +486,9 @@ export default function GstFilingPage() {
               <tbody>
                 ${detailedInvoices.map((inv: any) => `
                   <tr>
-                    <td>${inv.orderNo}</td>
+                    <td>${esc(inv.orderNo)}</td>
                     <td>${inv.date ? new Date(inv.date).toLocaleDateString('en-IN') : ''}</td>
-                    <td><span style="font-size: 10px; background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">${inv.status}</span></td>
+                    <td><span style="font-size: 10px; background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">${esc(inv.status)}</span></td>
                     <td>₹${(inv.taxable||0).toFixed(2)}</td>
                     <td>₹${(inv.cgst||0).toFixed(2)}</td>
                     <td>₹${(inv.sgst||0).toFixed(2)}</td>

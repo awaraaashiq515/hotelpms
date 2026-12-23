@@ -1,3 +1,5 @@
+import { LOCK_TX } from '@/lib/db-lock';
+import { StayError, checkInRooms, lockRoomInventory } from '@/lib/hotel/stay-service';
 import bcrypt from 'bcryptjs';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -478,9 +480,19 @@ export async function POST(request: NextRequest) {
       if (anyType) targetRoomTypeId = anyType.id;
     }
 
+    // The final availability check and the booking are one step, and one at a time per hotel,
+    // so two desks (or two devices) can never sell the same room for the same night.
+    const reservation = await prisma.$transaction(async (tx: any) => {
+    await lockRoomInventory(tx, propertyId);
+    for (const rItem of normalizedRooms) {
+      if (!rItem.roomId) continue;
+      const avail = await checkRoomAvailability({ propertyId, roomId: rItem.roomId, checkIn: arrDateObj, checkOut: depDateObj, db: tx });
+      if (!avail.available) throw new StayError(`Double booking blocked: ${avail.reason || 'room is already booked for these dates.'}`);
+    }
+
     // Live inventory check for room type (C11)
     if (targetRoomTypeId) {
-      const totalRoomsOfType = await prisma.room.count({
+      const totalRoomsOfType = await tx.room.count({
         where: {
           propertyId,
           roomTypeId: targetRoomTypeId,
@@ -488,12 +500,12 @@ export async function POST(request: NextRequest) {
         },
       });
       if (totalRoomsOfType > 0) {
-        const overlappingCount = await prisma.reservation.count({
+        const overlappingCount = await tx.reservation.count({
           where: {
             deletedAt: null,
             propertyId,
             roomTypeId: targetRoomTypeId,
-            status: { notIn: ['CANCELLED', 'CHECKED_OUT'] },
+            status: { notIn: ['CANCELLED', 'CHECKED_OUT', 'NO_SHOW'] },
             AND: [
               { arrivalDate: { lt: depDateObj } },
               { departureDate: { gt: arrDateObj } },
@@ -501,13 +513,13 @@ export async function POST(request: NextRequest) {
           },
         });
         if (overlappingCount >= totalRoomsOfType) {
-          const typeRecord = await prisma.roomType.findUnique({ where: { id: targetRoomTypeId }, select: { name: true } });
-          return apiError(new Error(`No rooms available for ${typeRecord?.name || 'this room type'} on selected dates (${overlappingCount}/${totalRoomsOfType} already booked).`), 400);
+          const typeRecord = await tx.roomType.findUnique({ where: { id: targetRoomTypeId }, select: { name: true } });
+          throw new StayError(`No rooms available for ${typeRecord?.name || 'this room type'} on selected dates (${overlappingCount}/${totalRoomsOfType} already booked).`, 400);
         }
       }
     }
 
-    const reservation = await prisma.reservation.create({
+    const created = await tx.reservation.create({
       data: {
         propertyId,
         guestId: finalGuestId,
@@ -518,7 +530,7 @@ export async function POST(request: NextRequest) {
         children: Number(children || 0),
         roomTypeId: targetRoomTypeId,
         assignedRoomId: primaryAssignedRoomId,
-        status: initialStatus,
+        status: initialStatus === 'CHECKED_IN' ? 'CONFIRMED' : initialStatus,
         totalAmount: total,
         advanceAmount: effectiveWaiveBill ? total : advance,
         dueAmount: due,
@@ -575,6 +587,21 @@ export async function POST(request: NextRequest) {
       }
     });
 
+    // Check in at once: check-in record, bill with rent and advance, room occupied
+    if (initialStatus === 'CHECKED_IN' && primaryAssignedRoomId) {
+      const ids = normalizedRooms.map((r) => r.roomId).filter(Boolean) as string[];
+      await checkInRooms(tx, {
+        reservationId: created.id,
+        guestId: finalGuestId as string,
+        roomIds: ids.length ? ids : [primaryAssignedRoomId],
+        expectedCheckoutAt: new Date(departureDate),
+        advanceMode: body.advancePaymentMode || body.paymentMode,
+      });
+      created.status = 'CHECKED_IN';
+    }
+    return created;
+    }, LOCK_TX);
+
     // ── Create linked AgentBooking if Travel Agent was selected ─────────────
     let createdAgentBooking: any = null;
     if (verifiedAgent) {
@@ -619,52 +646,6 @@ export async function POST(request: NextRequest) {
         },
         include: { agent: true },
       });
-    }
-
-    // ── Instant Check-in & Folio for VIP / Direct Check-in ───────────────────
-    if (initialStatus === 'CHECKED_IN' && primaryAssignedRoomId) {
-      const roomIdsToOccupy = normalizedRooms.map((r) => r.roomId).filter(Boolean) as string[];
-      if (roomIdsToOccupy.length > 0) {
-        await prisma.room.updateMany({
-          where: { id: { in: roomIdsToOccupy } },
-          data: { status: 'OCCUPIED' },
-        }).catch(() => null);
-      }
-
-      const checkInRoomIds = roomIdsToOccupy.length > 0
-        ? roomIdsToOccupy
-        : (primaryAssignedRoomId ? [primaryAssignedRoomId] : []);
-      for (const rmId of checkInRoomIds) {
-        await prisma.checkIn.create({
-          data: {
-            reservationId: reservation.id,
-            guestId: finalGuestId,
-            roomId: rmId,
-            checkedInAt: new Date(),
-            expectedCheckoutAt: new Date(departureDate),
-            status: 'ACTIVE',
-          },
-        }).catch((err) => {
-          // Was silently ignored: the booking became "In-House" with no check-in record, so the
-          // night audit never posted its room rent. Log it; the night audit now repairs it.
-          console.error(`[bookings] check-in record could not be created for ${reservation.id} / room ${rmId}:`, err);
-          return null;
-        });
-      }
-
-      const folioNo = `FOL-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
-      await prisma.folio.create({
-        data: {
-          reservationId: reservation.id,
-          guestId: finalGuestId,
-          folioNo,
-          openingBalance: 0,
-          totalCharges: total,
-          totalPayments: effectiveWaiveBill ? total : advance,
-          closingBalance: effectiveWaiveBill ? 0 : due,
-          status: 'OPEN',
-        },
-      }).catch(() => null);
     }
 
     if (isOwnerGuest && finalGuestId) {
@@ -935,7 +916,17 @@ export async function PATCH(request: NextRequest) {
           return apiError(new Error('Guest is currently checked in. Please check out first before cancelling this booking.'), 409);
         }
       }
-      updateData.status = status;
+      if (status === 'CHECKED_OUT' && existingRes.status === 'CHECKED_IN') {
+        const active = await prisma.checkIn.findFirst({ where: { reservationId: id, status: 'ACTIVE' }, select: { id: true } });
+        if (active) {
+          return apiError(new Error('Please use the Checkout screen. It settles the bill and issues the tax invoice.'), 409);
+        }
+      }
+      if (status === 'CHECKED_IN' && ['CANCELLED', 'CHECKED_OUT', 'NO_SHOW'].includes(existingRes.status)) {
+        return apiError(new Error(`A booking that is ${existingRes.status.toLowerCase().replace('_', ' ')} cannot be checked in.`), 409);
+      }
+      // The check-in itself sets the status (below), so a refused check-in never leaves the booking "in-house"
+      if (status !== 'CHECKED_IN') updateData.status = status;
       if (status === 'CHECKED_OUT' && wifiStatus === undefined) {
         updateData.wifiStatus = 'EXPIRED';
       } else if (status === 'CANCELLED' && wifiStatus === undefined) {
@@ -1244,9 +1235,11 @@ export async function PATCH(request: NextRequest) {
         }
       }
 
-      const activeCheckIn = await prisma.checkIn.findFirst({
-        where: { reservationId: id, status: 'ACTIVE' }
-      });
+      // In a group booking only the main room moves; the other rooms keep their guests
+      const activeStays = await prisma.checkIn.findMany({ where: { reservationId: id, status: 'ACTIVE' } });
+      const activeCheckIn = activeStays.some((c) => c.roomId === assignedRoomId)
+        ? null
+        : activeStays.find((c) => c.roomId === existingRes.assignedRoomId) || (activeStays.length === 1 ? activeStays[0] : null);
       if (activeCheckIn) {
         const oldRoomId = activeCheckIn.roomId;
         if (oldRoomId && oldRoomId !== assignedRoomId) {
@@ -1296,65 +1289,29 @@ export async function PATCH(request: NextRequest) {
 
     // Handle CHECKED_IN status side effects
     if (status === 'CHECKED_IN') {
-      const allAssignedRoomIds = Array.from(new Set([
-        ...(updated.rooms || []).map((r: any) => r.roomId).filter(Boolean),
-        ...(updated.assignedRoomId ? [updated.assignedRoomId] : []),
-      ])) as string[];
-      const targetRoomId = allAssignedRoomIds[0];
-      if (!targetRoomId) {
+      const fresh = await prisma.reservation.findUnique({
+        where: { id },
+        include: { rooms: { select: { roomId: true } }, checkIns: { where: { status: 'ACTIVE' }, select: { id: true } } },
+      });
+      const roomIds = Array.from(new Set([
+        ...(fresh?.rooms || []).map((r) => r.roomId),
+        ...(fresh?.rooms?.some((r) => r.roomId) ? [] : [fresh?.assignedRoomId]),
+      ].filter(Boolean))) as string[];
+      if (roomIds.length === 0) {
         return apiError(new Error('Cannot check in without an assigned room. Please assign a room first.'), 400);
       }
-
-      await prisma.room.updateMany({
-        where: { id: { in: allAssignedRoomIds } },
-        data: { status: 'OCCUPIED' }
-      }).catch(() => null);
-
-      // Ensure active CheckIn exists for every assigned room
-      const existingCheckIns = await prisma.checkIn.findMany({
-        where: { reservationId: id, status: 'ACTIVE' },
-        select: { roomId: true }
-      });
-      const alreadyCheckedInRoomIds = new Set(existingCheckIns.map((c: any) => c.roomId));
-
-      for (const rmId of allAssignedRoomIds) {
-        if (!alreadyCheckedInRoomIds.has(rmId)) {
-          await prisma.checkIn.create({
-            data: {
-              reservationId: id,
-              guestId: updated.guestId,
-              roomId: rmId,
-              checkedInAt: new Date(),
-              expectedCheckoutAt: updated.departureDate || new Date(Date.now() + 86400000),
-              status: 'ACTIVE',
-            }
-          }).catch((err) => {
-            console.error(`[bookings] check-in record could not be created for ${id} / room ${rmId}:`, err);
-            return null;
+      // Saving a booking that is already in-house again changes nothing here
+      if (fresh && fresh.checkIns.length === 0) {
+        await prisma.$transaction(async (tx: any) => {
+          await lockRoomInventory(tx, fresh.propertyId);
+          await checkInRooms(tx, {
+            reservationId: fresh.id,
+            guestId: fresh.guestId,
+            roomIds,
+            expectedCheckoutAt: fresh.departureDate || new Date(Date.now() + 86400000),
           });
-        }
-      }
-
-      if (existingCheckIns.length === 0) {
-        // Create open Folio if not exists
-        const existingFolio = await prisma.folio.findFirst({
-          where: { deletedAt: null, reservationId: id, status: 'OPEN' }
-        });
-        if (!existingFolio) {
-          const folioNo = `FOL-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
-          await prisma.folio.create({
-            data: {
-              reservationId: id,
-              guestId: updated.guestId,
-              folioNo,
-              openingBalance: 0,
-              totalCharges: updated.totalAmount || 0,
-              totalPayments: updated.advanceAmount || 0,
-              closingBalance: (updated.totalAmount || 0) - (updated.advanceAmount || 0),
-              status: 'OPEN',
-            }
-          }).catch(() => null);
-        }
+        }, LOCK_TX);
+        updated.status = 'CHECKED_IN';
       }
     } else if (status === 'CHECKED_OUT') {
       const allAssignedRoomIds = Array.from(new Set([

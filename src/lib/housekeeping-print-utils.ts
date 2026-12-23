@@ -1,3 +1,4 @@
+import { esc } from '@/lib/print-html';
 export interface HousekeepingPrintItem {
   unitNumber: string;
   unitType: string;
@@ -33,8 +34,8 @@ export function printHousekeepingInspectionSheet(
       (item, idx) => `
     <tr>
       <td style="text-align: center; font-weight: bold;">${idx + 1}</td>
-      <td style="font-weight: 800; font-size: 13px; color: #0f172a;">${item.unitNumber}</td>
-      <td style="color: #475569;">${item.unitType}</td>
+      <td style="font-weight: 800; font-size: 13px; color: #0f172a;">${esc(item.unitNumber)}</td>
+      <td style="color: #475569;">${esc(item.unitType)}</td>
       <td>
         <span style="display: inline-block; padding: 3px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; text-transform: uppercase; ${
           item.condition.toUpperCase() === 'CLEAN'
@@ -43,23 +44,23 @@ export function printHousekeepingInspectionSheet(
             ? 'background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5;'
             : 'background: #fef3c7; color: #92400e; border: 1px solid #fde68a;'
         }">
-          ${item.condition}
+          ${esc(item.condition)}
         </span>
       </td>
       <td>
         <span style="font-weight: 700; color: ${item.unitStatus === 'Occupied' ? '#0284c7' : '#64748b'};">
-          ${item.unitStatus}
+          ${esc(item.unitStatus)}
         </span>
       </td>
-      <td style="font-family: monospace;">${item.arrivalTime}</td>
-      <td>${item.arrivalDate}</td>
-      <td>${item.departureDate}</td>
+      <td style="font-family: monospace;">${esc(item.arrivalTime)}</td>
+      <td>${esc(item.arrivalDate)}</td>
+      <td>${esc(item.departureDate)}</td>
       <td>
         <span style="display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; background: #f1f5f9; border: 1px solid #cbd5e1;">
-          ${item.frontdeskStatus}
+          ${esc(item.frontdeskStatus)}
         </span>
       </td>
-      <td style="font-weight: 600; color: #334155;">${item.assignedTo || 'Unassigned'}</td>
+      <td style="font-weight: 600; color: #334155;">${esc(item.assignedTo || 'Unassigned')}</td>
       <td style="text-align: center; font-weight: 700; color: ${item.doNotDisturb ? '#dc2626' : '#94a3b8'};">
         ${item.doNotDisturb ? 'DND YES' : 'NO'}
       </td>
@@ -73,7 +74,7 @@ export function printHousekeepingInspectionSheet(
     <!DOCTYPE html>
     <html>
       <head>
-        <title>Housekeeping Inspection Sheet - ${hotelName}</title>
+        <title>Housekeeping Inspection Sheet - ${esc(hotelName)}</title>
         <style>
           @page {
             size: A4 landscape;
@@ -172,10 +173,10 @@ export function printHousekeepingInspectionSheet(
         <div class="header">
           <div class="title-box">
             <h1>Housekeeping Inspection Sheet</h1>
-            <p>${hotelName} • Daily Room Condition & Readiness Manifest</p>
+            <p>${esc(hotelName)} • Daily Room Condition & Readiness Manifest</p>
           </div>
           <div class="meta-box">
-            <div>Date: <strong>${todayStr}</strong></div>
+            <div>Date: <strong>${esc(todayStr)}</strong></div>
             <div>Total Units: <strong>${items.length}</strong></div>
             <div>Dirty Pending: <strong>${items.filter((i) => i.condition.toUpperCase() === 'DIRTY').length}</strong></div>
           </div>

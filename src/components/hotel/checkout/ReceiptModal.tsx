@@ -4,6 +4,7 @@ import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { CheckCircle2, Printer, X, Download, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { extractSupplierGstin } from '@/lib/hotel/gst-validation';
+import { esc } from '@/lib/print-html';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -782,7 +783,7 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = fal
     w.document.write(`
       <html>
       <head>
-        <title>Invoice - ${displayInvoiceNo}</title>
+        <title>Invoice - ${esc(displayInvoiceNo)}</title>
         <style>
           @media print {
             body { margin: 0; padding: 15mm; font-size: 11px; }

@@ -17,8 +17,8 @@ export async function POST(request: NextRequest) {
 
     const result = await prisma.$transaction(async (tx: any) => {
       // Find the table
-      const table = await (tx as any).table.findUnique({
-        where: { id: tableId },
+      const table = await (tx as any).table.findFirst({
+        where: { id: tableId, propertyId: session.propertyId! },
       });
 
       if (!table) throw new Error('Table not found');

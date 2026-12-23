@@ -1,3 +1,5 @@
+import { buildRoomOrder } from '@/lib/pos/billing';
+import { guardSession } from '@/lib/api-guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
@@ -25,6 +27,9 @@ export async function POST(request: NextRequest) {
     }
     if (!propertyId) return NextResponse.json({ message: 'No property context' }, { status: 400 });
 
+    const guard = await guardSession({ propertyId });
+    if (guard.denied) return guard.denied;
+
     // ── FOOD ORDER ────────────────────────────────────────────────────────────
     if (type === 'FOOD') {
       const { items, guestName, roomNo, note, tableNo } = body;
@@ -32,7 +37,7 @@ export async function POST(request: NextRequest) {
 
       // Build order number
       const orderNo = `RM-${Date.now().toString(36).toUpperCase()}`;
-      const grandTotal = items.reduce((s: number, i: any) => s + (i.price * i.qty), 0);
+      const { subtotal, taxAmount, grandTotal, items: orderLines } = await buildRoomOrder(prisma, propertyId, items);
 
       // Find outlet
       const outlet = await prisma.outlet.findFirst({
@@ -51,20 +56,12 @@ export async function POST(request: NextRequest) {
           tableNo: roomNo ? `Room ${roomNo}` : (tableNo || 'Admin Order'),
           guestCount: 1,
           grandTotal,
-          subtotal: grandTotal,
-          taxAmount: 0,
+          subtotal,
+          taxAmount,
           discountAmount: 0,
           deliveryCustomerName: guestName || null,
           items: {
-            create: items.map((it: any) => ({
-              propertyId,
-              productId: it.productId,
-              productName: it.name,
-              quantity: it.qty,
-              unitPrice: it.price,
-              totalAmount: it.price * it.qty,
-              variantName: null,
-            })),
+            create: orderLines.map(({ name: _name, ...line }) => line),
           },
         },
       });
@@ -123,6 +120,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: 'Invalid order type' }, { status: 400 });
   } catch (error: any) {
     console.error('[admin-order]', error);
-    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, message: error.message }, { status: error?.status || 500 });
   }
 }

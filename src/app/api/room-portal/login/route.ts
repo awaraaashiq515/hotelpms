@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { SignJWT } from 'jose';
 import { getJwtKey } from '@/lib/jwt-secret';
+import { limitLogin } from '@/lib/login-limit';
 
 
 // In-memory rate limiting (relaxed for local development & tablets)
@@ -28,7 +29,7 @@ function checkRateLimit(ip: string): boolean {
   return true;
 }
 
-export async function POST(request: NextRequest) {
+async function signIn(request: NextRequest) {
   try {
     const ip = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
 
@@ -278,3 +279,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = limitLogin('room-portal/login', (b) => b.roomNumber && `${b.propertyId || b.propertyCode || ''}:${b.roomNumber}`, signIn)

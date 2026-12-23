@@ -18,6 +18,6 @@ export async function DELETE(
   const playlist = await (prisma as any).musicPlaylist.findFirst({ where: { id: playlistId, propertyId } });
   if (!playlist) return NextResponse.json({ success: false, message: 'Not found' }, { status: 404 });
 
-  await (prisma as any).musicPlaylistItem.delete({ where: { id: songId } });
+  await (prisma as any).musicPlaylistItem.deleteMany({ where: { id: songId, playlistId } });
   return NextResponse.json({ success: true });
 }

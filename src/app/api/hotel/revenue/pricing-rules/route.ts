@@ -1,4 +1,6 @@
 import { NextRequest } from 'next/server';
+import { sameOrganization } from '@/lib/staff-scope';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -124,6 +126,7 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     let propertyId = body.propertyId || session.propertyId;
+    if (propertyId && !(await sameOrganization(session, propertyId))) return apiError(new Error('Property not found'), 404);
 
     if (!propertyId && session.role === 'RESTAURANTS_ADMIN') {
       propertyId = await resolveAdminProperty(session, prisma);
@@ -216,6 +219,7 @@ export async function PUT(request: NextRequest) {
     if (updateData.endDate !== undefined) dataToUpdate.endDate = updateData.endDate ? new Date(updateData.endDate) : null;
     if (updateData.description !== undefined) dataToUpdate.description = updateData.description;
 
+    await assertOwnsRecord(session, 'dynamicPricingRule', id, 'Rule not found');
     const updated = await prisma.dynamicPricingRule.update({
       where: { id },
       data: dataToUpdate,
@@ -238,6 +242,7 @@ export async function DELETE(request: NextRequest) {
 
     if (!id) return apiError(new Error('Rule ID is required'), 400);
 
+    await assertOwnsRecord(session, 'dynamicPricingRule', id, 'Rule not found');
     await prisma.dynamicPricingRule.delete({
       where: { id },
     });

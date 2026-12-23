@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -15,6 +16,7 @@ export async function GET(request: NextRequest) {
 
     if (!productId) return apiError(new Error('productId required'), 400);
 
+    await assertOwnsRecord(session, 'product', productId, 'Product not found');
     const ingredients = await prisma.productIngredient.findMany({
       where: { productId },
       include: {
@@ -44,6 +46,8 @@ export async function POST(request: NextRequest) {
     if (!productId) return apiError(new Error('productId required'), 400);
 
     // Use transaction to update ingredients
+    await assertOwnsRecord(session, 'product', productId, 'Product not found');
+    for (const ing of ingredients || []) await assertOwnsRecord(session, 'stockItem', ing.stockItemId, 'Stock item not found');
     const result = await prisma.$transaction(async (tx: any) => {
       // 1. Delete existing ingredients
       await tx.productIngredient.deleteMany({

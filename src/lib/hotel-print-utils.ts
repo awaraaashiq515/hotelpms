@@ -1,4 +1,5 @@
 import { ReservationItem } from '@/components/hotel/operations/ReservationWidget';
+import { esc } from '@/lib/print-html';
 
 export function printDailyOperationsManifest(
   reservations: ReservationItem[],
@@ -23,19 +24,19 @@ export function printDailyOperationsManifest(
       (r, idx) => `
     <tr>
       <td style="text-align: center;">${idx + 1}</td>
-      <td style="font-weight: 700; color: #0f172a;">${r.guestName}</td>
-      <td style="font-family: monospace;">${r.reservationNumber}</td>
-      <td style="font-weight: 700; text-align: center;">Room ${r.unitNumber}</td>
+      <td style="font-weight: 700; color: #0f172a;">${esc(r.guestName)}</td>
+      <td style="font-family: monospace;">${esc(r.reservationNumber)}</td>
+      <td style="font-weight: 700; text-align: center;">Room ${esc(r.unitNumber)}</td>
       <td>
         <span style="display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; background: #f1f5f9; border: 1px solid #cbd5e1;">
-          ${r.status}
+          ${esc(r.status)}
         </span>
       </td>
       <td>${r.arrivalDate ? new Date(r.arrivalDate).toLocaleDateString('en-GB') : '-'}</td>
       <td>${r.departureDate ? new Date(r.departureDate).toLocaleDateString('en-GB') : '-'}</td>
-      <td style="text-align: right; font-weight: 700;">${currency} ${(r.totalAmount || 0).toLocaleString('en-IN')}</td>
-      <td style="text-align: right; font-weight: 700; color: #dc2626;">${currency} ${(r.dueAmount || 0).toLocaleString('en-IN')}</td>
-      <td style="font-size: 10px; color: #475569;">${r.notes || '-'}</td>
+      <td style="text-align: right; font-weight: 700;">${esc(currency)} ${(r.totalAmount || 0).toLocaleString('en-IN')}</td>
+      <td style="text-align: right; font-weight: 700; color: #dc2626;">${esc(currency)} ${(r.dueAmount || 0).toLocaleString('en-IN')}</td>
+      <td style="font-size: 10px; color: #475569;">${esc(r.notes || '-')}</td>
     </tr>
   `
     )
@@ -45,7 +46,7 @@ export function printDailyOperationsManifest(
     <!DOCTYPE html>
     <html>
       <head>
-        <title>Daily Operations Manifest - ${hotelName}</title>
+        <title>Daily Operations Manifest - ${esc(hotelName)}</title>
         <style>
           @page {
             size: A4 landscape;
@@ -116,11 +117,11 @@ export function printDailyOperationsManifest(
       <body>
         <div class="header">
           <div>
-            <div class="title">${hotelName}</div>
+            <div class="title">${esc(hotelName)}</div>
             <div class="subtitle">DAILY FRONT DESK OPERATIONS MANIFEST & RESERVATIONS LIST</div>
           </div>
           <div class="meta">
-            <div>Date: <strong>${todayStr}</strong></div>
+            <div>Date: <strong>${esc(todayStr)}</strong></div>
             <div>Total Records: <strong>${reservations.length}</strong></div>
           </div>
         </div>

@@ -14,8 +14,7 @@
 
 import {
   getPendingActions,
-  markActionSynced,
-  type OfflineAction,
+  replayPendingActions,
 } from './offline-db';
 
 type SyncStatus = 'online' | 'offline' | 'syncing' | 'synced' | 'error';
@@ -44,7 +43,8 @@ class SyncManagerClass {
     console.log('[SyncManager] 🚀 Daemon initialized');
 
     // Run initial connectivity check immediately
-    this.performCheck();
+    // Bills saved before the page was closed are sent now, not only after the next disconnection
+    this.performCheck().then(() => { if (this.isOnline && this.pendingCount > 0) return this.syncPendingActions(); });
 
     // Check periodically every 15 seconds
     this.checkInterval = setInterval(() => {
@@ -99,10 +99,8 @@ class SyncManagerClass {
         cache: 'no-store',
         signal: AbortSignal.timeout(5000),
       });
-      this.isOnline = res.ok;
       return res.ok;
     } catch {
-      this.isOnline = false;
       return false;
     }
   }
@@ -125,7 +123,7 @@ class SyncManagerClass {
   // Online State Transition
   // ─────────────────────────────────────
   private async handleOnline() {
-    if (this.isOnline && !this.isSyncing) return;
+    if (this.isOnline) return;
     this.isOnline = true;
     console.log('[SyncManager] ✅ Connectivity restored — initiating upstream cloud synchronization...');
 
@@ -152,27 +150,7 @@ class SyncManagerClass {
     this.isSyncing = true;
     this.emitStatus('syncing');
 
-    let synced = 0;
-    let errors = 0;
-
-    for (const action of pending) {
-      try {
-        const result = await this.executeAction(action);
-        if (result.ok) {
-          if (action.id !== undefined) {
-            await markActionSynced(action.id);
-          }
-          synced++;
-          console.log(`[SyncManager] ✅ Synced action: ${action.type}`);
-        } else {
-          errors++;
-          console.error(`[SyncManager] ❌ Sync failed for: ${action.type}`, result.status);
-        }
-      } catch (err) {
-        errors++;
-        console.error(`[SyncManager] ❌ Exception syncing ${action.type}:`, err);
-      }
-    }
+    const { synced, errors } = await replayPendingActions().catch(() => ({ synced: 0, errors: pending.length }));
 
     this.isSyncing = false;
     this.pendingCount = (await getPendingActions()).length;
@@ -187,18 +165,6 @@ class SyncManagerClass {
     );
 
     return { synced, errors };
-  }
-
-  // ─────────────────────────────────────
-  // Action Dispatch Helper
-  // ─────────────────────────────────────
-  private async executeAction(action: OfflineAction): Promise<Response> {
-    return fetch(action.endpoint, {
-      method: action.method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(action.payload),
-      signal: AbortSignal.timeout(10000),
-    });
   }
 
   // ─────────────────────────────────────

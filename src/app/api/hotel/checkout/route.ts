@@ -10,6 +10,8 @@ import { buildInvoiceLines, DUE_TOLERANCE, r2 } from '@/lib/hotel/folio-ledger';
 import { extractSupplierGstin } from '@/lib/hotel/gst-validation';
 import { enqueueCheckoutPostings } from '@/lib/tally/queue';
 import { isWhatsAppBillHidden } from '@/lib/bill-visibility';
+import { lockInTx } from '@/lib/db-lock';
+import { lockRoomInventory } from '@/lib/hotel/stay-service';
 
 /**
  * Guest checkout.
@@ -40,7 +42,7 @@ export async function POST(request: NextRequest) {
       where: { id: checkInId },
       include: {
         guest: true,
-        reservation: { include: { folios: { where: { status: 'OPEN' } } } },
+        reservation: { include: { folios: { where: { status: 'OPEN', deletedAt: null }, orderBy: { id: 'asc' }, include: { transactions: { where: { sourceModule: 'ROOM_RENT' }, select: { description: true } } } } } },
         room: { include: { property: { include: { organization: { select: { gstNumber: true } } } } } },
       },
     });
@@ -52,7 +54,10 @@ export async function POST(request: NextRequest) {
     }
     if (checkIn.status !== 'ACTIVE') return apiError(new Error('This guest is already checked out.'), 409);
 
-    const folio = checkIn.reservation?.folios?.[0];
+    // One bill per booking. Older bookings may still have one bill per room: use the one that names this room.
+    const openFolios = checkIn.reservation?.folios || [];
+    const roomNo = checkIn.room?.roomNumber || '';
+    const folio = openFolios.find((f) => f.transactions.some((t) => String(t.description || '').includes(`(${roomNo})`))) || openFolios[0];
     if (!folio) return apiError(new Error('No open folio found for this check-in.'), 404);
 
     // Payments taken at the checkout desk
@@ -70,9 +75,18 @@ export async function POST(request: NextRequest) {
     const staffName = session.fullName || session.name || session.email || 'Staff';
 
     const result = await prisma.$transaction(async (tx: any) => {
-      // Re-check inside the transaction (two clicks / two devices)
+      // Two clicks or two devices: the second waits here, then sees the guest is gone
+      await lockRoomInventory(tx, propertyId);
+      await lockInTx(tx, 'folio', folio.id);
       const fresh = await tx.checkIn.findUnique({ where: { id: checkInId }, select: { status: true } });
       if (fresh?.status !== 'ACTIVE') throw new CheckoutError('This guest is already checked out.', 409);
+      const openFolio = await tx.folio.findFirst({ where: { id: folio.id, status: 'OPEN' }, select: { id: true } });
+      if (!openFolio) throw new CheckoutError('This bill is already closed.', 409);
+      const othersInHouse = await tx.checkIn.count({
+        where: { reservationId: checkIn.reservationId, status: 'ACTIVE', id: { not: checkInId } },
+      });
+      // Other rooms of the booking are still staying on this same bill: release the room, keep the bill open
+      const billStaysOpen = othersInHouse > 0 && openFolios.length === 1;
 
       for (const p of payments) {
         await tx.folioTransaction.create({
@@ -87,7 +101,7 @@ export async function POST(request: NextRequest) {
       // Post restaurant orders, add automatic GST, store totals
       const { folio: settled, ctx, summary } = await settleFolioLines(tx, folio.id);
 
-      if (summary.balance > DUE_TOLERANCE && !ctx.complimentary) {
+      if (!billStaysOpen && summary.balance > DUE_TOLERANCE && !ctx.complimentary) {
         const canOverride = DUE_OVERRIDE_ROLES.includes(session.role);
         const reason = String(dueReason || '').trim();
         if (!allowDue || !canOverride || reason.length < 3) {
@@ -111,8 +125,45 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      // GST tax invoice (always created; total = folio total)
       const roomLabel = `Room ${checkIn.room?.roomNumber || ''}`.trim();
+      const checkOut = await tx.checkOut.create({
+        data: {
+          checkInId, checkedOutAt: new Date(), finalBillAmount: billStaysOpen ? 0 : r2(summary.charges - summary.discounts),
+          settlementStatus: billStaysOpen ? 'ON_GROUP_BILL' : summary.balance <= DUE_TOLERANCE ? 'SETTLED' : 'DUE',
+        },
+      });
+      await tx.checkIn.update({ where: { id: checkInId }, data: { status: 'COMPLETED' } });
+      await tx.reservation.update({
+        where: { id: checkIn.reservationId },
+        data: othersInHouse > 0
+          ? { dueAmount: summary.balance }
+          : { status: 'CHECKED_OUT', dueAmount: summary.balance, wifiStatus: 'EXPIRED' },
+      });
+      await tx.room.update({ where: { id: checkIn.roomId }, data: { status: 'AVAILABLE', housekeepingStatus: 'DIRTY' } });
+      const existingHkTask = await tx.housekeepingTask.findFirst({
+        where: { roomId: checkIn.roomId, status: { in: ['PENDING', 'IN_PROGRESS'] } },
+        select: { id: true },
+      });
+      if (!existingHkTask) {
+        await tx.housekeepingTask.create({
+          data: {
+            propertyId,
+            roomId: checkIn.roomId,
+            taskType: 'CLEANING',
+            priority: 'HIGH',
+            status: 'PENDING',
+            remarks: `Post-checkout cleaning (${roomLabel})`,
+          },
+        });
+      }
+      await tx.roomPortalSession.updateMany({
+        where: { roomId: checkIn.roomId, guestId: checkIn.guestId, isActive: true },
+        data: { isActive: false, logoutAt: new Date(), expiresAt: new Date() },
+      });
+
+      if (billStaysOpen) return { checkOut, invoice: null, summary, paymentStatus: 'ON_GROUP_BILL', othersInHouse };
+
+      // GST tax invoice (always created; total = folio total)
       const inv = buildInvoiceLines(settled.transactions, ctx, roomLabel);
       const supplierGstin = extractSupplierGstin(checkIn.room?.property as any);
       if (!supplierGstin && inv.tax > 0) {
@@ -139,38 +190,14 @@ export async function POST(request: NextRequest) {
       });
 
       await tx.folio.update({ where: { id: folio.id }, data: { status: 'CLOSED' } });
-      const checkOut = await tx.checkOut.create({
-        data: {
-          checkInId, checkedOutAt: new Date(), finalBillAmount: r2(summary.charges - summary.discounts),
-          settlementStatus: summary.balance <= DUE_TOLERANCE ? 'SETTLED' : 'DUE',
-        },
-      });
-      await tx.checkIn.update({ where: { id: checkInId }, data: { status: 'COMPLETED' } });
-      await tx.reservation.update({
-        where: { id: checkIn.reservationId },
-        data: { status: 'CHECKED_OUT', dueAmount: summary.balance, wifiStatus: 'EXPIRED' },
-      });
-      await tx.room.update({ where: { id: checkIn.roomId }, data: { status: 'AVAILABLE', housekeepingStatus: 'DIRTY' } });
-      const existingHkTask = await tx.housekeepingTask.findFirst({
-        where: { roomId: checkIn.roomId, status: { in: ['PENDING', 'IN_PROGRESS'] } },
-        select: { id: true },
-      });
-      if (!existingHkTask) {
-        await tx.housekeepingTask.create({
-          data: {
-            propertyId,
-            roomId: checkIn.roomId,
-            taskType: 'CLEANING',
-            priority: 'HIGH',
-            status: 'PENDING',
-            remarks: `Post-checkout cleaning (${roomLabel})`,
-          },
+      // Restaurant bills charged to this room are paid now, together with the room bill
+      if (summary.balance <= DUE_TOLERANCE) {
+        const roomOrders = await tx.posOrder.findMany({ where: { folioId: folio.id }, select: { id: true } });
+        await tx.invoice.updateMany({
+          where: { posOrderId: { in: roomOrders.map((o: any) => o.id) }, paymentStatus: 'UNPAID', invoiceStatus: { notIn: ['REFUNDED', 'VOID', 'CANCELLED'] } },
+          data: { paymentStatus: 'PAID' },
         });
       }
-      await tx.roomPortalSession.updateMany({
-        where: { roomId: checkIn.roomId, guestId: checkIn.guestId, isActive: true },
-        data: { isActive: false, logoutAt: new Date(), expiresAt: new Date() },
-      });
 
       const guestFullName = `${checkIn.guest?.firstName || ''} ${checkIn.guest?.lastName || ''}`.trim() || 'Guest';
       await enqueueCheckoutPostings(tx, {
@@ -192,11 +219,17 @@ export async function POST(request: NextRequest) {
         payments,
       });
 
-      return { checkOut, invoice, summary, paymentStatus };
+      return { checkOut, invoice, summary, paymentStatus, othersInHouse };
     }, { timeout: 30_000, maxWait: 10_000 });
 
     const { checkOut, invoice, summary, paymentStatus } = result;
     const closingBalance = summary.balance;
+    if (!invoice) {
+      return apiResponse(
+        { checkOut, closingBalance, groupBillOpen: true, roomsStillIn: result.othersInHouse, invoice: null, totals: summary },
+        `Room released. The booking's bill stays open until the last room checks out (${result.othersInHouse} still in-house).`,
+      );
+    }
     const grandTotal = invoice.totalAmount;
 
     // Send Official WhatsApp Invoice Receipt with Download Button to Guest (respecting setup ON/OFF toggle)

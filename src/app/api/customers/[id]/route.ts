@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertManager, assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -12,6 +13,7 @@ export async function GET(
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
+    await assertOwnsRecord(session, 'guest', id, 'Customer not found');
     const customer = await prisma.guest.findUnique({
       where: { id },
     });
@@ -36,6 +38,7 @@ export async function PUT(
     const body = await request.json();
     const { firstName, lastName, email, mobile, address, gender, birthDate } = body;
 
+    await assertOwnsRecord(session, 'guest', id, 'Customer not found');
     const customer = await prisma.guest.update({
       where: { id },
       data: {
@@ -64,6 +67,8 @@ export async function DELETE(
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
+    assertManager(session, 'Only the owner or a manager can delete a customer.');
+    await assertOwnsRecord(session, 'guest', id, 'Customer not found');
     await prisma.guest.delete({
       where: { id },
     });

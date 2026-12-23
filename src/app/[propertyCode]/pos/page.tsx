@@ -1,5 +1,6 @@
 'use client';
 
+import { billFetch } from '@/lib/bill-request';
 import React, { useState, useEffect } from 'react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -10,6 +11,7 @@ import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { cartTax } from '@/lib/hotel/fnb-tax';
 import { queueOfflineAction } from '@/lib/offline-db';
 
 interface Product {
@@ -123,9 +125,8 @@ export default function PosPage() {
     }));
   };
 
-  const total = cart.reduce((sum, item) => sum + (item.sellingPrice * item.quantity), 0);
-  const tax = total * 0.05;
-  const grandTotal = total + tax;
+  // Same rules as the bill: tax-inclusive, exempt and liquor items do not get another 5%
+  const { taxable: total, tax, total: grandTotal } = cartTax(cart);
 
   const filteredProducts = products.filter((p: any) => {
     const matchesCategory = activeCategory === 'all' || p.categoryId === activeCategory;
@@ -163,7 +164,7 @@ export default function PosPage() {
     // Online Flow
     setIsProcessing(true);
     try {
-      const res = await fetch('/api/orders/checkout', {
+      const res = await billFetch('/api/orders/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -343,7 +344,7 @@ export default function PosPage() {
                 <span>₹{total.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-gray-500 text-sm">
-                <span>Tax (GST 5%)</span>
+                <span>GST</span>
                 <span>₹{tax.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-xl font-black text-pos-primary pt-2 border-t border-gray-50">

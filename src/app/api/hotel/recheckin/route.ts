@@ -68,11 +68,11 @@ export async function POST(request: NextRequest) {
 
     const roomIdsToOccupy = Array.from(
       new Set(
-        [
-          latestCheckIn?.roomId,
-          reservation.assignedRoomId,
-          ...reservation.rooms.map((r) => r.roomId),
-        ].filter(Boolean) as string[]
+        // Only the stay that is reopened gets its room back, not every room of a group booking
+        (latestCheckIn
+          ? [latestCheckIn.roomId]
+          : [reservation.assignedRoomId, ...reservation.rooms.map((r) => r.roomId)]
+        ).filter(Boolean) as string[]
       )
     );
 

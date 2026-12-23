@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { resolveAuthorizedPropertyId, PropertyAccessError } from '@/lib/property-access';
 import { actionApprovalRequest } from '@/server/services/discount.service';
 import {
-  BACKUP_KEEP, BACKUP_MODULES, createPropertyBackup, deletePropertyBackup, listAllPropertyBackups, isValidBackupName, safeCode, restorePropertyBackup,
+  BACKUP_KEEP, BACKUP_MODULES, createPropertyBackup, deletePropertyBackup, listAllPropertyBackups, isValidBackupName, safeCode, readPropertyBackupJson, restorePropertyBackup,
 } from '@/lib/property-backup';
 
 /**
@@ -225,9 +225,17 @@ export async function POST(req: NextRequest) {
     const restoreAuth = await authorize(req, body.propertyCode, BACKUP_ROLES);
     if ('error' in restoreAuth) return restoreAuth.error;
     const backupName = typeof body.backupName === 'string' ? body.backupName : undefined;
-    const payload = body.payload && typeof body.payload === 'object' ? body.payload : undefined;
+    let payload = body.payload && typeof body.payload === 'object' ? body.payload : undefined;
     if (!backupName && !payload) {
       return NextResponse.json({ success: false, error: 'Select a backup or upload a backup JSON file to restore' }, { status: 400 });
+    }
+    // Read the chosen backup before the safety backup below, which may prune the oldest ones
+    if (!payload && backupName) {
+      const text = await readPropertyBackupJson(safeCode(restoreAuth.property.code), backupName);
+      if (!text) return NextResponse.json({ success: false, error: 'Backup file not found' }, { status: 400 });
+      try { payload = JSON.parse(text); } catch {
+        return NextResponse.json({ success: false, error: 'Backup file is corrupted or invalid JSON' }, { status: 400 });
+      }
     }
     // QA-10: take a safety backup of the current data first, so a wrong restore can be undone
     const safety = await createPropertyBackup(restoreAuth.property.id, 'MANUAL', { storageLocation: 'server' });

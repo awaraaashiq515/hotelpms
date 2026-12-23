@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -54,6 +55,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { membershipPlanId, guestId, cardNumber } = body;
 
+    await assertOwnsRecord(session, 'membershipPlan', membershipPlanId, 'Membership Plan not found');
+    await assertOwnsRecord(session, 'guest', guestId, 'Guest not found');
     const plan = await prisma.membershipPlan.findUnique({
       where: { id: membershipPlanId }
     });

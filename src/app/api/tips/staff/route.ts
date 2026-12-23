@@ -1,27 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getGuestIdentity } from '@/lib/guest-token';
 
 // GET /api/tips/staff?propertyId=xxx or ?guestId=xxx
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     let propertyId = searchParams.get('propertyId');
-    let guestId = searchParams.get('guestId');
-
-    // Also check token in Authorization header
-    const authHeader = req.headers.get('Authorization') || req.headers.get('authorization');
-    if (!guestId && authHeader?.startsWith('Bearer ')) {
-      try {
-        const token = authHeader.substring(7);
-        const decoded = JSON.parse(Buffer.from(token.split('.')[1], 'base64').toString());
-        if (decoded?.guestId) {
-          guestId = decoded.guestId;
-        }
-        if (!propertyId && decoded?.propertyId) {
-          propertyId = decoded.propertyId;
-        }
-      } catch {}
-    }
+    // Guest name, mobile and orders are shown only to the guest who holds a valid token.
+    const guest = await getGuestIdentity(req);
+    const guestId = guest?.guestId || null;
+    if (!propertyId && guest?.propertyId) propertyId = guest.propertyId;
 
     let guestInfo: any = null;
     let recentOrders: any[] = [];
@@ -29,7 +18,7 @@ export async function GET(req: NextRequest) {
 
     // If guestId is available, resolve propertyId, roomNumber and recent orders
     if (guestId) {
-      const guest = await prisma.guest.findUnique({
+      const guestRow = await prisma.guest.findUnique({
         where: { id: guestId },
         include: {
           reservations: {
@@ -65,14 +54,14 @@ export async function GET(req: NextRequest) {
         },
       });
 
-      if (guest) {
+      if (guestRow) {
         guestInfo = {
-          id: guest.id,
-          name: `${guest.firstName} ${guest.lastName || ''}`.trim(),
-          mobile: guest.mobile,
+          id: guestRow.id,
+          name: `${guestRow.firstName} ${guestRow.lastName || ''}`.trim(),
+          mobile: guestRow.mobile,
         };
 
-        const activeReservation = guest.reservations.find(r => r.status === 'CHECKED_IN' || r.status === 'CONFIRMED') || guest.reservations[0];
+        const activeReservation = guestRow.reservations.find(r => r.status === 'CHECKED_IN' || r.status === 'CONFIRMED') || guestRow.reservations[0];
 
         if (activeReservation) {
           if (!propertyId) {
@@ -89,7 +78,7 @@ export async function GET(req: NextRequest) {
         const allOrders: any[] = [];
         const seenOrderIds = new Set<string>();
 
-        guest.reservations.forEach(r => {
+        guestRow.reservations.forEach(r => {
           r.folios.forEach(f => {
             f.posOrders.forEach(o => {
               if (!seenOrderIds.has(o.id)) {
@@ -100,7 +89,7 @@ export async function GET(req: NextRequest) {
           });
         });
 
-        guest.posOrders.forEach(o => {
+        guestRow.posOrders.forEach(o => {
           if (!seenOrderIds.has(o.id)) {
             seenOrderIds.add(o.id);
             allOrders.push(o);
@@ -114,7 +103,7 @@ export async function GET(req: NextRequest) {
               deletedAt: null,
               propertyId: propertyId || undefined,
               OR: [
-                { guestId: guest.id },
+                { guestId: guestRow.id },
                 ...(roomNumber ? [
                   { tableNo: `Room ${roomNumber}` },
                   { tableNo: roomNumber },
@@ -180,20 +169,6 @@ export async function GET(req: NextRequest) {
         if (!propertyId && allOrders.length > 0 && allOrders[0].propertyId) {
           propertyId = allOrders[0].propertyId;
         }
-      }
-    }
-
-    // Fallback: If still no propertyId, find the property with tipping enabled or the first property
-    if (!propertyId) {
-      const fallbackProp = await prisma.property.findFirst({
-        where: { tippingEnabled: true },
-        select: { id: true },
-      }) || await prisma.property.findFirst({
-        select: { id: true },
-      });
-
-      if (fallbackProp) {
-        propertyId = fallbackProp.id;
       }
     }
 

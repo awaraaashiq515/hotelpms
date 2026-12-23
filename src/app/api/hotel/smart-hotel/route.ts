@@ -1,3 +1,4 @@
+import { MANAGER_ROLES } from '@/lib/api-guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
@@ -54,6 +55,16 @@ export async function GET(request: NextRequest) {
       };
     }
 
+    // Lock and gateway credentials open every room door: only managers may read them back
+    if (![...MANAGER_ROLES, 'GM'].includes(session.role || '')) {
+      config = {
+        ...config,
+        ttlock: { ...config.ttlock, clientSecret: '' },
+        tuya: { ...config.tuya, accessSecret: '' },
+        mqtt: { ...config.mqtt, password: '' },
+      };
+    }
+
     // Also fetch actual hotel rooms to allow seamless mapping
     const rooms = await prisma.room.findMany({
       where: { propertyId },
@@ -80,6 +91,9 @@ export async function POST(request: NextRequest) {
     const session = await getSession();
     if (!session || !session.propertyId) {
       return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
+    }
+    if (![...MANAGER_ROLES, 'GM'].includes(session.role || '')) {
+      return NextResponse.json({ success: false, message: 'Only the owner or a manager can change the lock and gateway setup.' }, { status: 403 });
     }
     const propertyId = session.propertyId;
     const body = await request.json();

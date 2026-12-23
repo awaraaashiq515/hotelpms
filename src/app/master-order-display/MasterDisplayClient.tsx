@@ -15,6 +15,7 @@ import { SplitDepartmentView } from './components/SplitDepartmentView';
 import { KanbanWorkflowView } from './components/KanbanWorkflowView';
 import { MasterOrderCard } from './components/MasterOrderCard';
 import { Utensils, RefreshCw, AlertTriangle } from 'lucide-react';
+import { esc } from '@/lib/print-html';
 
 const POLL_INTERVAL = 6; // seconds
 
@@ -337,10 +338,10 @@ export default function MasterDisplayClient({
       .map(
         (i) => `
         <div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:14px;">
-          <span><strong>${i.quantity}x</strong> ${i.itemName}</span>
-          <span>${i.unit || ''}</span>
+          <span><strong>${esc(i.quantity)}x</strong> ${esc(i.itemName)}</span>
+          <span>${esc(i.unit || '')}</span>
         </div>
-        ${i.notes ? `<div style="font-size:11px;color:#555;margin-left:16px;">* ${i.notes}</div>` : ''}
+        ${i.notes ? `<div style="font-size:11px;color:#555;margin-left:16px;">* ${esc(i.notes)}</div>` : ''}
       `
       )
       .join('');
@@ -348,7 +349,7 @@ export default function MasterDisplayClient({
     printWindow.document.write(`
       <html>
         <head>
-          <title>KOT #${ticket.kotNo}</title>
+          <title>KOT #${esc(ticket.kotNo)}</title>
           <style>
             body { font-family: monospace; padding: 12px; margin: 0; color: #000; }
             h2 { margin: 0 0 4px 0; font-size: 18px; text-align: center; }
@@ -357,19 +358,19 @@ export default function MasterDisplayClient({
           </style>
         </head>
         <body>
-          <h2>${propertyName || 'HOTEL PMS'}</h2>
-          <div style="text-align:center;font-size:12px;">MASTER KOT #${ticket.kotNo}</div>
-          <div class="badge">${ticket.sourceBadge} • ${ticket.sourceCategory}</div>
+          <h2>${esc(propertyName || 'HOTEL PMS')}</h2>
+          <div style="text-align:center;font-size:12px;">MASTER KOT #${esc(ticket.kotNo)}</div>
+          <div class="badge">${esc(ticket.sourceBadge)} • ${esc(ticket.sourceCategory)}</div>
           <div style="font-size:11px;">
-            <div>Location: ${ticket.sourceLocation}</div>
+            <div>Location: ${esc(ticket.sourceLocation)}</div>
             <div>Time: ${new Date(ticket.createdAt).toLocaleTimeString()}</div>
-            ${ticket.guestName ? `<div>Guest: ${ticket.guestName}</div>` : ''}
-            ${ticket.assignedStaffName ? `<div>Staff: ${ticket.assignedStaffName}</div>` : ''}
+            ${ticket.guestName ? `<div>Guest: ${esc(ticket.guestName)}</div>` : ''}
+            ${ticket.assignedStaffName ? `<div>Staff: ${esc(ticket.assignedStaffName)}</div>` : ''}
           </div>
           <hr />
           ${itemsHtml}
           <hr />
-          <div style="text-align:center;font-size:11px;margin-top:8px;">Total Items: ${ticket.totalItemsCount}</div>
+          <div style="text-align:center;font-size:11px;margin-top:8px;">Total Items: ${esc(ticket.totalItemsCount)}</div>
         </body>
       </html>
     `);

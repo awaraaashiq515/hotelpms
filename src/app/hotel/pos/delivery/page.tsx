@@ -1,5 +1,6 @@
 "use client";
 
+import { billFetch } from '@/lib/bill-request';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import {
@@ -347,7 +348,7 @@ export default function DeliveryOperationsPage() {
         hsnCode: i.product.hsnCode
       })),
       subtotal: order.subtotal,
-      tax: order.taxAmount || (order.subtotal * 0.05),
+      tax: order.taxAmount ?? 0,
       grandTotal: order.grandTotal,
       createdAt: order.createdAt,
       tableId: undefined,
@@ -371,7 +372,7 @@ export default function DeliveryOperationsPage() {
   const handleSettleOrder = async (paymentModeId: string, guestId?: string, driverId?: string) => {
     if (!billData?.orderId) return;
     try {
-      const res = await fetch('/api/orders/checkout', {
+      const res = await billFetch('/api/orders/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

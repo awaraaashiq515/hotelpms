@@ -1,3 +1,4 @@
+import { priceGuestItems } from '@/lib/pos/menu-price';
 import { NextRequest, NextResponse } from 'next/server';
 import { effectiveItemTax, NO_GST_TAX_TYPES } from '@/lib/hotel/fnb-tax';
 import { specifiedPremisesFor } from '@/lib/hotel/fnb-tax-server';
@@ -80,14 +81,15 @@ export async function POST(request: NextRequest) {
       let taxAmountIncrease = 0;
       let grandTotalIncrease = 0;
 
-      for (const item of items) {
+      // Menu prices only: the price sent by the guest's phone is never used
+      for (const item of await priceGuestItems(tx, propertyId, items)) {
         const product = await tx.product.findUnique({
           where: { id: item.id },
         });
 
         if (!product) continue;
 
-        const unitPrice = product.sellingPrice;
+        const unitPrice = item.unitPrice;
         const totalAmountRaw = unitPrice * item.quantity;
         
         const __specifiedPremises = await specifiedPremisesFor(propertyId);
@@ -186,8 +188,8 @@ export async function POST(request: NextRequest) {
       message: 'Order placed successfully',
       data: result,
     });
-  } catch (error) {
+  } catch (error: any) {
     console.error('QR Order Placement Error:', error);
-    return NextResponse.json({ success: false, message: 'Internal server error' }, { status: 500 });
+    return NextResponse.json({ success: false, message: error?.status ? error.message : 'Internal server error' }, { status: error?.status || 500 });
   }
 }

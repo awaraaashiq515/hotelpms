@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
@@ -21,6 +22,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
     const { id } = await params;
+    await assertOwnsRecord(session, 'expense', id, 'Expense not found');
     const expense = await prisma.expense.findUnique({
       where: { id },
       include: { category: { select: { id: true, name: true } } },
@@ -51,6 +53,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       ...(parsed.amount !== undefined ? { amount: parsed.amount } : {}),
     };
 
+    await assertOwnsRecord(session, 'expense', id, 'Expense not found');
+    await assertOwnsRecord(session, 'expenseCategory', parsed.categoryId, 'Category not found');
     const expense = await prisma.expense.update({
       where: { id },
       data: updateData,
@@ -80,6 +84,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     if (!session || !session.propertyId) return apiError(new Error('Unauthorized'), 401);
     const { id } = await params;
 
+    await assertOwnsRecord(session, 'expense', id, 'Expense not found');
     const expense = await prisma.expense.findUnique({ where: { id } });
     if (!expense) return apiError(new Error('Expense not found'), 404);
 

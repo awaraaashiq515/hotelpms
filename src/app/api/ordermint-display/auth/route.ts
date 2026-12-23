@@ -6,6 +6,7 @@ import { comparePassword } from '@/lib/auth';
 import { apiError, apiResponse } from '@/lib/api-utils';
 import { encrypt, getSession, SessionPayload, slugify } from '@/lib/session';
 import { parseAssignedDisplays } from '@/lib/displays';
+import { limitLogin } from '@/lib/login-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,7 +65,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: NextRequest) {
+async function signIn(request: NextRequest) {
   try {
     const body = await request.json();
     const { username, password, pin } = displayLoginSchema.parse(body);
@@ -230,3 +231,5 @@ export async function DELETE() {
     return apiError(error);
   }
 }
+
+export const POST = limitLogin('ordermint-display/auth', (b) => b.username, signIn)

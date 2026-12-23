@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
 import { createNotification } from '@/lib/notificationService'
+import { LOCK_TX, lockInTx } from '@/lib/db-lock'
+import { endOfBusinessDay, startOfBusinessDay } from '@/lib/time'
 import { guardSession } from '@/lib/api-guard'
 
 const dayClosingSchema = z.object({
@@ -34,14 +36,22 @@ export async function POST(request: NextRequest) {
 
     const varianceAmount = parsedData.actualCash - expectedCash
 
-    const dayClosing = await prisma.dayClosing.create({
-      data: {
-        ...parsedData,
-        closingDate: parsedData.closingDate ? new Date(parsedData.closingDate) : new Date(),
-        expectedCash,
-        varianceAmount,
-      }
-    })
+    const closingDate = parsedData.closingDate ? new Date(parsedData.closingDate) : new Date()
+    if (isNaN(closingDate.getTime())) return apiError(new Error('Closing date is not valid'), 400)
+
+    // One closing per business day. The lock makes two people pressing the button together wait for each other.
+    const dayClosing = await prisma.$transaction(async (tx) => {
+      await lockInTx(tx, 'day-closing', parsedData.propertyId)
+      const existing = await tx.dayClosing.findFirst({
+        where: { propertyId: parsedData.propertyId, closingDate: { gte: startOfBusinessDay(undefined, closingDate), lte: endOfBusinessDay(undefined, closingDate) } },
+        select: { id: true },
+      })
+      if (existing) return null
+      return tx.dayClosing.create({
+        data: { ...parsedData, closingDate, expectedCash, varianceAmount },
+      })
+    }, LOCK_TX)
+    if (!dayClosing) return apiError(new Error('This day is already closed.'), 409)
 
     // Notify about day closing
     try {
@@ -73,6 +83,8 @@ export async function GET(request: NextRequest) {
     if (!propertyId) {
       return apiError(new Error('propertyId is required'), 400)
     }
+    const g = await guardSession({ propertyId })
+    if (g.denied) return g.denied
 
     const closings = await prisma.dayClosing.findMany({
       where: { propertyId },

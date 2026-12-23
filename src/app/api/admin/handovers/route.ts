@@ -2,17 +2,23 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { guardRecord, guardSession, MANAGER_ROLES } from '@/lib/api-guard';
 
 // GET all handovers for a property or organization
 export async function GET(request: NextRequest) {
   try {
     const session = await getSession();
-    if (!session || (session.role !== 'SUPER_ADMIN' && session.role !== 'RESTAURANTS_ADMIN')) {
+    if (!session || !MANAGER_ROLES.includes(session.role)) {
       return apiError(new Error('Unauthorized'), 401);
     }
 
     const { searchParams } = new URL(request.url);
     const propertyId = searchParams.get('propertyId') || session.propertyId;
+
+    if (propertyId) {
+      const guard = await guardSession({ propertyId });
+      if (guard.denied) return guard.denied;
+    }
 
     const handovers = await prisma.riderCashHandover.findMany({
       where: propertyId ? { propertyId } : { property: { organizationId: session.organizationId } },
@@ -50,7 +56,7 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const session = await getSession();
-    if (!session || (session.role !== 'SUPER_ADMIN' && session.role !== 'RESTAURANTS_ADMIN')) {
+    if (!session || !MANAGER_ROLES.includes(session.role)) {
       return apiError(new Error('Unauthorized'), 401);
     }
 
@@ -69,7 +75,8 @@ export async function PUT(request: NextRequest) {
       where: { id: handoverId }
     });
 
-    if (!handover) return apiError(new Error('Handover record not found'), 404);
+    const guard = await guardRecord(handover, { notFound: 'Handover record not found' });
+    if (guard.denied || !handover) return guard.denied || apiError(new Error('Handover record not found'), 404);
     if (handover.status !== 'PENDING') return apiError(new Error('Handover request already resolved'), 400);
 
     const user = await prisma.user.findUnique({

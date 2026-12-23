@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -14,6 +15,7 @@ export async function GET(
     const { id } = await params;
 
     // 1. Fetch guest details, self-referrals, loyalty logs, coupons, and orders
+    await assertOwnsRecord(session, 'guest', id, 'Guest not found');
     const guest = await prisma.guest.findUnique({
       where: { id },
       include: {

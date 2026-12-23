@@ -4,24 +4,38 @@ import { join } from 'path';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { getWTUserFromRequest } from '@/lib/walkie-talkie-auth';
-import { jwtVerify } from 'jose';
-import { getJwtKey } from '@/lib/jwt-secret';
+import { getGuestIdentity } from '@/lib/guest-token';
 
+
+/** Whose photo this is: the signed-in guest or staff member. People change only their own photo. */
+async function resolveCaller(request: NextRequest): Promise<{ guestId: string | null; userId: string | null }> {
+  const guest = await getGuestIdentity(request);
+  if (guest) return { guestId: guest.guestId, userId: null };
+  const wtUser = await getWTUserFromRequest(request);
+  if (wtUser?.id) return { guestId: null, userId: wtUser.id };
+  const session = await getSession();
+  return { guestId: null, userId: session?.id || null };
+}
+
+async function setAvatar(guestId: string | null, userId: string | null, avatarUrl: string | null) {
+  if (guestId) {
+    await prisma.guest.update({ where: { id: guestId }, data: { avatarUrl } });
+  } else if (userId) {
+    await prisma.user.updateMany({ where: { id: userId }, data: { avatarUrl } });
+    await prisma.staffMember.updateMany({ where: { userId }, data: { avatarUrl } });
+  }
+}
 
 export async function POST(request: NextRequest) {
   try {
     let fileBuffer: Buffer | null = null;
     let fileExt = 'jpg';
-    let userType = '';
-    let targetId = '';
 
     const contentType = request.headers.get('content-type') || '';
 
     if (contentType.includes('multipart/form-data')) {
       const formData = await request.formData();
       const file = formData.get('file') as unknown as File | null;
-      userType = (formData.get('userType') as string) || '';
-      targetId = (formData.get('id') as string) || '';
 
       if (!file) {
         return NextResponse.json({ success: false, message: 'No file uploaded' }, { status: 400 });
@@ -35,8 +49,6 @@ export async function POST(request: NextRequest) {
       }
     } else {
       const body = await request.json();
-      userType = body.userType || '';
-      targetId = body.id || '';
       const base64Data = body.photoBase64 || body.image;
 
       if (!base64Data) {
@@ -59,47 +71,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Failed to process image' }, { status: 400 });
     }
 
-    // Determine user: Guest or Staff
-    let guestId: string | null = null;
-    let userId: string | null = null;
-
-    // 1. Check Guest JWT Bearer Token
-    const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
-    if (authHeader?.startsWith('Bearer ')) {
-      const token = authHeader.substring(7);
-      try {
-        const { payload } = await jwtVerify(token, getJwtKey(), { algorithms: ['HS256'] });
-        if (payload && payload.type === 'GUEST_PORTAL' && payload.guestId) {
-          guestId = payload.guestId as string;
-        }
-      } catch {}
-    }
-
-    // 2. Check Walkie-Talkie User
-    if (!guestId) {
-      const wtUser = await getWTUserFromRequest(request);
-      if (wtUser?.id) {
-        userId = wtUser.id;
-      }
-    }
-
-    // 3. Check Session Cookie
+    const { guestId, userId } = await resolveCaller(request);
     if (!guestId && !userId) {
-      const session = await getSession();
-      if (session?.id) {
-        userId = session.id;
-      }
-    }
-
-    // Fallbacks from body/targetId
-    if (!guestId && userType === 'guest' && targetId) {
-      guestId = targetId;
-    } else if (!userId && (userType === 'staff' || userType === 'housekeeper') && targetId) {
-      userId = targetId;
+      return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
     }
 
     // Save File
-    const uniqueId = guestId || userId || targetId || 'anon';
+    const uniqueId = guestId || userId;
     const filename = `avatar-${uniqueId}-${Date.now()}.${fileExt}`;
     const filePath = join(process.cwd(), 'public/uploads/avatars', filename);
 
@@ -107,30 +85,7 @@ export async function POST(request: NextRequest) {
     const avatarUrl = `/api/images/avatars/${filename}`;
 
     // Update DB
-    if (guestId || userType === 'guest') {
-      const targetGuestId = guestId || targetId;
-      if (targetGuestId) {
-        await prisma.guest.update({
-          where: { id: targetGuestId },
-          data: { avatarUrl },
-        });
-      }
-    } else if (userId || userType === 'staff' || userType === 'housekeeper') {
-      const targetUserId = userId || targetId;
-      if (targetUserId) {
-        // Update User
-        await prisma.user.updateMany({
-          where: { OR: [{ id: targetUserId }, { email: targetUserId }] },
-          data: { avatarUrl },
-        });
-
-        // Also update linked StaffMember if exists
-        await prisma.staffMember.updateMany({
-          where: { OR: [{ userId: targetUserId }, { id: targetUserId }] },
-          data: { avatarUrl },
-        });
-      }
-    }
+    await setAvatar(guestId, userId, avatarUrl);
 
     return NextResponse.json({
       success: true,
@@ -146,25 +101,11 @@ export async function POST(request: NextRequest) {
 // DELETE /api/profile/photo — Remove profile photo
 export async function DELETE(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    const userType = searchParams.get('userType');
-    const id = searchParams.get('id');
-
-    if (userType === 'guest' && id) {
-      await prisma.guest.update({
-        where: { id },
-        data: { avatarUrl: null },
-      });
-    } else if (id) {
-      await prisma.user.updateMany({
-        where: { OR: [{ id }, { email: id }] },
-        data: { avatarUrl: null },
-      });
-      await prisma.staffMember.updateMany({
-        where: { OR: [{ userId: id }, { id }] },
-        data: { avatarUrl: null },
-      });
+    const { guestId, userId } = await resolveCaller(request);
+    if (!guestId && !userId) {
+      return NextResponse.json({ success: false, message: 'Unauthorized' }, { status: 401 });
     }
+    await setAvatar(guestId, userId, null);
 
     return NextResponse.json({ success: true, message: 'Profile photo removed' });
   } catch (error: any) {

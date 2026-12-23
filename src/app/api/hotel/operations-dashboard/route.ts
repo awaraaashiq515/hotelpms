@@ -1,14 +1,15 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
-import { getSession } from '@/lib/session';
+import { guardRequest } from '@/lib/api-guard';
 import { getCanonicalHotelStatus, getHotelBusinessDate } from '@/lib/hotel/room-status-service';
 import { maskAadhaar } from '@/lib/hotel/security-utils';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getSession();
-    if (!session) return apiError(new Error('Unauthorized'), 401);
+    const guard = await guardRequest(request);
+    if (guard.denied) return guard.denied;
+    const session = guard.session;
 
     const { searchParams } = new URL(request.url);
     const propertyIdParam = searchParams.get('propertyId');
@@ -89,7 +90,8 @@ export async function GET(request: NextRequest) {
     });
 
     // Fetch Guest & Front Desk Enquiries/Queries
-    const rawEnquiries = await prisma.enquiry.findMany({
+    // Website enquiries carry no hotel id, so only the platform owner may see them
+    const rawEnquiries = session.role !== 'SUPER_ADMIN' ? [] : await prisma.enquiry.findMany({
       orderBy: { createdAt: 'desc' },
       take: 50,
     }).catch(() => []);

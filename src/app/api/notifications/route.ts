@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -188,6 +189,7 @@ export async function PATCH(request: NextRequest) {
       return apiError(new Error('Missing id or status'), 400);
     }
 
+    await assertOwnsRecord(session, 'notification', id, 'Notification not found');
     const notification = await prisma.notification.update({
       where: { id },
       data: { status },
@@ -216,6 +218,7 @@ export async function DELETE(request: NextRequest) {
     const all = searchParams.get('all') === 'true';
     const olderThan = searchParams.get('olderThan'); // e.g. '24h', '7d'
 
+    await assertOwnsRecord(session, 'notification', id, 'Notification not found');
     if (id) {
       await prisma.notification.delete({ where: { id } });
       return apiResponse(null, 'Notification deleted successfully');

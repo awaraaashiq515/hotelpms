@@ -1,4 +1,6 @@
 import { NextRequest } from 'next/server';
+import { sameOrganization } from '@/lib/staff-scope';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -108,6 +110,7 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const propertyId = body.propertyId || session.propertyId || await resolveAdminProperty(session, prisma);
+    if (propertyId && !(await sameOrganization(session, propertyId))) return apiError(new Error('Property not found'), 404);
 
     const {
       name,
@@ -166,6 +169,7 @@ export async function PATCH(request: NextRequest) {
     if (includes !== undefined) updateData.includes = includes;
     if (isActive !== undefined) updateData.isActive = Boolean(isActive);
 
+    await assertOwnsRecord(session, 'poolPassCategory', id, 'Pool pass not found');
     const updated = await prisma.poolPassCategory.update({
       where: { id },
       data: updateData,
@@ -189,6 +193,7 @@ export async function DELETE(request: NextRequest) {
       return apiError(new Error('Pool Pass ID is required'), 400);
     }
 
+    await assertOwnsRecord(session, 'poolPassCategory', id, 'Pool pass not found');
     await prisma.poolPassCategory.delete({
       where: { id },
     });

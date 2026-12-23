@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { sameOrganization } from '@/lib/staff-scope';
 import { prisma } from '@/lib/prisma';
 import { apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -133,6 +134,7 @@ export async function PATCH(request: NextRequest) {
       bodyPropId ||
       session.propertyId ||
       (await resolveAdminProperty(session, prisma));
+    if (propertyId && !(await sameOrganization(session, propertyId))) return apiError(new Error('Property not found'), 404);
 
     if (!propertyId) {
       return NextResponse.json({ success: false, message: 'Property context not found.' }, { status: 400 });

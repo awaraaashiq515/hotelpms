@@ -31,26 +31,17 @@ export async function GET(request: NextRequest) {
 
     let propertyId: string | null = null;
 
-    if (adminMode) {
-      if (queryPropertyId) {
-        propertyId = queryPropertyId;
-      } else {
-        const session = await getSession();
-        if (session) {
-          propertyId = (session as any).currentPropertyId || (session as any).propertyId || null;
-        }
-      }
+    // The guest's own room login, or staff of that hotel. These settings hold the Wi-Fi password.
+    const payload = adminMode ? null : await verifyRoomPortalToken(request);
+    if (payload) {
+      propertyId = payload.propertyId;
     } else {
-      const payload = await verifyRoomPortalToken(request);
-      if (payload) {
-        propertyId = payload.propertyId;
+      const guard = await guardSession({ propertyId: queryPropertyId });
+      if (guard.denied) return guard.denied;
+      propertyId = guard.propertyId;
+      if (!propertyId && guard.session.organizationId) {
+        propertyId = (await prisma.property.findFirst({ where: { organizationId: guard.session.organizationId }, orderBy: { id: 'asc' }, select: { id: true } }))?.id || null;
       }
-    }
-
-    if (!propertyId) {
-      // Fallback: check if any property exists in database for single-hotel deployment
-      const anyProp = await prisma.property.findFirst({ select: { id: true } });
-      if (anyProp) propertyId = anyProp.id;
     }
 
     if (!propertyId) {

@@ -127,6 +127,16 @@ export function OfflineSyncStatus() {
 
   const cfg = configs[status] ?? configs.idle;
 
+  // Nothing to report: a small dot, so the message never covers the buttons in the corner of the screen.
+  if ((status === 'online' || status === 'idle') && pendingCount === 0) {
+    return (
+      <div className="fixed bottom-1 right-1 z-[9999] pointer-events-none" role="status" title={cfg.text}>
+        <span className={`block h-2.5 w-2.5 rounded-full border ${status === 'online' ? 'bg-green-500 border-green-700' : 'bg-slate-500 border-slate-700'}`} />
+        <span className="sr-only">{cfg.text}</span>
+      </div>
+    );
+  }
+
   return (
     <div
       className={`

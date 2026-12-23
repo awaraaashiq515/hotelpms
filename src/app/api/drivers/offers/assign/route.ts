@@ -1,4 +1,6 @@
 import { NextRequest } from "next/server";
+import { sameOrganization } from '@/lib/staff-scope';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from "@/lib/prisma";
 import { getSession } from "@/lib/session";
 import { apiResponse, apiError } from "@/lib/api-utils";
@@ -14,9 +16,12 @@ export async function POST(request: NextRequest) {
 
         // Use session.propertyId or body propertyId
         const propertyId = (session as any).propertyId || bodyPropertyId;
+        if (propertyId && !(await sameOrganization(session, propertyId))) return apiError(new Error('Property not found'), 404);
         if (!propertyId) return apiError(new Error("Property ID is required"), 400);
 
         // Check if driver has any active offer
+        await assertOwnsRecord(session, 'driver', driverId, 'Driver not found');
+        await assertOwnsRecord(session, 'offer', offerId, 'Offer not found');
         const active = await prisma.driverOfferProgress.findFirst({
             where: { driverId, status: "ACTIVE" }
         });

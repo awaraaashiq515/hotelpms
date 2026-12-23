@@ -1,5 +1,6 @@
 'use client';
 
+import { billFetch } from '@/lib/bill-request';
 import React, { useState, useEffect } from 'react';
 
 // N17: "1 items" everywhere reads as a typo; count the category's own items and pluralize.
@@ -1302,7 +1303,7 @@ export default function RestaurantPosView({
         }))
       };
 
-      const response = await fetch('/api/orders/checkout', {
+      const response = await billFetch('/api/orders/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -2625,7 +2626,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                             <div className="flex justify-between items-end h-4">
                               <div className="flex flex-col">
                                 <span className="text-[7px] font-black uppercase tracking-widest truncate max-w-[100px]" style={{ color: isColored ? cardColor.text : darkText, opacity: theme === 'light' ? 0.8 : 0.5 }}>{categories.find(c => c.id === product.categoryId)?.name || 'N/A'}</span>
-                                <span className="text-[7px] font-black uppercase tracking-tighter" style={{ color: isColored ? cardColor.text : darkText, opacity: theme === 'light' ? 0.9 : 0.6 }}>GST {product.taxRate || 5}%</span>
+                                <span className="text-[7px] font-black uppercase tracking-tighter" style={{ color: isColored ? cardColor.text : darkText, opacity: theme === 'light' ? 0.9 : 0.6 }}>{product.taxType === 'NON_GST' ? 'No GST' : `GST ${product.taxRate ?? 5}%`}</span>
                               </div>
                               <div className="opacity-30" style={{ color: isColored ? cardColor.text : darkText }}><ProductIcon productName={product.name} categoryName={categories.find(c => c.id === product.categoryId)?.name} size={12} /></div>
                             </div>
@@ -2727,7 +2728,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                         </div>
                         <div className="text-right flex flex-col items-end">
                           <p className={`font-black text-[15px] md:text-lg ${theme === 'dark' ? 'text-pos-primary' : 'text-pos-primary'}`}>₹{product.sellingPrice.toFixed(2)}</p>
-                          <p className={`text-[10px] font-black mt-0.5 ${theme === 'dark' ? 'text-pos-primary/80' : 'text-pos-primary'}`}>GST {product.taxRate || 5}%</p>
+                          <p className={`text-[10px] font-black mt-0.5 ${theme === 'dark' ? 'text-pos-primary/80' : 'text-pos-primary'}`}>{product.taxType === 'NON_GST' ? 'No GST' : `GST ${product.taxRate ?? 5}%`}</p>
                           
                           {/* Quick Selection Buttons */}
                           <div className="mt-2">

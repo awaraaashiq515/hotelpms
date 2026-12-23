@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -292,6 +293,7 @@ export async function PATCH(request: NextRequest) {
       return apiError(new Error('ID is required'), 400);
     }
 
+    await assertOwnsRecord(session, kind === 'HOUSEKEEPING' ? 'housekeepingTask' : kind === 'ROOM_SERVICE' ? 'posOrder' : 'notification', id, 'Request not found');
     const newStatus = status || 'COMPLETED';
 
     if (kind === 'HOUSEKEEPING') {

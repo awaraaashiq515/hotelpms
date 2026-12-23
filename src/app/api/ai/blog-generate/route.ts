@@ -3,9 +3,12 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { prisma } from '@/lib/prisma';
 import { withGeminiRetry, getGeminiErrorMessage } from '@/lib/gemini-retry';
+import { guardSession } from '@/lib/api-guard';
 
 export async function POST(req: NextRequest) {
   try {
+    const guard = await guardSession({ roles: ['SUPER_ADMIN'] });
+    if (guard.denied) return guard.denied;
     const { topic, type } = await req.json();
     let apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 

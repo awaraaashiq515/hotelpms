@@ -1,4 +1,8 @@
 import { NextResponse, NextRequest } from 'next/server';
+import { sameOrganization } from '@/lib/staff-scope';
+import { assertOwnsRecord } from '@/lib/record-access';
+import { PropertyAccessError } from '@/lib/property-access';
+import { apiError } from '@/lib/api-utils';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { getMultiTenantWhere } from '@/lib/api-utils';
@@ -36,6 +40,7 @@ export async function POST(request: NextRequest) {
     const { id, customersRequired, giftName, description, isActive, propertyId: bodyPropertyId } = body;
 
     const propertyId = session.propertyId || bodyPropertyId;
+    if (propertyId && !(await sameOrganization(session, propertyId))) return apiError(new Error('Property not found'), 404);
     if (!propertyId && !id) {
        return NextResponse.json({ success: false, message: 'Property ID is required' }, { status: 400 });
     }
@@ -44,6 +49,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Required fields missing' }, { status: 400 });
     }
 
+    await assertOwnsRecord(session, 'driverGiftRule', id, 'Rule not found');
     let rule;
     if (id) {
        // Update
@@ -71,6 +77,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, data: rule });
   } catch (error) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('Error saving gift rule:', error);
     return NextResponse.json({ success: false, message: 'Internal server error' }, { status: 500 });
   }

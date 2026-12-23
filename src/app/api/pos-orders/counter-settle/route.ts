@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { guardSession } from '@/lib/api-guard';
+import { LOCK_TX, lockInTx } from '@/lib/db-lock';
+import { accountForMode, BillInputError, FINAL_ORDER_STATUSES, invoiceSettledOrder } from '@/lib/pos/billing';
 
 export async function POST(request: NextRequest) {
   try {
@@ -24,6 +26,7 @@ export async function POST(request: NextRequest) {
     if (guard.denied) return guard.denied;
 
     const result = await prisma.$transaction(async (tx: any) => {
+      await lockInTx(tx, 'pos-bill', target.propertyId, orderId);
       const order = await tx.posOrder.findFirst({
         where: { deletedAt: null, id: orderId, propertyId: target.propertyId },
         include: { guest: true },
@@ -31,6 +34,9 @@ export async function POST(request: NextRequest) {
 
       if (!order) throw new Error('Order not found');
       if (order.status === 'SETTLED') return { success: true, message: 'Already settled' };
+
+      if (FINAL_ORDER_STATUSES.includes(order.status)) throw new BillInputError(`Order ${order.orderNo} is already ${String(order.status).toLowerCase()}.`, 409);
+      if (order.folioId) throw new BillInputError('This order is on the guest\'s room bill. Collect it at checkout.', 409);
 
       // POS-02: claim the order before any money is recorded, so a double press settles once
       const claimed = await tx.posOrder.updateMany({
@@ -52,30 +58,33 @@ export async function POST(request: NextRequest) {
         : await tx.paymentMode.findFirst({ where: { propertyId: order.propertyId, name: { contains: 'UPI' } } })
           || await tx.paymentMode.findFirst({ where: { propertyId: order.propertyId } });
 
-      const cashAccount = await tx.account.findFirst({
-        where: { propertyId: order.propertyId, accountType: 'CASH' },
-      });
+      if (!payMode) throw new BillInputError('No payment method is set up for this outlet.');
+      const account = await accountForMode(tx, order.propertyId, payMode);
 
       // Create receipt
       await tx.receipt.create({
         data: {
           propertyId: order.propertyId,
-          receiptNo: `REC-CTR-${Date.now()}`,
-          receivedFromAccountId: cashAccount?.id || 'default-account',
+          receiptNo: `REC-CTR-${order.id}`,
+          receivedFromAccountId: account.id,
           amount: totalPaid,
-          paymentModeId: payMode?.id || 'default-mode',
+          paymentModeId: payMode.id,
           sourceModule: 'POS_ORDER',
           sourceRefId: order.id,
         },
       });
 
+      // Every sale needs a GST bill with its own number, also when it is paid at the counter
+      const invoice = await invoiceSettledOrder(tx, order, { paid: true });
+
       // Create settlement
       await tx.settlement.create({
         data: {
           propertyId: order.propertyId,
-          settlementNo: `SET-CTR-${Date.now()}`,
+          settlementNo: `SET-CTR-${order.id}`,
           sourceId: order.id,
           sourceType: 'POS_ORDER',
+          orderId: order.id,
           guestId: order.guestId,
           grossAmount: order.grandTotal,
           paidAmount: totalPaid,
@@ -102,8 +111,8 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      return { success: true, orderNo: order.orderNo };
-    });
+      return { success: true, orderNo: order.orderNo, invoiceId: invoice.id, invoiceNo: invoice.invoiceNo };
+    }, LOCK_TX);
 
     return apiResponse(result, 'Counter payment settled successfully');
   } catch (error) {

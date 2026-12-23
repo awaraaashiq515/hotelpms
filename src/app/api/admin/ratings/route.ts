@@ -7,7 +7,7 @@ export async function GET(request: NextRequest) {
   try {
     const session = await getSession();
     // Only super admins or owners should see all ratings
-    if (!session || session.role !== 'SUPERADMIN') {
+    if (!session || session.role !== 'SUPER_ADMIN') {
       return apiError(new Error('Unauthorized'), 401);
     }
 

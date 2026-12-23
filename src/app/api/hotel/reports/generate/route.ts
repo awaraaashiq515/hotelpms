@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { sameOrganization } from '@/lib/staff-scope';
 import { posOrderLines, splitIntraState } from '@/lib/hotel/gstr1-export';
 import { ensureCreditNoteTable, invoiceRateLines } from '@/lib/hotel/credit-note-service';
 import { creditNoteLines } from '@/lib/hotel/credit-note';
@@ -28,6 +29,7 @@ export async function POST(request: NextRequest) {
     } = body;
 
     let propertyId = body.propertyId || session.propertyId;
+    if (propertyId && !(await sameOrganization(session, propertyId))) return apiError(new Error('Property not found'), 404);
     if (!propertyId && session.role === 'RESTAURANTS_ADMIN') {
       propertyId = await resolveAdminProperty(session, prisma);
     }

@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const propertyIdParam = searchParams.get('propertyId');
     const where = getMultiTenantWhere(session, propertyIdParam);
-    const propertyId = where.propertyId as string;
+    const propertyId = (where.propertyId || session.propertyId) as string;
 
     if (!propertyId) return apiError(new Error('Property ID not found'), 400);
 
@@ -283,7 +283,7 @@ export async function POST(request: NextRequest) {
     }
 
     const where = getMultiTenantWhere(session, null);
-    const propertyId = where.propertyId as string;
+    const propertyId = (where.propertyId || session.propertyId) as string;
     if (!propertyId) return apiError(new Error('Property ID not found'), 400);
 
     const sessionUserId = (session as any)?.userId || (session as any)?.id || null;

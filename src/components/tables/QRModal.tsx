@@ -5,6 +5,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Printer, Download, X, Smartphone } from 'lucide-react';
+import { esc } from '@/lib/print-html';
 
 interface QRModalProps {
   isOpen: boolean;
@@ -41,7 +42,7 @@ export const QRModal: React.FC<QRModalProps> = ({ isOpen, onClose, type = 'TABLE
     printWindow.document.write(`
       <html>
         <head>
-          <title>Print QR - ${table.name}</title>
+          <title>Print QR - ${esc(table.name)}</title>
           <style>
             body { font-family: 'Inter', sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; text-align: center; }
             .qr-card { border: 2px solid #e2e8f0; padding: 40px; border-radius: 24px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
@@ -52,10 +53,10 @@ export const QRModal: React.FC<QRModalProps> = ({ isOpen, onClose, type = 'TABLE
         </head>
         <body>
           <div class="qr-card">
-            <h1>${property.name}</h1>
+            <h1>${esc(property.name)}</h1>
             <p>Scan to view Menu & Order</p>
             ${printContent.innerHTML}
-            <h1>${table.name}</h1>
+            <h1>${esc(table.name)}</h1>
             <div class="footer">Powered by OrderMint PMS</div>
           </div>
           <script>

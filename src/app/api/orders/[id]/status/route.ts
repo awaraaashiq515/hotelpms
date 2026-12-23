@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server'
+import { assertOwnsRecord } from '@/lib/record-access';
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
@@ -17,6 +18,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const body = await request.json()
     const { status } = statusSchema.parse(body)
 
+    await assertOwnsRecord(session, 'posOrder', id, 'Order not found');
     // Map order status to KOT status if needed
     const kotStatusMap: Record<string, string> = {
       'PLACED': 'NEW',

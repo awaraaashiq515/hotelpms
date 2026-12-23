@@ -1,3 +1,4 @@
+import { buildRoomOrder } from '@/lib/pos/billing';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { jwtVerify } from 'jose';
@@ -87,17 +88,8 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Calculate totals
-    let subtotal = 0;
-    let taxAmount = 0;
-    for (const item of items) {
-      const lineTotal = item.unitPrice * item.qty;
-      subtotal += lineTotal;
-      if (item.taxRate) {
-        taxAmount += lineTotal * (item.taxRate / 100);
-      }
-    }
-    const grandTotal = subtotal + taxAmount;
+    // Prices from the menu, GST by each item's own rule
+    const { subtotal, taxAmount, grandTotal, items: orderLines } = await buildRoomOrder(prisma, propertyId, items);
 
     // Generate order number
     const orderNo = `ORD-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
@@ -128,15 +120,7 @@ export async function POST(request: NextRequest) {
         taxAmount,
         grandTotal,
         items: {
-          create: items.map((item: any) => ({
-            productId: item.productId,
-            quantity: item.qty,
-            unitPrice: item.unitPrice,
-            taxAmount: item.taxRate ? item.unitPrice * item.qty * (item.taxRate / 100) : 0,
-            totalAmount: item.unitPrice * item.qty,
-            variantId: item.variantId || null,
-            variantName: item.variantName || null,
-          }))
+          create: orderLines.map(({ name: _name, ...line }) => line)
         }
       },
       include: { items: true }
@@ -168,7 +152,7 @@ export async function POST(request: NextRequest) {
     }, { status: 201 });
   } catch (error: any) {
     console.error('[Guest Portal Order Error]:', error);
-    return NextResponse.json({ success: false, message: error.message || 'Failed to place order' }, { status: 500 });
+    return NextResponse.json({ success: false, message: error.message || 'Failed to place order' }, { status: error?.status || 500 });
   }
 }
 

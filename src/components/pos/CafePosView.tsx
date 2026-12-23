@@ -1,5 +1,6 @@
 'use client';
 
+import { billFetch } from '@/lib/bill-request';
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams, useParams } from 'next/navigation';
 import {
@@ -373,7 +374,7 @@ export default function CafePosView({
   const handleSettleNew = async (payload: any) => {
     setSettleLoading(true);
     try {
-      const res  = await fetch('/api/orders/checkout', {
+      const res  = await billFetch('/api/orders/checkout', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...payload, tokenNo: currentToken, orderType }),
       });

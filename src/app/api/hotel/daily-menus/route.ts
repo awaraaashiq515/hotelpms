@@ -4,6 +4,7 @@ import { apiError, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { getWTUserFromRequest } from '@/lib/walkie-talkie-auth';
 import { DEFAULT_DAILY_MEAL_SPREADS, DailyMealSpread } from '@/lib/daily-menus';
+import { guardRequest } from '@/lib/api-guard';
 
 export { DEFAULT_DAILY_MEAL_SPREADS };
 
@@ -88,6 +89,8 @@ export async function GET(request: NextRequest) {
 // ── POST / PUT: Update Today's Daily Meal Menus ──────────────────────────────
 export async function POST(request: NextRequest) {
   try {
+    const guard = await guardRequest(request);
+    if (guard.denied) return guard.denied;
     const propertyId = await resolvePropertyId(request);
     if (!propertyId) return apiError(new Error('Property ID is required'), 400);
 

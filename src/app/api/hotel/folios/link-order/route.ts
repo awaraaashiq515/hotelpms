@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -20,6 +21,8 @@ export async function POST(request: NextRequest) {
       return apiError(new Error('Folio ID and POS Order ID are required.'), 400);
     }
 
+    await assertOwnsRecord(session, 'folio', folioId, 'Folio not found.');
+    await assertOwnsRecord(session, 'posOrder', posOrderId, 'POS Order not found.');
     const folio = await prisma.folio.findFirst({ where: { deletedAt: null, id: folioId } });
     if (!folio) return apiError(new Error('Folio not found.'), 404);
     if (folio.status !== 'OPEN') return apiError(new Error('Folio is already closed.'), 400);

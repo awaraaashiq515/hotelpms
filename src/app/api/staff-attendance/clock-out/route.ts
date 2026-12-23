@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -32,6 +33,7 @@ export async function POST(request: NextRequest) {
     const targetStaffMemberId = body.staffMemberId;
     let staffMember = null;
     if (targetStaffMemberId) {
+      await assertOwnsRecord((session || staffUser), 'staffMember', targetStaffMemberId, 'Staff member not found');
       staffMember = await prisma.staffMember.findUnique({
         where: { id: targetStaffMemberId },
       });

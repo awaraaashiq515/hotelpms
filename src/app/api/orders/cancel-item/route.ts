@@ -3,6 +3,9 @@ import { effectiveItemTax, NO_GST_TAX_TYPES } from '@/lib/hotel/fnb-tax';
 import { specifiedPremisesFor } from '@/lib/hotel/fnb-tax-server';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
+import { canAccessProperty } from '@/lib/property-access';
+import { LOCK_TX, lockInTx } from '@/lib/db-lock';
+import { BillInputError, FINAL_ORDER_STATUSES } from '@/lib/pos/billing';
 import { createNotification } from '@/lib/notificationService';
 
 export async function POST(request: NextRequest) {
@@ -13,11 +16,12 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { orderItemId, cancelQuantity, reason } = body;
 
-    if (!orderItemId || !cancelQuantity || cancelQuantity <= 0 || !reason) {
+    if (!orderItemId || !Number.isInteger(cancelQuantity) || cancelQuantity <= 0 || !reason) {
       return NextResponse.json({ success: false, error: 'Invalid parameters: requires orderItemId, cancelQuantity, reason' }, { status: 400 });
     }
 
     const result = await prisma.$transaction(async (tx: any) => {
+      await lockInTx(tx, 'pos-item', String(orderItemId));
       // 1. Find PosOrderItem
       const orderItem = await (tx as any).posOrderItem.findUnique({
         where: { id: orderItemId },
@@ -29,8 +33,11 @@ export async function POST(request: NextRequest) {
         }
       });
 
-      if (!orderItem) throw new Error('Order item not found');
-      if (orderItem.quantity < cancelQuantity) throw new Error('Cannot cancel more than ordered quantity');
+      if (!orderItem || !(await canAccessProperty(session, orderItem.posOrder.propertyId, tx))) throw new BillInputError('Order item not found', 404);
+      if (FINAL_ORDER_STATUSES.includes(orderItem.posOrder.status)) {
+        throw new BillInputError('This order is already settled. Refund the invoice instead of cancelling an item.', 409);
+      }
+      if (orderItem.quantity < cancelQuantity) throw new BillInputError('Cannot cancel more than ordered quantity');
 
       // 2. Identify KOT Items to cancel
       // We need to cancel 'cancelQuantity' amount. 
@@ -88,8 +95,14 @@ export async function POST(request: NextRequest) {
       let newTotal = 0;
 
       if (newQty <= 0) {
-        await tx.kotItem.deleteMany({ where: { orderItemId: orderItem.id } });
-        await (tx as any).posOrderItem.delete({ where: { id: orderItem.id } });
+        const onKot = await tx.kotItem.count({ where: { orderItemId: orderItem.id } });
+        if (onKot > 0) {
+          // Keep the line at zero: the kitchen screen and the cancellation report need the
+          // CANCELLED ticket line, which cannot exist without it.
+          await tx.posOrderItem.update({ where: { id: orderItem.id }, data: { quantity: 0, totalAmount: 0, taxAmount: 0, discountAmount: 0 } });
+        } else {
+          await tx.posOrderItem.delete({ where: { id: orderItem.id } });
+        }
       } else {
         newTotal = newQty * orderItem.unitPrice;
         await (tx as any).posOrderItem.update({
@@ -167,11 +180,11 @@ export async function POST(request: NextRequest) {
       } catch (e) {}
 
       return { success: true };
-    });
+    }, LOCK_TX);
 
     return NextResponse.json(result);
   } catch (error: any) {
     console.error('Cancel Item Error:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: error instanceof BillInputError ? error.status : 500 });
   }
 }

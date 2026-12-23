@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere } from '@/lib/api-utils';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { getSession } from '@/lib/session';
 
 export async function GET(
@@ -15,6 +16,7 @@ export async function GET(
     const where = getMultiTenantWhere(session);
     (where as any).id = id;
 
+    await assertOwnsRecord(session, 'stockItem', id, 'Stock item not found');
     const item = await prisma.stockItem.findFirst({
       where,
       include: {
@@ -55,6 +57,7 @@ export async function PUT(
       itemType,
     } = body;
 
+    await assertOwnsRecord(session, 'stockItem', id, 'Stock item not found');
     const updated = await prisma.stockItem.update({
       where: { id },
       data: {
@@ -84,6 +87,7 @@ export async function DELETE(
     if (!session) return apiError(new Error('Unauthorized'), 401);
     const { id } = await params;
 
+    await assertOwnsRecord(session, 'stockItem', id, 'Stock item not found');
     // Soft delete
     await prisma.stockItem.update({
       where: { id },

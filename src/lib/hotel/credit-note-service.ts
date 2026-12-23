@@ -1,6 +1,7 @@
 /**
  * Credit notes — database side (see credit-note.ts for the rules).
  */
+import { lockInTx } from '@/lib/db-lock';
 import { prisma } from '@/lib/prisma';
 import { pgExecute } from '@/lib/pg-raw';
 import { financialYear } from '@/lib/time';
@@ -30,12 +31,10 @@ export async function ensureCreditNoteTable() {
 /** Next number in the hotel's own FY series: CN/2026-27/0001 (same style as INV/2026-27/0001). */
 export async function nextCreditNoteNo(db: any, propertyId: string): Promise<string> {
   const prefix = `CN/${financialYear()}/`;
-  const latest = await db.creditNote.findFirst({
-    where: { propertyId, creditNoteNo: { startsWith: prefix } },
-    orderBy: { creditNoteNo: 'desc' },
-    select: { creditNoteNo: true },
-  });
-  const seq = latest ? (parseInt(String(latest.creditNoteNo).split('/').pop() || '0', 10) || 0) + 1 : 1;
+  // Held until the transaction ends: two credit notes at the same moment never share a number
+  await lockInTx(db, 'doc-no', 'CN', propertyId);
+  const notes = await db.creditNote.findMany({ where: { propertyId, creditNoteNo: { startsWith: prefix } }, select: { creditNoteNo: true } });
+  const seq = notes.reduce((max: number, n: any) => Math.max(max, parseInt(String(n.creditNoteNo).split('/').pop() || '0', 10) || 0), 0) + 1;
   return `${prefix}${String(seq).padStart(4, '0')}`;
 }
 

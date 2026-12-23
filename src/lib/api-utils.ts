@@ -1,6 +1,7 @@
 import { scrubPropertySecrets } from '@/lib/property-secrets';
 import { NextResponse } from 'next/server'
 import { ZodError } from 'zod'
+import { PropertyAccessError, resolveAuthorizedPropertyId } from '@/lib/property-access'
 
 export type ApiResponse<T = any> = {
   success: boolean
@@ -36,10 +37,17 @@ export function apiResponseWithSecrets<T>(data: T, message: string = 'Success', 
 
 // Centralized error handler for API Routes
 export function apiError(error: any, status: number = 500, message: string = 'Internal Server Error') {
-  const finalMessage = error instanceof Error ? error.message : message;
+  // An access error carries its own status (401/403/404); never report it as a server fault.
+  // So does a business rule that refuses the request (4xx).
+  const ownStatus = error instanceof Error ? Number((error as any).status) : 0;
+  if (Number.isInteger(ownStatus) && ownStatus >= 400 && ownStatus < 500) status = ownStatus;
+  // A request whose body is missing or broken is the sender's mistake, not a server fault
+  const badBody = error instanceof SyntaxError && /JSON/i.test(error.message);
+  if (badBody) status = 400;
+  const finalMessage = badBody ? 'The request is empty or not valid JSON.' : error instanceof Error ? error.message : message;
   
   // Don't flood server logs with expected user-side errors (400, 401, 404)
-  const silentStatuses = [400, 401, 404];
+  const silentStatuses = [400, 401, 403, 404, 409];
   const isSilentMessage = ['Unauthorized', 'Captcha expired', 'Invalid captcha'].some(m => finalMessage.includes(m));
 
   if (!silentStatuses.includes(status) && !isSilentMessage) {
@@ -171,7 +179,10 @@ export async function resolveAdminProperty(session: any, prisma: any): Promise<s
 /**
  * Resolves any property identifier (CUID id, property code, name, or URL slug like 'main-hotel')
  * to the actual Property record from the database.
- * Supports graceful fallback to session property, organization property, or active property.
+ *
+ * With a session, the matched property must be one the signed-in user may use, otherwise a
+ * PropertyAccessError (403) is thrown. Falls back to the session's own property only when
+ * no property was named. It never falls back to another hotel's property.
  */
 export async function resolvePropertyIdentifier(
   identifier?: string | null,
@@ -180,6 +191,10 @@ export async function resolvePropertyIdentifier(
 ): Promise<{ id: string; name: string; code: string } | null> {
   const p = prismaClient || (await import('@/lib/prisma')).prisma;
   const clean = identifier?.trim();
+  const authorize = async (prop: { id: string; name: string; code: string }) => {
+    if (session) await resolveAuthorizedPropertyId(session, { propertyId: prop.id }, p);
+    return prop;
+  };
 
   if (clean && clean !== 'all' && clean !== 'null' && clean !== 'undefined') {
     const spaced = clean.replace(/[-_]+/g, ' ');
@@ -198,7 +213,7 @@ export async function resolvePropertyIdentifier(
       select: { id: true, name: true, code: true },
     });
 
-    if (prop) return prop;
+    if (prop) return authorize(prop);
 
     // 2. In-memory comparison for case-insensitivity and slug match
     const all = await p.property.findMany({
@@ -232,7 +247,10 @@ export async function resolvePropertyIdentifier(
       );
     });
 
-    if (prop) return prop;
+    if (prop) return authorize(prop);
+
+    // A property was named but does not exist: do not quietly use a different one.
+    return null;
   }
 
   // 3. Fallback to session propertyId
@@ -256,13 +274,5 @@ export async function resolvePropertyIdentifier(
     }
   }
 
-  // 5. Final fallback to first active property so API never crashes
-  const fallback = await p.property.findFirst({
-    select: { id: true, name: true, code: true },
-    orderBy: { createdAt: 'asc' },
-  });
-
-  return fallback || null;
+  return null;
 }
-
-

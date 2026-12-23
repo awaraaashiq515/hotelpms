@@ -1,3 +1,4 @@
+import { sameOrganization } from '@/lib/staff-scope';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
@@ -73,6 +74,7 @@ export async function PUT(
     const existingOrder = await prisma.posOrder.findFirst({
       where: { deletedAt: null, id }
     });
+    if (!(await sameOrganization((session || wtUser) as any, existingOrder?.propertyId))) return apiError(new Error('Order not found'), 404);
     const isDelivery = existingOrder?.orderType === 'DELIVERY';
 
     // Resolve server POS User and StaffMember

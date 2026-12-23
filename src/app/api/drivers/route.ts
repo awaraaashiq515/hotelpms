@@ -1,4 +1,6 @@
 import { NextResponse, NextRequest } from 'next/server';
+import { sameOrganization } from '@/lib/staff-scope';
+import { apiError } from '@/lib/api-utils';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { getMultiTenantWhere } from '@/lib/api-utils';
@@ -95,6 +97,7 @@ export async function POST(request: NextRequest) {
     const { name, phone, vehicleNumber, vehicleType, vehicleCapacity, propertyId: bodyPropertyId } = body;
 
     let propertyId = session.propertyId || bodyPropertyId;
+    if (propertyId && !(await sameOrganization(session, propertyId))) return apiError(new Error('Property not found'), 404);
     
     console.log('[API Drivers] Creating driver with propertyId:',  'session.propertyId:', session.propertyId);
 

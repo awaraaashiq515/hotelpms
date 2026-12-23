@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolvePropertyIdentifier } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { guardKitchen } from '@/lib/kitchen-access';
 import { resolveOrderSource } from '@/lib/order-source';
 
 export const dynamic = 'force-dynamic';
@@ -9,12 +10,12 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   try {
     const session = await getSession();
+    if (!session) return apiError(new Error('Unauthorized'), 401);
     const { searchParams } = new URL(request.url);
     const propertyParam =
       searchParams.get('propertyId') ||
       searchParams.get('propertyCode') ||
-      session?.propertyCode ||
-      session?.propertyId;
+      session.propertyId;
 
     let targetPropertyIds: string[] = [];
     let currentProperty: { id: string; name: string; code: string } | null = null;
@@ -24,21 +25,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (!currentProperty) {
-      const first = await prisma.property.findFirst({
-        select: { id: true, name: true, code: true, organizationId: true },
-        orderBy: { createdAt: 'desc' },
-      });
-      if (first) {
-        currentProperty = { id: first.id, name: first.name, code: first.code };
-        targetPropertyIds = [first.id];
-        if (first.organizationId) {
-          const siblings = await prisma.property.findMany({
-            where: { organizationId: first.organizationId },
-            select: { id: true },
-          });
-          targetPropertyIds = siblings.map((s) => s.id);
-        }
-      }
+      return apiError(new Error('Property not found'), 404);
     } else {
       targetPropertyIds = [currentProperty.id];
       const fullProp = await prisma.property.findUnique({
@@ -544,6 +531,12 @@ export async function PATCH(request: NextRequest) {
     if (!kotId && !itemId) {
       return apiError(new Error('kotId or itemId is required'), 400);
     }
+
+    const ticket = itemId
+      ? (await prisma.kotItem.findUnique({ where: { id: itemId }, select: { kot: { select: { propertyId: true } } } }))?.kot
+      : await prisma.kotTicket.findUnique({ where: { id: kotId }, select: { propertyId: true } });
+    const guard = await guardKitchen(ticket);
+    if (guard.denied) return guard.denied;
 
     const staffActor =
       changedBy ||

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -17,6 +18,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       travelId, gstNumber, panNumber, idType, idNumber, allowedDaysAhead
     } = body;
 
+    await assertOwnsRecord(session, 'travelAgent', id, 'Agent not found.');
     const agent = await prisma.travelAgent.findUnique({
       where: { id },
     });

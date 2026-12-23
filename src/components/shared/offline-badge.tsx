@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { WifiOff, RefreshCw } from 'lucide-react';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import { getPendingActions, markActionSynced } from '@/lib/offline-db';
+import { getPendingActions, replayPendingActions } from '@/lib/offline-db';
 
 /**
  * OfflineBadge — Fixed bottom-center badge that shows when internet is offline.
@@ -29,21 +29,7 @@ export function OfflineBadge() {
     const syncActions = async () => {
       setSyncing(true);
       try {
-        const actions = await getPendingActions();
-        for (const action of actions) {
-          try {
-            const res = await fetch(action.endpoint, {
-              method: action.method,
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(action.payload),
-            });
-            if (res.ok && action.id != null) {
-              await markActionSynced(action.id);
-            }
-          } catch {
-            // Will retry on next online event
-          }
-        }
+        await replayPendingActions();
         // Refresh count
         const remaining = await getPendingActions();
         setPendingCount(remaining.length);

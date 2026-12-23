@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import { apiError } from '@/lib/api-utils';
@@ -32,6 +33,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { emailBookingId, rawSubject, rawBody, sender, createRecord, propertyId } = body;
 
+    await assertOwnsRecord(session, 'emailBooking', emailBookingId, 'Email booking not found');
     if (emailBookingId) {
       const existing = await prisma.emailBooking.findUnique({
         where: { id: emailBookingId },

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { getWTUserFromRequest } from '@/lib/walkie-talkie-auth';
+import { guardRequest, guardRecord } from '@/lib/api-guard';
 
 // Helper to resolve propertyId from session, staff token, propertyCode, or fallback
 async function getEffectivePropertyId(req: NextRequest, session: any, staff: any, bodyPropertyId?: string, bodyPropertyCode?: string) {
@@ -28,16 +29,13 @@ async function getEffectivePropertyId(req: NextRequest, session: any, staff: any
     return staff.propertyId;
   }
 
-  // Fallback to first property in system if available
-  if ((prisma as any).property) {
-    const firstProp = await (prisma as any).property.findFirst({ select: { id: true } });
-    return firstProp?.id || null;
-  }
   return null;
 }
 
 export async function GET(request: NextRequest) {
   try {
+    const guard = await guardRequest(request);
+    if (guard.denied) return guard.denied;
     const session = await getSession();
     const staff = !session ? await getWTUserFromRequest(request as any) : null;
     const { searchParams } = new URL(request.url);
@@ -94,6 +92,8 @@ export async function POST(request: NextRequest) {
     const staff = !session ? await getWTUserFromRequest(request as any) : null;
 
     const body = await request.json();
+    const guard = await guardRequest(request, { body });
+    if (guard.denied) return guard.denied;
     const { roomNumber, guestName, itemsCount, itemsDetail, amount, status, collectedBy, notes, propertyId: bodyPropId, propertyCode: bodyPropCode } = body;
 
     if (!roomNumber) {
@@ -167,6 +167,8 @@ export async function PATCH(request: NextRequest) {
     if (!id) {
       return apiError(new Error('Laundry request ID is required'), 400);
     }
+    const guard = await guardRecord(await prisma.laundryRequest.findUnique({ where: { id: id }, select: { propertyId: true } }), { notFound: 'Laundry request not found' });
+    if (guard.denied) return guard.denied;
 
     let updated: any = null;
 
@@ -208,6 +210,8 @@ export async function DELETE(request: NextRequest) {
     if (!id) {
       return apiError(new Error('Laundry request ID is required'), 400);
     }
+    const guard = await guardRecord(await prisma.laundryRequest.findUnique({ where: { id: id }, select: { propertyId: true } }), { notFound: 'Laundry request not found' });
+    if (guard.denied) return guard.denied;
 
     if ((prisma as any).laundryRequest) {
       await (prisma as any).laundryRequest.delete({

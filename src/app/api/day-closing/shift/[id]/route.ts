@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -17,6 +18,7 @@ export async function POST(
     const body = await request.json();
     const { actualCash, notes } = body;
 
+    await assertOwnsRecord(session, 'shift', shiftId, 'Shift not found');
     const shift = await prisma.shift.findUnique({
       where: { id: shiftId },
       include: {

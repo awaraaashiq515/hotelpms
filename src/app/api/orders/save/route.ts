@@ -7,6 +7,9 @@ import { getSession } from '@/lib/session';
 import { getWTUserFromRequest } from '@/lib/walkie-talkie-auth';
 import { createNotification } from '@/lib/notificationService';
 import { getNextKotNumber } from '@/lib/kot-generator';
+import { findOpenRoomFolio } from '@/lib/hotel/folio-post';
+import { LOCK_TX, lockInTx } from '@/lib/db-lock';
+import { BillInputError, OPEN_ORDER_STATUSES, resolveBillLines } from '@/lib/pos/billing';
 
 /**
  * Saves an open order (Dine-In) and generates a KOT for NEW items only.
@@ -18,7 +21,7 @@ export async function POST(request: NextRequest) {
     if (!session && !wtUser) return apiError(new Error('Unauthorized'), 401);
 
     const body = await request.json();
-    const { items, restaurantTableId, orderType = 'DINE_IN', staffMemberId, driverId, roomNumber, postToFolio, propertyId: bodyPropertyId, propertyCode } = body;
+    const { items: sentItems, restaurantTableId, orderType = 'DINE_IN', staffMemberId, driverId, roomNumber, postToFolio, propertyId: bodyPropertyId, propertyCode } = body;
 
     let targetPropertyId = session?.propertyId || wtUser?.propertyId || bodyPropertyId;
     if (!targetPropertyId && propertyCode) {
@@ -54,16 +57,28 @@ export async function POST(request: NextRequest) {
     const currentUserId = session?.id || wtUser?.id || null;
 
     const result = await prisma.$transaction(async (tx: any) => {
+      // Two devices saving the same table at once must end up on one order
+      await lockInTx(tx, 'pos-bill', targetPropertyId, restaurantTableId);
+      if (restaurantTableId) {
+        const own = await tx.table.findFirst({ where: { id: restaurantTableId, propertyId: targetPropertyId }, select: { id: true } });
+        if (!own) throw new BillInputError('Table not found in this outlet.', 404);
+      }
       // 1. Find or create the PosOrder
       let order = await tx.posOrder.findFirst({
         where: {
-          deletedAt: null, 
+          deletedAt: null,
+          propertyId: targetPropertyId,
           restaurantTableId: restaurantTableId,
           status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] },
           orderType: 'DINE_IN'
         },
         include: { items: true }
       });
+
+      const lines = await resolveBillLines(tx, {
+        propertyId: targetPropertyId, items: sentItems, orderLines: order?.items || [], role: session?.role || (wtUser as any)?.role,
+      });
+      const items = lines.map((l) => ({ ...l, quantity: l.qty, sellingPrice: l.unitPrice }));
 
       let outlet = await tx.outlet.findFirst({
         where: { propertyId: targetPropertyId }
@@ -116,14 +131,8 @@ export async function POST(request: NextRequest) {
             }
           }
           if (room) {
-            const resRoom = await tx.reservationRoom.findFirst({
-              where: { roomId: room.id },
-              include: { reservation: { include: { folios: true } } },
-              orderBy: { id: 'desc' }
-            });
-            if (resRoom?.reservation?.folios?.[0]) {
-              resolvedFolioId = resRoom.reservation.folios[0].id;
-            }
+            // The guest staying now, not whoever booked this room last
+            resolvedFolioId = (await findOpenRoomFolio(tx, room.propertyId, { roomId: room.id }))?.folio?.id || null;
           }
         }
 
@@ -144,7 +153,7 @@ export async function POST(request: NextRequest) {
             propertyId: targetPropertyId,
             outletId: outlet.id,
             folioId: resolvedFolioId,
-            orderNo: `POS-${Date.now()}`,
+            orderNo: `POS-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
             orderType: 'DINE_IN',
             status: 'OPEN',
             restaurantTableId: restaurantTableId,
@@ -384,7 +393,7 @@ export async function POST(request: NextRequest) {
       }
 
       return { order: { ...order, items: allUpdatedItems }, kot: kotTicket };
-    });
+    }, LOCK_TX);
 
     return apiResponse(result, 'Order saved and KOT generated', 201);
   } catch (error) {

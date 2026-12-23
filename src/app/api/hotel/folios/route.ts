@@ -3,7 +3,9 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { canAccessProperty } from '@/lib/property-access';
-import { previewFolio, refreshStoredTotals } from '@/lib/hotel/folio-service';
+import { loadFolioForLedger, previewFolio, refreshStoredTotals } from '@/lib/hotel/folio-service';
+import { FolioPostError, postToFolio } from '@/lib/hotel/folio-post';
+import { DiscountLimitError, assertDiscountAllowed } from '@/lib/discount-guard';
 import { validateGstin, extractSupplierGstin } from '@/lib/hotel/gst-validation';
 import { withoutPropertySecrets } from '@/lib/property-secrets';
 
@@ -378,55 +380,26 @@ export async function POST(request: NextRequest) {
     if (!['DEBIT', 'CREDIT'].includes(String(txnType))) {
       return apiError(new Error('txnType must be DEBIT or CREDIT.'), 400);
     }
-    const debit = txnType === 'DEBIT' ? value : 0;
-    const credit = txnType === 'CREDIT' ? value : 0;
-    // For debits, netAmount is positive. For credits, netAmount is negative.
-    const net = debit - credit;
-
-    const folio = await prisma.folio.findFirst({
-      where: { deletedAt: null, id: folioId }
-    });
-
-    if (!folio) {
-      return apiError(new Error('Folio not found.'), 404);
+    const isDiscountEntry = txnType === 'CREDIT' && String(sourceModule).toUpperCase() === 'DISCOUNT';
+    if (isDiscountEntry) {
+      const current = await loadFolioForLedger(prisma, folioId);
+      const { summary } = await previewFolio(prisma, current);
+      await assertDiscountAllowed(prisma, {
+        session: session as any,
+        propertyId: current.reservation.propertyId,
+        amount: summary.discounts + value,
+        base: summary.charges,
+        approvalId: body.discountApprovalId,
+        staffId: body.discountStaffId,
+      });
     }
 
-    // Create folio transaction
-    const transaction = await prisma.folioTransaction.create({
-      data: {
-        folioId,
-        txnType,
-        sourceModule,
-        description,
-        debitAmount: debit,
-        creditAmount: credit,
-        taxAmount: tax,
-        netAmount: net,
-      }
+    const { transaction, folio: updatedFolio } = await postToFolio(folioId, {
+      txnType, amount: value, description, sourceModule, taxAmount: tax,
     });
-
-    // Update Folio balances
-    const newTotalCharges = folio.totalCharges + debit;
-    const newTotalPayments = folio.totalPayments + credit;
-    const newClosingBalance = newTotalCharges - newTotalPayments;
-
-    const updatedFolio = await prisma.folio.update({
-      where: { id: folioId },
-      data: {
-        totalCharges: newTotalCharges,
-        totalPayments: newTotalPayments,
-        closingBalance: newClosingBalance,
-      },
-      include: {
-        transactions: {
-          orderBy: { txnDate: 'desc' }
-        }
-      }
-    });
-
-    await refreshStoredTotals(prisma, folioId).catch(() => null);
     return apiResponse({ transaction, folio: updatedFolio }, 'Transaction posted successfully');
   } catch (error) {
+    if (error instanceof FolioPostError || error instanceof DiscountLimitError) return apiError(error, error.status);
     return apiError(error);
   }
 }

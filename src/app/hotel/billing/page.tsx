@@ -29,6 +29,7 @@ import {
   Percent
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
+import { esc } from '@/lib/print-html';
 
 /** Amount a folio line counts for in the totals (matches lib/hotel/folio-ledger grossOf) */
 function lineGross(t: any): number {
@@ -308,7 +309,7 @@ function BillingContent() {
         printWindow.document.write(`
           <html>
             <head>
-              <title>Invoice - ${selectedFolio?.folioNo}</title>
+              <title>Invoice - ${esc(selectedFolio?.folioNo)}</title>
               <style>
                 body {
                   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;

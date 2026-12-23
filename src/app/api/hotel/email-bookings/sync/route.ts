@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { sameOrganization } from '@/lib/staff-scope';
+import { apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { prisma } from '@/lib/prisma';
 import { syncAllProperties, syncGmailForProperty } from '@/lib/gmail-imap-syncer';
@@ -31,8 +33,7 @@ export async function POST(request: NextRequest) {
     }
 
     const propertyId = targetProperty?.id;
-
-    console.log('[DEBUG] Sync API POST called. Session propertyId:', session.propertyId, 'Request body propertyId:', body.propertyId, 'Final propertyId:', propertyId);
+    if (propertyId && !(await sameOrganization(session, propertyId))) return apiError(new Error('Property not found'), 404);
 
     if (propertyId) {
       // Sync single property

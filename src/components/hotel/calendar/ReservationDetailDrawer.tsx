@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Link from 'next/link';
+import { esc } from '@/lib/print-html';
 
 interface ReservationDetailDrawerProps {
   booking: any | null;
@@ -541,7 +542,7 @@ export function ReservationDetailDrawer({
       <!DOCTYPE html>
       <html>
       <head>
-        <title>Restaurant Bill - ${bookingNo}</title>
+        <title>Restaurant Bill - ${esc(bookingNo)}</title>
         <style>
           body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 28px; color: #0f172a; }
           .header { text-align: center; border-bottom: 2px dashed #94a3b8; padding-bottom: 16px; margin-bottom: 16px; }
@@ -559,17 +560,17 @@ export function ReservationDetailDrawer({
       </head>
       <body>
         <div class="header">
-          <h1 class="title">${hotelName}</h1>
+          <h1 class="title">${esc(hotelName)}</h1>
           <div class="sub">Food & Beverage Statement / Restaurant Bill</div>
         </div>
         <div class="meta">
           <div>
-            <strong>Guest:</strong> ${guestName}<br/>
-            <strong>Assigned Room:</strong> Room ${roomNo}<br/>
-            <strong>Contact:</strong> ${guestMobile || 'N/A'}
+            <strong>Guest:</strong> ${esc(guestName)}<br/>
+            <strong>Assigned Room:</strong> Room ${esc(roomNo)}<br/>
+            <strong>Contact:</strong> ${esc(guestMobile || 'N/A')}
           </div>
           <div style="text-align: right;">
-            <strong>Booking Ref:</strong> ${bookingNo}<br/>
+            <strong>Booking Ref:</strong> ${esc(bookingNo)}<br/>
             <strong>Date:</strong> ${new Date().toLocaleDateString('en-GB')}<br/>
             <strong>Printed At:</strong> ${new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
           </div>
@@ -578,7 +579,7 @@ export function ReservationDetailDrawer({
         ${ordersList.length === 0 ? '<p style="text-align:center; color:#94a3b8; padding:30px;">No restaurant or room service orders recorded for this booking.</p>' : ordersList.map((o: any) => `
           <div class="order-box">
             <div class="order-header">
-              <span>Order #${o.orderNo} • ${o.outlet?.name || o.orderType?.replace('_', ' ') || 'Restaurant'}</span>
+              <span>Order #${esc(o.orderNo)} • ${esc(o.outlet?.name || o.orderType?.replace('_', ' ') || 'Restaurant')}</span>
               <span>₹ ${(o.grandTotal || 0).toLocaleString('en-IN')}</span>
             </div>
             <table>
@@ -593,8 +594,8 @@ export function ReservationDetailDrawer({
               <tbody>
                 ${(o.items || []).map((it: any) => `
                   <tr>
-                    <td>${it.product?.name || 'Dish Item'}</td>
-                    <td style="text-align: center;">${it.quantity}</td>
+                    <td>${esc(it.product?.name || 'Dish Item')}</td>
+                    <td style="text-align: center;">${esc(it.quantity)}</td>
                     <td style="text-align: right;">₹ ${(it.unitPrice || 0).toLocaleString('en-IN')}</td>
                     <td style="text-align: right;">₹ ${(it.totalAmount || (it.unitPrice * it.quantity)).toLocaleString('en-IN')}</td>
                   </tr>
@@ -602,7 +603,7 @@ export function ReservationDetailDrawer({
               </tbody>
             </table>
             <div style="text-align: right; font-size: 11px; color: #64748b; margin-top: 6px; border-top: 1px dashed #e2e8f0; padding-top: 4px;">
-              Subtotal: ₹ ${o.subtotal || o.grandTotal} | Taxes/GST: ₹ ${o.taxAmount || 0}
+              Subtotal: ₹ ${esc(o.subtotal || o.grandTotal)} | Taxes/GST: ₹ ${esc(o.taxAmount || 0)}
             </div>
           </div>
         `).join('')}

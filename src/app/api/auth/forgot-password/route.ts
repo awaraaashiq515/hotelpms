@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { sendMail } from '@/lib/mail';
 import crypto from 'crypto';
+import { hit } from '@/lib/rate-limit';
 
 export async function POST(req: NextRequest) {
   try {
@@ -10,6 +11,10 @@ export async function POST(req: NextRequest) {
 
     if (!email) {
       return apiError(new Error('Email is required'), 400);
+    }
+
+    if (!hit(`forgot-password:${String(email).toLowerCase().trim()}`, 3, 10 * 60_000).allowed) {
+      return apiError(new Error('A reset link was asked for several times. Please wait 10 minutes.'), 429);
     }
 
     const user = await prisma.user.findUnique({

@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { use } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { resolveOrderSource } from '@/lib/order-source';
+import { esc } from '@/lib/print-html';
 
 const STATUS_COLORS: Record<string, string> = {
   NEW: 'bg-pos-primary/10 text-pos-primary border-pos-primary/20',
@@ -148,7 +149,7 @@ export default function KotDetailPage({ params }: { params: Promise<{ id: string
       <!DOCTYPE html>
       <html>
         <head>
-          <title>KOT - ${kot?.kotNo}</title>
+          <title>KOT - ${esc(kot?.kotNo)}</title>
           <style>
             @page { size: 80mm auto; margin: 0; }
             * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -177,29 +178,29 @@ export default function KotDetailPage({ params }: { params: Promise<{ id: string
         </head>
         <body onload="window.print(); setTimeout(() => window.close(), 1000);">
           <div class="text-center font-black">
-            <h1 style="font-size: 28px; margin-bottom: 1mm;">${mainTitle}</h1>
+            <h1 style="font-size: 28px; margin-bottom: 1mm;">${esc(mainTitle)}</h1>
             <p style="font-size: 10px; letter-spacing: 2px;">KOT TICKET</p>
           </div>
 
           <div class="double-line"></div>
 
-          <div class="header-info"><span>DATE:</span> <span>${(() => {
+          <div class="header-info"><span>DATE:</span> <span>${esc((() => {
             const d = new Date(kot?.createdAt || Date.now());
             return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-          })()}</span></div>
-          <div class="header-info"><span>KOT NO:</span> <span style="font-size: 20px;">${seqNum || kot?.kotNo?.replace(/\D/g, '').slice(-4)}</span></div>
+          })())}</span></div>
+          <div class="header-info"><span>KOT NO:</span> <span style="font-size: 20px;">${esc(seqNum || kot?.kotNo?.replace(/\D/g, '').slice(-4))}</span></div>
           <div class="header-info"><span>TIME:</span> <span>${new Date(kot?.createdAt || Date.now()).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span></div>
-          <div class="header-info"><span>SOURCE:</span> <span style="font-size: 18px;">${resolveOrderSource({
+          <div class="header-info"><span>SOURCE:</span> <span style="font-size: 18px;">${esc(resolveOrderSource({
             orderType: kot?.order?.orderType,
             tableNo: kot?.tableNo || kot?.order?.tableNo,
             roomId: kot?.roomId || (kot as any)?.order?.roomId,
             room: (kot as any)?.room,
             table: (kot as any)?.table,
-          }).label}</span></div>
+          }).label)}</span></div>
           ${floorName ? `
-          <div class="header-info"><span>SECTION:</span> <span style="font-size: 16px;">${floorName}</span></div>
+          <div class="header-info"><span>SECTION:</span> <span style="font-size: 16px;">${esc(floorName)}</span></div>
           ` : ''}
-          <div class="header-info"><span>ORDER:</span> <span>#${kot?.order?.orderNo || '—'}</span></div>
+          <div class="header-info"><span>ORDER:</span> <span>#${esc(kot?.order?.orderNo || '—')}</span></div>
 
           <div class="double-line" style="margin-top: 6mm;"></div>
 
@@ -213,10 +214,10 @@ export default function KotDetailPage({ params }: { params: Promise<{ id: string
             <tbody>
               ${kot?.items.map((item: any) => `
                 <tr>
-                  <td class="qty">${item.quantity}</td>
+                  <td class="qty">${esc(item.quantity)}</td>
                   <td class="item-name">
-                    ${item.product?.name || item.itemName}
-                    ${item.notes ? `<br/><span class="notes">⚠ ${item.notes}</span>` : ''}
+                    ${esc(item.product?.name || item.itemName)}
+                    ${item.notes ? `<br/><span class="notes">⚠ ${esc(item.notes)}</span>` : ''}
                   </td>
                 </tr>
               `).join('')}

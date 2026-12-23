@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { assertCanEditSupplier } from '@/lib/record-access';
+import { PropertyAccessError } from '@/lib/property-access';
+import { apiError } from '@/lib/api-utils';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 
@@ -136,6 +139,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Vendor ID is required' }, { status: 400 });
     }
 
+    await assertCanEditSupplier(session, id);
     const updated = await prisma.b2BSupplier.update({
       where: { id },
       data: {
@@ -150,6 +154,7 @@ export async function PATCH(request: NextRequest) {
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('Hotel Vendor PATCH Error:', error);
     return NextResponse.json({ error: error.message || 'Failed to update vendor' }, { status: 500 });
   }

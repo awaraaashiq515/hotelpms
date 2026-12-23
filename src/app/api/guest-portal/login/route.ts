@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { SignJWT } from 'jose';
 import { getJwtKey } from '@/lib/jwt-secret';
 import bcrypt from 'bcryptjs';
+import { limitLogin } from '@/lib/login-limit';
 
 // N16: simple per-address limit on login tries (10 per 15 minutes).
 const attempts = new Map<string, { count: number; until: number }>();
@@ -21,7 +22,7 @@ async function passwordMatches(stored: string | null | undefined, given: string)
 }
 
 
-export async function POST(request: NextRequest) {
+async function signIn(request: NextRequest) {
   try {
     const { name, password } = await request.json();
 
@@ -228,3 +229,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, message: 'Login failed. Please try again.' }, { status: 500 });
   }
 }
+
+export const POST = limitLogin('guest-portal/login', (b) => b.name, signIn)

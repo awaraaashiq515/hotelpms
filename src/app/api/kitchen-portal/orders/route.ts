@@ -2,12 +2,14 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolvePropertyIdentifier } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { guardKitchen } from '@/lib/kitchen-access';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
     const session = await getSession();
+    if (!session) return apiError(new Error('Unauthorized'), 401);
     const { searchParams } = new URL(request.url);
     const propertyParam = searchParams.get('propertyId') || searchParams.get('propertyCode') || session?.propertyId;
 
@@ -151,6 +153,10 @@ export async function PATCH(request: NextRequest) {
     if (!existingKot) {
       return apiError(new Error('KOT ticket not found'), 404);
     }
+
+    // The ticket's own property decides access, never an id sent by the caller.
+    const guard = await guardKitchen(existingKot);
+    if (guard.denied) return guard.denied;
 
     const oldStatus = existingKot.status;
 

@@ -3,6 +3,9 @@ import { ensureCreditNoteTable, issueCreditNote, creditedSoFar } from '@/lib/hot
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { guardSession, MANAGER_ROLES } from '@/lib/api-guard';
+import { LOCK_TX, lockInTx } from '@/lib/db-lock';
+import { accountForMode, BillInputError } from '@/lib/pos/billing';
 import { createNotification } from '@/lib/notificationService';
 
 export async function POST(
@@ -13,20 +16,48 @@ export async function POST(
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
+    if (!MANAGER_ROLES.includes(String(session.role))) return apiError(new Error('Only a manager can refund an invoice.'), 403);
+
     const { id } = await params;
     const body = await request.json();
     const { reason } = body;
+    const target = await prisma.invoice.findFirst({ where: { deletedAt: null, id }, select: { propertyId: true } });
+    if (!target) return apiError(new Error('Invoice not found'), 404);
+    const guard = await guardSession({ propertyId: target.propertyId });
+    if (guard.denied) return guard.denied;
+    const propertyId = target.propertyId;
 
     await ensureCreditNoteTable();
     const result = await prisma.$transaction(async (tx: any) => {
+      // Pressing Refund twice must give the money back once
+      await lockInTx(tx, 'invoice', id);
       const invoice = await tx.invoice.findFirst({
-        where: { deletedAt: null, id, propertyId: session.propertyId! }
+        where: { deletedAt: null, id, propertyId: propertyId }
       });
 
-      if (!invoice) throw new Error('Invoice not found');
-      if (invoice.invoiceStatus === 'REFUNDED') throw new Error('Invoice already refunded');
+      if (!invoice) throw new BillInputError('Invoice not found', 404);
+      if (invoice.invoiceStatus === 'REFUNDED') throw new BillInputError('Invoice already refunded', 409);
 
-      // 1. Update Invoice Status
+      // 1. What was really received for this bill, and how
+      const settlements = await tx.settlement.findMany({
+        where: {
+          status: { not: 'REFUNDED' },
+          OR: [
+            { sourceId: id, sourceType: 'INVOICE' },
+            ...(invoice.posOrderId ? [{ sourceId: invoice.posOrderId, sourceType: 'POS_ORDER' }] : []),
+          ],
+        },
+      });
+      const received: { amount: number; paymentModeId: string | null }[] = settlements
+        .map((s: any) => ({ amount: Number(s.paidAmount) || 0, paymentModeId: s.paymentModeId }))
+        .filter((s: any) => s.amount > 0);
+      const settledTotal = received.reduce((t, r) => t + r.amount, 0);
+      if (!received.length && invoice.paymentStatus === 'PAID') {
+        // Room bills are paid on the folio, older bills have no settlement: the whole bill was received
+        received.push({ amount: invoice.totalAmount, paymentModeId: null });
+      }
+
+      // 2. Update Invoice Status
       const updatedInvoice = await tx.invoice.update({
         where: { id },
         data: {
@@ -35,41 +66,27 @@ export async function POST(
           cancelReason: reason || 'Refund requested by customer'
         }
       });
+      await tx.settlement.updateMany({ where: { id: { in: settlements.map((s: any) => s.id) } }, data: { status: 'REFUNDED' } });
 
-      // 2. Handle Financials (Reverse Payments)
-      // For simplicity, we create a negative settlement or just mark existing as refunded
-      await tx.settlement.updateMany({
-        where: { sourceId: id, sourceType: 'INVOICE' },
-        data: { status: 'REFUNDED' }
-      });
-
-      // 3. Create a reversal payment record if it was paid
-      const totalPaid = invoice.totalAmount;
-      
-      const settlements = await tx.settlement.findMany({
-        where: { sourceId: id, sourceType: 'INVOICE' }
-      });
-
-      const cashAccount = await tx.account.findFirst({
-        where: { propertyId: session.propertyId!, accountType: 'CASH' }
-      });
-
-      const cashMode = await tx.paymentMode.findFirst({
-        where: { propertyId: session.propertyId!, name: { contains: 'Cash' } }
-      });
-
-      if (cashAccount && (settlements.length > 0 || cashMode)) {
-         await tx.payment.create({
-           data: {
-             paymentNo: `REF-${Date.now()}`,
-             propertyId: session.propertyId!,
-             amount: -totalPaid,
-             paymentModeId: (settlements[0]?.paymentModeId || cashMode?.id) as string,
-             paidToAccountId: cashAccount.id,
-             sourceModule: 'INVOICE_REFUND',
-             sourceRefId: id
-           }
-         });
+      // 3. Give back what was received, from the account it went into. An unpaid bill is
+      // cancelled with a credit note but no money leaves the till.
+      let left = settledTotal > 0 ? Math.min(settledTotal, invoice.totalAmount) : invoice.totalAmount;
+      let refundedAmount = 0;
+      for (const [i, r] of received.entries()) {
+        const amount = Math.round(Math.min(r.amount, left) * 100) / 100;
+        if (amount <= 0) continue;
+        left -= amount;
+        const mode = (r.paymentModeId && await tx.paymentMode.findUnique({ where: { id: r.paymentModeId } }))
+          || await tx.paymentMode.findFirst({ where: { propertyId, name: { contains: 'Cash', mode: 'insensitive' } } });
+        if (!mode) throw new BillInputError('No cash payment method is set up, so the refund cannot be recorded.');
+        const account = await accountForMode(tx, propertyId, mode);
+        await tx.payment.create({
+          data: {
+            paymentNo: `REF-${id}-${i + 1}`, propertyId, amount: -amount, paymentModeId: mode.id, paidToAccountId: account.id,
+            sourceModule: 'INVOICE_REFUND', sourceRefId: id,
+          },
+        });
+        refundedAmount = Math.round((refundedAmount + amount) * 100) / 100;
       }
 
       // 3b. GST: a full refund reverses the supply, so the tax declared on this invoice is
@@ -79,7 +96,7 @@ export async function POST(
       if (invoice.totalAmount - already > 0.009) {
         try {
           creditNote = await issueCreditNote(tx, {
-            propertyId: session.propertyId!, invoiceId: id,
+            propertyId: propertyId, invoiceId: id,
             reason: `Refund: ${reason || 'Refund requested by customer'}`,
           });
         } catch (e: any) {
@@ -98,7 +115,7 @@ export async function POST(
       for (const item of invoiceItems) {
         await tx.waste.create({
           data: {
-            propertyId: session.propertyId!,
+            propertyId: propertyId,
             productId: item.productId,
             productName: item.description || item.product?.name || 'Unknown Item',
             quantity: item.qty,
@@ -117,22 +134,22 @@ export async function POST(
       // Notify management about refund
       try {
         await createNotification({
-          propertyId: session.propertyId!,
+          propertyId: propertyId,
           title: 'Invoice Refunded',
-          message: `Invoice ${invoice.invoiceNo} has been fully refunded. Amount: ₹${invoice.totalAmount}. Reason: ${reason || 'Not specified'}`,
+          message: `Invoice ${invoice.invoiceNo} has been refunded. Amount returned: ₹${refundedAmount}. Reason: ${reason || 'Not specified'}`,
           type: 'REFUND',
           priority: 'URGENT',
           metadata: {
             invoiceId: id,
-            amount: invoice.totalAmount,
+            amount: refundedAmount,
             reason,
             link: `/invoices?invoiceId=${id}`
           }
         });
       } catch (e) {}
 
-      return { ...updatedInvoice, creditNote };
-    });
+      return { ...updatedInvoice, creditNote, refundedAmount };
+    }, LOCK_TX);
 
     return apiResponse(result, 'Invoice refunded successfully');
   } catch (error: any) {

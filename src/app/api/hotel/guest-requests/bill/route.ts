@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -17,6 +18,7 @@ export async function POST(request: NextRequest) {
       return apiError(new Error('taskId, roomId, and a positive amount are required'), 400);
     }
 
+    await assertOwnsRecord(session, 'room', roomId, 'Room not found');
     const activeCheckIn = await prisma.checkIn.findFirst({
       where: { roomId, status: 'ACTIVE' },
       include: {
@@ -103,6 +105,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     const folioId = txns[0].folioId;
+    await assertOwnsRecord(session, 'folio', folioId, 'Folio not found');
     const folio = await prisma.folio.findFirst({
       where: { id: folioId, deletedAt: null },
       select: { id: true, status: true, totalCharges: true, totalPayments: true },

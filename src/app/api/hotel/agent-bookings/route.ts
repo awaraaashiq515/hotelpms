@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { sendBookingConfirmationEmail } from '@/lib/mail';
+import { guardRecord, guardRequest } from '@/lib/api-guard';
+import { getAgentSessionId } from '@/lib/agent-session';
 
 export async function GET(request: NextRequest) {
   try {
@@ -13,6 +15,8 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status') || '';
     const agentId = searchParams.get('agentId') || '';
     const propertyIdParam = searchParams.get('propertyId') || '';
+    const guard = await guardRequest(request);
+    if (guard.denied) return guard.denied;
 
     const where: any = {};
     if (propertyIdParam && propertyIdParam !== 'all' && propertyIdParam !== 'null') {
@@ -197,6 +201,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // The signed-in travel agent books for themselves. Hotel staff may book for an agent at their own hotel.
+    const signedInAgentId = await getAgentSessionId();
+    if (signedInAgentId ? signedInAgentId !== agentId : true) {
+      const guard = await guardRequest(request, { body });
+      if (guard.denied) return guard.denied;
+    }
+    if (!Number.isFinite(Number(totalAmount)) || Number(totalAmount) < 0) {
+      return NextResponse.json({ success: false, message: 'Amount must be zero or more.' }, { status: 400 });
+    }
+
     // C11: Date validation
     const ciDate = new Date(checkIn);
     const coDate = new Date(checkOut);
@@ -216,12 +230,6 @@ export async function POST(request: NextRequest) {
     }
 
     let targetPropertyId = propertyId || agent.propertyId;
-    if (!targetPropertyId) {
-      const defaultHotel = await prisma.property.findFirst({
-        where: { OR: [{ type: 'HOTEL' }, { hmsEnabled: true }] }
-      });
-      targetPropertyId = defaultHotel?.id;
-    }
     if (!targetPropertyId) {
       return NextResponse.json({ success: false, message: 'propertyId is required.' }, { status: 400 });
     }
@@ -398,6 +406,19 @@ export async function PATCH(request: NextRequest) {
     });
     if (!booking) {
       return NextResponse.json({ success: false, message: 'Booking not found.' }, { status: 404 });
+    }
+
+    // Agents may edit or cancel their own request. Approval, room allotment and commission
+    // payment are the hotel's decision, so an agent's change always goes back to the hotel.
+    const isOwnAgent = (await getAgentSessionId()) === booking.agentId;
+    const staffGuard = await guardRecord(booking, { notFound: 'Booking not found.' });
+    if (staffGuard.denied) {
+      if (!isOwnAgent) return staffGuard.denied;
+      const hotelOnly = commissionPaid !== undefined || assignedRoomId || inputRoomIds
+        || (status !== undefined && !['CANCELLED', 'PENDING'].includes(status) && !(isAgentEdit || requireApproval));
+      if (hotelOnly) {
+        return NextResponse.json({ success: false, message: 'Only the hotel can make this change.' }, { status: 403 });
+      }
     }
 
     const updateData: any = {};

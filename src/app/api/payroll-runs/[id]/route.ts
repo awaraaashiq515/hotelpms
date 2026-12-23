@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertManager, assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiError, apiResponse } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -16,6 +17,12 @@ export async function PATCH(
     const body = await request.json();
 
     // Bulk update: processAll = true → all PENDING → PROCESSED
+    assertManager(session);
+    await assertOwnsRecord(session, 'payrollRun', id, 'Payroll run not found');
+    if (body.entryId) {
+      const own = await prisma.payrollRunEntry.findFirst({ where: { id: String(body.entryId), payrollRunId: id }, select: { id: true } });
+      if (!own) return apiError(new Error('Entry not found'), 404);
+    }
     if (body.processAll) {
       await (prisma as any).payrollRunEntry.updateMany({
         where: { payrollRunId: id, status: 'PENDING' },

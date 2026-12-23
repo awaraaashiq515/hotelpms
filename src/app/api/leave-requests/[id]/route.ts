@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiError, apiResponse } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -74,6 +75,7 @@ export async function DELETE(
     if (!session?.organizationId) return apiError(new Error('Unauthorized'), 401);
 
     const { id } = await context.params;
+    await assertOwnsRecord(session, 'leaveRequest', id, 'Leave request not found');
     await (prisma as any).leaveRequest.delete({ where: { id } });
     return apiResponse(null, 'Leave request deleted');
   } catch (err) {

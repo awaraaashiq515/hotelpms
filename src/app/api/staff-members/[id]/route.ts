@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { apiError, apiResponse } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { assertCanAssignRole, assertManagesStaff, assertStaffProperty, loadManagedUser, StaffRuleError } from '@/lib/staff-rules';
+import { canAccessProperty } from '@/lib/property-access';
 import bcrypt from 'bcryptjs';
 
 const staffSchema = z.object({
@@ -32,6 +34,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const { id } = await params;
     const body = await request.json();
     const parsedData = staffSchema.parse(body);
+    assertManagesStaff(session);
+    assertCanAssignRole(session, parsedData.designation);
+    if (parsedData.propertyId) await assertStaffProperty(session, parsedData.propertyId, prisma);
 
     const staffMember = await prisma.$transaction(async (tx: any) => {
       // Find current staff member to check linked User
@@ -39,9 +44,10 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         where: { id }
       });
 
-      if (!currentStaff) {
-        throw new Error('Staff member not found');
+      if (!currentStaff || !(await canAccessProperty(session, currentStaff.propertyId, tx))) {
+        throw new StaffRuleError('Staff member not found', 404);
       }
+      if (currentStaff.userId) await loadManagedUser(session, currentStaff.userId, tx);
 
       let targetUserId = currentStaff.userId;
 
@@ -193,12 +199,15 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     }
 
     const { id } = await params;
+    assertManagesStaff(session);
 
     await prisma.$transaction(async (tx: any) => {
       const staffMember = await tx.staffMember.findUnique({
         where: { id },
-        select: { userId: true }
+        select: { userId: true, propertyId: true }
       });
+      if (!staffMember || !(await canAccessProperty(session, staffMember.propertyId, tx))) throw new StaffRuleError('Staff member not found', 404);
+      if (staffMember.userId) await loadManagedUser(session, staffMember.userId, tx);
 
       if (staffMember) {
         // Delete staff member first

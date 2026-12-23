@@ -31,6 +31,8 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET() {
+  const g = await guardSession({ roles: ['SUPER_ADMIN'] })
+  if (g.denied) return g.denied
   try {
     const organizations = await prisma.organization.findMany({
       orderBy: { createdAt: 'desc' },

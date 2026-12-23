@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server'
+import { sameOrganization } from '@/lib/staff-scope';
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
@@ -43,6 +44,7 @@ export async function POST(request: NextRequest) {
     }
 
     const propertyId = (voucherData.propertyId || session.propertyId) as string
+    if (propertyId && !(await sameOrganization(session, propertyId))) return apiError(new Error('Property not found'), 404);
     const savedVoucher = await prisma.$transaction(async (tx: any) => {
       const voucher = await tx.voucher.create({
         data: {

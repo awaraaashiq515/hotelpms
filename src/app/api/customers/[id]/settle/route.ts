@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -17,6 +18,7 @@ export async function POST(
 
     if (!paymentModeId) throw new Error('Payment mode is required');
 
+    await assertOwnsRecord(session, 'guest', guestId, 'Customer not found');
     const result = await prisma.$transaction(async (tx: any) => {
       // 1. Find target account (Cash Account for simplicity, or we could pass accountId)
       const cashAccount = await tx.account.findFirst({

@@ -1,3 +1,4 @@
+import { buildRoomOrder } from '@/lib/pos/billing';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { GoogleGenerativeAI } from '@google/generative-ai';
@@ -609,16 +610,15 @@ async function processSessionWorkflow(session: any, aiResult: any, productsList:
     if (currentCart.length === 0) {
       replyText = 'Your cart is currently empty. Please add items before checking out.';
     } else {
-      const subtotal = currentCart.reduce((s, c) => s + (c.price * c.quantity), 0);
-      const tax = subtotal * 0.05; // 5% standard tax
-      const total = subtotal + tax;
+      // Same menu prices and GST rates as the counter (not a flat 5%)
+      const { subtotal, taxAmount: tax, grandTotal: total } = await priceCart(currentCart, propertyId);
 
       const paymentLink = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/order-display?phone=${session.phone}&pay=success`;
 
       replyText = `*Order Checkout Summary:* 📝\n` +
         currentCart.map(c => `• ${c.name} x${c.quantity} - ₹${c.price * c.quantity}`).join('\n') +
         `\n\nSubtotal: ₹${subtotal.toFixed(2)}` +
-        `\nTax (5%): ₹${tax.toFixed(2)}` +
+        `\nGST: ₹${tax.toFixed(2)}` +
         `\n*Grand Total: ₹${total.toFixed(2)}*\n\n` +
         `👉 Please click this link to complete your payment:\n${paymentLink}\n\n` +
         `_(Note: For demo testing, you can simply reply with *"pay"* or *"cod"* to send the order directly to the kitchen!)_`;
@@ -641,6 +641,11 @@ async function processSessionWorkflow(session: any, aiResult: any, productsList:
   return replyText;
 }
 
+/** Prices and GST from the hotel's own menu. */
+function priceCart(cart: CartItem[], propertyId: string) {
+  return buildRoomOrder(prisma, propertyId, cart.map((c) => ({ productId: c.productId, name: c.name, quantity: c.quantity, unitPrice: c.price })));
+}
+
 function formatCartSummary(cart: CartItem[]): string {
   if (cart.length === 0) return '🛒 Your cart is currently empty.';
   const subtotal = cart.reduce((s, c) => s + (c.price * c.quantity), 0);
@@ -653,9 +658,7 @@ function formatCartSummary(cart: CartItem[]): string {
 // Database Order & KOT Creation logic
 async function executeOrderCreation(session: any, cart: CartItem[], propertyId: string): Promise<string> {
   try {
-    const subtotal = cart.reduce((s, c) => s + (c.price * c.quantity), 0);
-    const tax = subtotal * 0.05;
-    const total = subtotal + tax;
+    const { subtotal, taxAmount: tax, grandTotal: total, items: priced } = await priceCart(cart, propertyId);
 
     // Fetch default outlet for this property
     const outlet = await prisma.outlet.findFirst({
@@ -684,12 +687,12 @@ async function executeOrderCreation(session: any, cart: CartItem[], propertyId: 
           deliveryCustomerName: `WhatsApp Guest (${session.phone.slice(-4)})`,
           deliveryPhone: session.phone,
           items: {
-            create: cart.map(c => ({
-              productId: c.productId,
-              quantity: c.quantity,
-              unitPrice: c.price,
-              totalAmount: c.price * c.quantity,
-              taxAmount: c.price * c.quantity * 0.05,
+            create: priced.map((l) => ({
+              productId: l.productId,
+              quantity: l.quantity,
+              unitPrice: l.unitPrice,
+              totalAmount: l.totalAmount,
+              taxAmount: l.taxAmount,
             }))
           }
         },

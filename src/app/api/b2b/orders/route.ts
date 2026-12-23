@@ -1,4 +1,7 @@
+import { assertOrderParty } from '@/lib/record-access';
 import { guardSession } from '@/lib/api-guard';
+import { PropertyAccessError } from '@/lib/property-access';
+import { apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -164,8 +167,9 @@ export async function GET(request: Request) {
     const __session = await getSession().catch(() => null);
     if (!__session) return NextResponse.json({ success: false, error: 'Unauthorized', message: 'Unauthorized' }, { status: 401 });
     const { searchParams } = new URL(request.url);
-    const propertyId = searchParams.get('propertyId');
     const supplierId = searchParams.get('supplierId');
+    // The purchasing screen asks without naming a hotel: it means the hotel of the signed-in user.
+    const propertyId = searchParams.get('propertyId') || (supplierId ? null : __session.propertyId);
     const orderId = searchParams.get('orderId');
 
     if (orderId) {
@@ -249,6 +253,7 @@ export async function PATCH(request: Request) {
     }
 
     // Handle Restaurant rating and feedback submission
+    await assertOrderParty(__session, orderId);
     if (rating !== undefined) {
       const updatedOrder = await prisma.b2BOrder.update({
         where: { id: orderId },
@@ -288,6 +293,7 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json(updatedOrder);
   } catch (error) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('Update B2B Order Error:', error);
     return NextResponse.json({ error: 'Failed to update order' }, { status: 500 });
   }

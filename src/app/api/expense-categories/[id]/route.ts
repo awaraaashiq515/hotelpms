@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
@@ -18,6 +19,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const { id } = await params;
     const body = await request.json();
     const data = updateSchema.parse(body);
+    await assertOwnsRecord(session, 'expenseCategory', id, 'Category not found');
     const category = await prisma.expenseCategory.update({
       where: { id },
       data,
@@ -36,6 +38,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     }
     const { id } = await params;
     // Check if category is in use
+    await assertOwnsRecord(session, 'expenseCategory', id, 'Category not found');
     const expenseCount = await prisma.expense.count({ where: { categoryId: id } });
     if (expenseCount > 0) {
       // Soft-delete: just deactivate

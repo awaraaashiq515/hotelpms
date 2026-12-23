@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Loader2, Printer, RefreshCw, Calendar, ChevronLeft, Download } from 'lucide-react';
 import Link from 'next/link';
 import { downloadDailyReportPDF, DailyReportData } from '@/lib/daily-report-pdf';
+import { esc } from '@/lib/print-html';
 
 /* ── types ─────────────────────────────────────────────────── */
 type Cell = { today: number; mtd: number; ytd: number };
@@ -99,7 +100,7 @@ export default function DailyReportPage() {
     const w = window.open('', '_blank');
     if (!w) return;
     w.document.write(`<!DOCTYPE html><html><head>
-      <title>Night Audit Daily Report - ${data?.reportDate || ''}</title>
+      <title>Night Audit Daily Report - ${esc(data?.reportDate || '')}</title>
       <style>
         @page { size: A4 portrait; margin: 8mm 6mm; }
         * { box-sizing: border-box; margin: 0; padding: 0; }

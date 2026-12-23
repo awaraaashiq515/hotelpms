@@ -3,10 +3,11 @@ import { prisma } from '@/lib/prisma';
 import { SignJWT } from 'jose';
 import bcrypt from 'bcryptjs';
 import { getJwtKey } from '@/lib/jwt-secret';
+import { limitLogin } from '@/lib/login-limit';
 
 
 // POST /api/transport/auth — Driver Login & Register (Refreshed)
-export async function POST(request: NextRequest) {
+async function signIn(request: NextRequest) {
   try {
     console.log('[DEBUG PRISMA KEYS]:', Object.keys(prisma));
     console.log('[DEBUG TRANSPORT DRIVER]:', (prisma as any).transportDriver);
@@ -133,3 +134,5 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, message: error.message || 'Server error' }, { status: 500 });
   }
 }
+
+export const POST = limitLogin('transport/auth', (b) => b.phone, signIn)

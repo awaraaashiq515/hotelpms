@@ -15,6 +15,7 @@
  * lost on redeploy. For a full-database copy use scripts/pg-backup.sh (pg_dump).
  */
 import { Prisma } from '@prisma/client'; // Prisma.dmmf lists every table
+import { PROPERTY_SECRET_FIELDS } from './property-secrets';
 import { prisma } from '@/lib/prisma';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -39,43 +40,43 @@ export const BACKUP_MODULES: BackupModuleDef[] = [
     id: 'bookings',
     label: 'Bookings & Reservations',
     description: 'Reservations, room assignments, agent & channel bookings',
-    models: ['Reservation', 'ReservationRoom', 'AgentBooking', 'RoomAssignment', 'ChannelBooking', 'BanquetBooking', 'BikeBooking', 'SpaBooking', 'TableReservation'],
+    models: ['Reservation', 'ReservationRoom', 'CheckIn', 'CheckOut', 'RoomBlock', 'AgentBooking', 'EmailBooking', 'BanquetBooking', 'RentalBikeBooking', 'SpaBooking', 'SpaAppointment', 'TransportBooking', 'TableReservation'],
   },
   {
     id: 'guests',
     label: 'Guests & CRM',
     description: 'Guest profiles, KYC, loyalty points, feedback & lost-found',
-    models: ['Guest', 'LoyaltyTransaction', 'GuestFeedback', 'LostFoundItem', 'KycDocument'],
+    models: ['Guest', 'GuestDocument', 'LoyaltyLog', 'TableFeedback', 'OrderRating', 'LostItem', 'MembershipCard', 'MembershipUsage', 'Coupon', 'Campaign'],
   },
   {
     id: 'billing',
     label: 'Folios, Invoices & Sales',
     description: 'Folios, transactions, invoices, payments, expenses & vouchers',
-    models: ['Folio', 'FolioTransaction', 'Invoice', 'Payment', 'Bill', 'Voucher', 'Expense', 'DiscountApproval'],
+    models: ['Folio', 'FolioTransaction', 'Invoice', 'InvoiceItem', 'InvoiceSeries', 'Payment', 'Receipt', 'Settlement', 'CreditNote', 'DebitNote', 'Voucher', 'VoucherEntry', 'JournalEntry', 'JournalLine', 'Account', 'Expense', 'ExpenseCategory', 'PaymentMode', 'DayClosing', 'DiscountApproval'],
   },
   {
     id: 'rooms',
     label: 'Rooms & Housekeeping',
     description: 'Rooms, room types, floors, housekeeping & maintenance',
-    models: ['Room', 'RoomType', 'Floor', 'HousekeepingTask', 'MaintenanceTicket', 'RoomAsset'],
+    models: ['Room', 'RoomType', 'HousekeepingTask', 'MaintenanceTicket', 'LaundryRequest', 'HotelInventoryKit', 'HotelInventoryKitItem', 'HotelInventoryKitUsage'],
   },
   {
     id: 'pos',
     label: 'POS & Restaurant',
     description: 'POS orders, KOTs, menu items, categories & dining tables',
-    models: ['PosOrder', 'PosOrderItem', 'MenuItem', 'MenuCategory', 'KitchenOrder', 'DiningTable', 'DailyMenu'],
+    models: ['Outlet', 'Category', 'Product', 'ProductVariant', 'Combo', 'ComboItem', 'Floor', 'Table', 'PosOrder', 'PosOrderItem', 'KotTicket', 'KotItem', 'KotStatusLog', 'DeliveryZone', 'DeliveryTrip'],
   },
   {
     id: 'staff',
     label: 'Staff & Attendance',
     description: 'Staff directory, attendance, leaves, shifts & payroll',
-    models: ['Staff', 'Attendance', 'LeaveRequest', 'Payroll', 'Shift', 'StaffTask'],
+    models: ['StaffMember', 'Attendance', 'LeaveRequest', 'PayrollRun', 'PayrollRunEntry', 'PayrollSetting', 'Shift'],
   },
   {
     id: 'inventory',
     label: 'Inventory & Vendors',
     description: 'Stock items, purchase orders, vendors & suppliers',
-    models: ['InventoryItem', 'StockTransaction', 'PurchaseOrder', 'Vendor', 'SupplierOrder'],
+    models: ['InventoryItem', 'StockItem', 'StockMovement', 'StockAdjustment', 'StockRequest', 'ProductIngredient', 'InventoryLog', 'Warehouse', 'PurchaseOrder', 'Vendor', 'Supplier', 'PurchaseInvoice'],
   },
 ];
 
@@ -96,6 +97,17 @@ const EXCLUDED_MODELS = new Set([
   'BackupRun',
 ]);
 const MAX_DEPTH = 3;
+
+/** Sign-in and permission columns of a user: kept as they are on restore. */
+const USER_ACCESS_FIELDS = ['passwordHash', 'twoFactorSecret', 'twoFactorBackupCodes', 'twoFactorEnabled', 'posPin', 'roleId', 'organizationId', 'propertyId', 'email'];
+const SECRET_COLUMNS = new Set<string>(['passwordHash', 'twoFactorSecret', 'twoFactorBackupCodes', 'posPin', 'fcmToken', 'pinCode', 'pin', 'guestPortalPassword', ...PROPERTY_SECRET_FIELDS]);
+
+class OutsideHotelError extends Error {}
+
+/** The backup as it may leave the server: the same records without passwords, PINs and service keys. */
+export function backupForDownload(json: string): string {
+  return JSON.stringify(JSON.parse(json, (key, value) => (SECRET_COLUMNS.has(key) ? undefined : value)));
+}
 
 type DmmfModel = { name: string; fields: any[] };
 type Plan = { model: string; where: any; scope: 'property' | 'organization' | 'child' };
@@ -208,7 +220,7 @@ export async function createPropertyBackup(
   const property = await prisma.property.findUnique({ where: { id: propertyId } }) as any;
   if (!property) return { success: false, propertyCode: '', error: 'Property not found' };
   const code = safeCode(property.code);
-  const stamp = startedAt.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const stamp = startedAt.toISOString().replace(/[:.]/g, '-').slice(0, 23); // with milliseconds: two backups in one second must not share a folder
   const name = `backup-${stamp}-${type === 'AUTO' ? 'auto' : 'manual'}`;
   const { dateStr, timeStr } = istParts(startedAt);
   const selectedModules = options?.modules?.length ? options.modules : ['all'];
@@ -285,7 +297,7 @@ export async function createPropertyBackup(
       timestamp: startedAt.toISOString(), dateStr, timeStr, jsonSize: sizeKB, dbSizeMB: sizeKB,
       recordsCount: totalRecords, tablesCount: Object.keys(data).length, location: storageLocation,
       modules: selectedModules, fileName: `${code}-${name}.json`,
-      ...(options?.includeJson || !saveOnServer ? { jsonContent: json } : {}),
+      ...(options?.includeJson || !saveOnServer ? { jsonContent: backupForDownload(json) } : {}),
       error: null,
     };
   } catch (e: any) {
@@ -417,6 +429,11 @@ export async function restorePropertyBackup(
 
   const models = (Prisma as any).dmmf.datamodel.models as DmmfModel[];
   const modelMap = new Map(models.map((m) => [m.name, m]));
+  // An uploaded file can say anything, so every row is checked against the same rules that decide
+  // what a backup of this hotel contains. Nothing outside the hotel is ever read or written.
+  const organizationId: string | null = property.organizationId || null;
+  const plans = new Map(buildBackupPlan(models, property.id, organizationId).map((p) => [p.model, p]));
+  const platformRoles = new Set((await prisma.role.findMany({ where: { name: 'SUPER_ADMIN' }, select: { id: true } })).map((r) => r.id));
   const entries = Object.entries(payload.data as Record<string, any[]>).filter(
     ([name, rows]) => !EXCLUDED_MODELS.has(name) && modelMap.has(name) && Array.isArray(rows) && rows.length > 0
   );
@@ -428,6 +445,7 @@ export async function restorePropertyBackup(
   const restoredTableSet = new Set<string>();
   let remaining = entries;
   const skipped: Record<string, string> = {};
+  const refused = (model: string, count: number) => { skipped[model] = `${count} record(s) do not belong to this hotel and were not restored`; };
 
   for (let pass = 0; pass < 2 && remaining.length > 0; pass++) {
     const nextRetry: typeof entries = [];
@@ -435,7 +453,18 @@ export async function restorePropertyBackup(
       const delegate = (prisma as any)[delegateName(modelName)];
       const m = modelMap.get(modelName)!;
       const pkField = m.fields.find((f) => f.isId)?.name || 'id';
-      if (!delegate?.upsert) continue;
+      const plan = plans.get(modelName);
+      if (!delegate?.upsert || !plan) continue;
+
+      // Which of these ids already exist, and which of those are ours?
+      const ids = [...new Set(rows.map((r) => r?.[pkField]).filter((v) => v !== undefined && v !== null))];
+      const known = new Set<any>(), ours = new Set<any>();
+      for (let i = 0; i < ids.length; i += 1000) {
+        const pick = { [pkField]: { in: ids.slice(i, i + 1000) } };
+        for (const r of await delegate.findMany({ where: pick, select: { [pkField]: true } })) known.add(r[pkField]);
+        for (const r of await delegate.findMany({ where: { AND: [pick, plan.where] }, select: { [pkField]: true } })) ours.add(r[pkField]);
+      }
+      let outside = 0;
 
       let tableHadFkError = false;
       for (const rawRow of rows) {
@@ -451,19 +480,46 @@ export async function restorePropertyBackup(
             }
           }
         }
-        const where = { [pkField]: cleanRow[pkField] };
+        const id = cleanRow[pkField];
+        const exists = known.has(id);
+        const wrongHotel =
+          (exists && !ours.has(id)) ||
+          (modelName !== 'Property' && 'propertyId' in cleanRow && cleanRow.propertyId !== property.id && (cleanRow.propertyId !== null || plan.scope === 'property')) ||
+          ('organizationId' in cleanRow && cleanRow.organizationId !== null && cleanRow.organizationId !== organizationId);
+        if (wrongHotel) { outside++; continue; }
+        const update = { ...cleanRow };
+        if (modelName === 'User') {
+          // A restore never changes how an existing person signs in or what they may do.
+          for (const k of USER_ACCESS_FIELDS) delete update[k];
+          if (!exists && platformRoles.has(cleanRow.roleId)) { outside++; continue; }
+          // The copy given to a browser has no password; such a person needs a new one from the owner.
+          if (!exists && !cleanRow.passwordHash) cleanRow.passwordHash = '!restored-without-password';
+        }
+        const where = { [pkField]: id };
         try {
-          await delegate.upsert({ where, update: cleanRow, create: cleanRow });
+          if (plan.scope === 'child') {
+            // Belongs to the hotel only through its parent, so check after writing and undo if not.
+            await prisma.$transaction(async (tx) => {
+              const t = (tx as any)[delegateName(modelName)];
+              await t.upsert({ where, update, create: cleanRow });
+              if (!(await t.findFirst({ where: { AND: [where, plan.where] }, select: { [pkField]: true } }))) throw new OutsideHotelError();
+            });
+          } else {
+            await delegate.upsert({ where, update, create: cleanRow });
+          }
           restoredRecords++;
           restoredTableSet.add(modelName);
         } catch (e: any) {
-          if (pass === 0) {
+          if (e instanceof OutsideHotelError) {
+            outside++;
+          } else if (pass === 0) {
             tableHadFkError = true;
           } else {
             skipped[modelName] = String(e?.message || e).slice(0, 180);
           }
         }
       }
+      if (outside) refused(modelName, outside);
       if (tableHadFkError) nextRetry.push([modelName, rows]);
     }
     remaining = nextRetry;

@@ -3,6 +3,8 @@
  * Orders/KOTs placed offline are stored here and synced when connection returns.
  */
 
+import { newRequestId } from './bill-request';
+
 const DB_NAME = 'ordermint-offline-v1';
 const DB_VERSION = 1;
 const STORE_NAME = 'actions';
@@ -66,6 +68,8 @@ export async function queueOfflineAction(
     const tx = db.transaction(STORE_NAME, 'readwrite');
     tx.objectStore(STORE_NAME).add({
       ...action,
+      // Fixed when saved, so the server books this action once however often it is sent
+      payload: { ...action.payload, clientRequestId: action.payload.clientRequestId || newRequestId() },
       synced: false,
       retries: 0,
     });
@@ -103,6 +107,61 @@ export async function markActionSynced(id: number): Promise<void> {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+}
+
+/** Remember why the server refused an action, so staff can see and correct it */
+export async function markActionFailed(id: number, error: string): Promise<void> {
+  const db = await openOfflineDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.get(id);
+    req.onsuccess = () => {
+      const record = req.result as OfflineAction;
+      if (record) store.put({ ...record, retries: (record.retries || 0) + 1, error });
+    };
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+let replaying: Promise<{ synced: number; errors: number }> | null = null;
+
+/**
+ * Sends the queued actions, oldest first. The only place that replays the queue: the status
+ * bar and the offline badge both call it, and a second call joins the run already going on
+ * (other browser tabs wait through the Web Locks API).
+ */
+export function replayPendingActions(): Promise<{ synced: number; errors: number }> {
+  if (replaying) return replaying;
+  const run = async () => {
+    let synced = 0, errors = 0;
+    for (const action of (await getPendingActions()).sort((a, b) => a.timestamp - b.timestamp)) {
+      try {
+        const res = await fetch(action.endpoint, {
+          method: action.method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(action.payload),
+          signal: AbortSignal.timeout(20000),
+        });
+        if (res.ok) {
+          if (action.id != null) await markActionSynced(action.id);
+          synced++;
+        } else {
+          errors++;
+          const message = await res.json().then((j) => j?.message || j?.error).catch(() => null);
+          if (action.id != null) await markActionFailed(action.id, String(message || `HTTP ${res.status}`));
+        }
+      } catch {
+        errors++; // no connection: stays queued for the next try
+      }
+    }
+    return { synced, errors };
+  };
+  const locks = typeof navigator !== 'undefined' ? (navigator as any).locks : null;
+  const current: Promise<{ synced: number; errors: number }> = (locks ? locks.request('ordermint-offline-replay', run) : run());
+  replaying = current.finally(() => { replaying = null; });
+  return replaying;
 }
 
 /** Count pending actions (for badge display) */

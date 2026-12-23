@@ -655,6 +655,14 @@ function CheckoutDetailContent() {
         return;
       }
 
+      if (data.success && data.data?.groupBillOpen) {
+        // Other rooms of this booking are still in-house: no invoice yet
+        toast.success(data.message || 'Room released. The booking bill stays open.');
+        setCheckedOut(true);
+        await loadFolio();
+        return;
+      }
+
       if (data.success) {
         toast.success('Guest checked out successfully! Room released.');
         setCheckedOut(true);
@@ -786,6 +794,8 @@ function CheckoutDetailContent() {
           description: label,
           amount: discAmt,
           sourceModule: 'DISCOUNT',
+          discountApprovalId: activeAppId || undefined,
+          discountStaffId: selectedStaff?.id,
         }),
       });
       const data = await res.json();

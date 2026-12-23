@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -28,6 +29,12 @@ export async function POST(request: NextRequest) {
       return apiError(new Error('Source and target tables cannot be the same'), 400);
     }
 
+    {
+      // A tablet signs in with its own id; it may only move tables of its own hotel
+      const caller = session || (await prisma.tablet.findUnique({ where: { id: String(tabletId) }, select: { propertyId: true } }));
+      await assertOwnsRecord(caller, 'table', sourceTableId, 'Source table not found');
+      await assertOwnsRecord(caller, 'table', targetTableId, 'Target table not found');
+    }
     const result = await prisma.$transaction(async (tx: any) => {
       // Find source table and its active order
       const sourceTable = await tx.table.findUnique({

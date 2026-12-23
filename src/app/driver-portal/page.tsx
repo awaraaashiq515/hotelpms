@@ -156,16 +156,6 @@ const translations = {
   }
 };
 
-// Deterministic OTP helper matching backend
-function getDeliveryOtp(orderId: string): string {
-  let hash = 0;
-  for (let i = 0; i < orderId.length; i++) {
-    hash = orderId.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const otp = Math.abs(hash % 9000 + 1000);
-  return otp.toString();
-}
-
 export default function DriverPortalPage() {
   // ─── Authentication & Navigation ───────────────────────────────────────────
   const [selectedDriver, setSelectedDriver] = useState<Driver | null>(null);
@@ -317,6 +307,11 @@ export default function DriverPortalPage() {
     setFetchingOrders(true);
     try {
       const res = await fetch(`/api/public/driver?action=active-orders&driverId=${driverId}`);
+      if (res.status === 401) {
+        // The sign-in has ended (or this phone signed in before the app had secure sign-in)
+        setSelectedDriver(null);
+        return;
+      }
       const json = await res.json();
       if (json.success && json.data) {
         setAssignedOrders(json.data.assigned || []);
@@ -1225,7 +1220,10 @@ export default function DriverPortalPage() {
                   </button>
                 )}
                 <button
-                  onClick={() => setSelectedDriver(null)}
+                  onClick={() => {
+                    fetch('/api/public/driver', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'logout' }) }).catch(() => {});
+                    setSelectedDriver(null);
+                  }}
                   className="w-7 h-7 bg-[#1e293b]/60 hover:bg-rose-500/10 hover:text-rose-400 border border-[#334155]/60 text-slate-400 rounded-lg flex items-center justify-center transition-all"
                   title="Logout"
                 >
@@ -1724,9 +1722,6 @@ export default function DriverPortalPage() {
                             disabled={submittingOtp} 
                           />
                         </div>
-                        <span className="text-[7.5px] text-rose-400 font-extrabold uppercase bg-rose-500/10 py-1 px-2.5 rounded-lg inline-block mt-1">
-                          [DEMO CODE HINT] Customer OTP: {getDeliveryOtp(activeOrder.id)}
-                        </span>
                       </div>
 
                       {otpError && (

@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertHotelEnquiry, hotelEnquiryIds, linkEnquiryToHotel } from '@/lib/hotel/enquiry-owner';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -11,6 +12,7 @@ export async function GET() {
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const enquiries = await prisma.enquiry.findMany({
+      where: session.role === 'SUPER_ADMIN' ? {} : { id: { in: await hotelEnquiryIds(session) } },
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
@@ -44,6 +46,8 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    await linkEnquiryToHotel(enquiry.id, session.propertyId);
+
     return apiResponse(enquiry, 'Query recorded successfully', 201);
   } catch (error) {
     return apiError(error);
@@ -67,6 +71,7 @@ export async function PATCH(req: NextRequest) {
     if (message !== undefined) updateData.message = message;
     if (subject !== undefined) updateData.subject = subject;
 
+    await assertHotelEnquiry(session, id);
     const enquiry = await prisma.enquiry.update({
       where: { id },
       data: updateData,
@@ -90,6 +95,7 @@ export async function DELETE(req: NextRequest) {
       return apiError(new Error('Query ID is required.'), 400);
     }
 
+    await assertHotelEnquiry(session, id);
     await prisma.enquiry.delete({
       where: { id },
     });

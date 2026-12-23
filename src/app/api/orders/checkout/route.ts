@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { effectiveItemTax, NO_GST_TAX_TYPES, invoiceLineTax } from '@/lib/hotel/fnb-tax';
+import { invoiceLineTax } from '@/lib/hotel/fnb-tax';
 import { specifiedPremisesFor } from '@/lib/hotel/fnb-tax-server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
@@ -8,6 +8,14 @@ import { sendSMS, createNotification } from '@/lib/notificationService';
 import { processDriverRide } from '@/lib/driverOfferEngine';
 import { sendWhatsAppMessage, formatWhatsAppReceipt, sendMetaWhatsAppTemplate } from '@/lib/whatsapp';
 import { isWhatsAppBillHidden } from '@/lib/bill-visibility';
+import { LOCK_TX, lockInTx } from '@/lib/db-lock';
+import { canAccessProperty } from '@/lib/property-access';
+import { assertDiscountAllowed } from '@/lib/discount-guard';
+import { findOpenRoomFolio, postToFolioTx } from '@/lib/hotel/folio-post';
+import { refreshStoredTotals } from '@/lib/hotel/folio-service';
+import { getNextPosInvoiceNumber } from '@/lib/hotel/invoice-sequence';
+import { menuPropertyIds } from '@/lib/pos/menu-price';
+import { assertMembershipDiscount, BillInputError, computeBill, FINAL_ORDER_STATUSES, OPEN_ORDER_STATUSES, resolveBillLines, resolvePaymentTarget } from '@/lib/pos/billing';
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,234 +23,125 @@ export async function POST(request: NextRequest) {
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const body = await request.json();
-    let { items, paymentModeId, totalAmount, guestId, restaurantTableId, parkingSlotId, driverId, staffMemberId, orderType, membershipCardId, membershipDiscount, manualDiscount, sendWhatsApp, couponCode, loyaltyPointsRedeemed, guestCount, roomId, folioId } = body;
-
-    // --- COMBO EXPANSION ---
-    const expandedItems: any[] = [];
-    for (const item of items) {
-      if (item.isCombo) {
-        const combo = await prisma.combo.findUnique({
-          where: { id: item.id },
-          include: { items: { include: { product: true } } }
-        });
-        if (combo) {
-          // Distribute combo sellingPrice among its items
-          const totalBasePrice = combo.items.reduce((sum: number, ci: any) => sum + (ci.product.sellingPrice * ci.quantity), 0);
-          combo.items.forEach((ci: any, idx: number) => {
-            const ratio = totalBasePrice > 0 ? (ci.product.sellingPrice * ci.quantity) / totalBasePrice : 1 / combo.items.length;
-            expandedItems.push({
-              id: ci.productId,
-              name: `${ci.product.name} (from ${combo.name})`,
-              quantity: ci.quantity * item.quantity,
-              sellingPrice: (item.sellingPrice * ratio) / ci.quantity, // Price per unit
-              isComboPart: true
-            });
-          });
-        }
-      } else {
-        expandedItems.push(item);
-      }
-    }
-    items = expandedItems;
-    // -----------------------
+    const { items, paymentModeId, guestId, restaurantTableId, parkingSlotId, driverId, staffMemberId, orderType, membershipCardId, sendWhatsApp, couponCode, loyaltyPointsRedeemed, guestCount, roomId } = body;
+    const propertyId = session.propertyId;
+    if (!propertyId) return apiError(new Error('Property ID missing'), 400);
+    const isPayLater = paymentModeId === 'PAY_LATER';
+    const membershipDiscount = Math.max(0, Number(body.membershipDiscount) || 0);
+    const manualDiscount = Math.max(0, Number(body.manualDiscount) || 0);
+    // Same key = same press of the button (double click, or an offline bill sent twice)
+    const requestKey = typeof body.clientRequestId === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(body.clientRequestId) ? body.clientRequestId : null;
 
     const result = await prisma.$transaction(async (tx: any) => {
-      // 0. Find target account (Cash Account)
-      const cashAccount = await tx.account.findFirst({
-        where: {
-          propertyId: session.propertyId!,
-          accountType: 'CASH'
+      // One bill at a time for the same order, table or room
+      if (requestKey) {
+        await lockInTx(tx, 'pos-request', propertyId, requestKey);
+        const done = await tx.settlement.findUnique({ where: { settlementNo: `SET-${requestKey}` } });
+        if (done) {
+          const invoice = await tx.invoice.findFirst({ where: { id: done.sourceId, propertyId } });
+          const order = invoice?.posOrderId ? await tx.posOrder.findFirst({ where: { id: invoice.posOrderId } }) : null;
+          if (!invoice) throw new BillInputError('This bill was already sent.', 409);
+          return { invoice, orderId: order?.id, orderNo: order?.orderNo, grandTotal: invoice.totalAmount, alreadySettled: true };
         }
-      });
-
-      if (!cashAccount) {
-        throw new Error('Cash account not found. Please ensure accounts are set up.');
       }
+      await lockInTx(tx, 'pos-bill', propertyId, body.orderId || restaurantTableId || roomId || requestKey || `new-${session.id}`);
+
+      // 0. The account that receives the money: cash drawer for cash, bank for card, UPI and transfer
+      const target = isPayLater ? null : await resolvePaymentTarget(tx, propertyId, paymentModeId);
 
       // 1. Find or Create PosOrder
       let posOrders: any[] = [];
-      let posOrder: any = null;
-
       const orderId = body.orderId;
       if (orderId) {
-        posOrder = await tx.posOrder.findFirst({
-          where: { deletedAt: null, id: orderId }
-        });
-        if (posOrder) {
-          posOrders = [posOrder];
+        const found = await tx.posOrder.findFirst({ where: { deletedAt: null, id: orderId, propertyId } });
+        if (!found) throw new BillInputError('Order not found.', 404);
+        if (FINAL_ORDER_STATUSES.includes(found.status)) {
+          throw new BillInputError(`Order ${found.orderNo} is already ${found.status === 'CANCELLED' ? 'cancelled' : 'settled'}. It cannot be billed again.`, 409);
         }
+        posOrders = [found];
       } else if (restaurantTableId) {
-        posOrders = await (tx as any).posOrder.findMany({
-          where: {
-            deletedAt: null,
-            restaurantTableId,
-            status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] }
-          }
+        posOrders = await tx.posOrder.findMany({
+          where: { deletedAt: null, propertyId, restaurantTableId, status: { in: OPEN_ORDER_STATUSES } },
+          orderBy: { createdAt: 'asc' },
         });
-        posOrder = posOrders.length > 0 ? posOrders[0] : null;
       } else if (roomId) {
-        posOrders = await (tx as any).posOrder.findMany({
-          where: {
-            deletedAt: null,
-            roomId,
-            status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] }
-          }
+        posOrders = await tx.posOrder.findMany({
+          where: { deletedAt: null, propertyId, roomId, status: { in: OPEN_ORDER_STATUSES } },
+          orderBy: { createdAt: 'asc' },
         });
-        posOrder = posOrders.length > 0 ? posOrders[0] : null;
+      }
+      let posOrder: any = posOrders[0] || null;
+      const table = restaurantTableId ? await tx.table.findFirst({ where: { id: restaurantTableId, propertyId } }) : null;
+      if (restaurantTableId && !table) throw new BillInputError('Table not found in this outlet.', 404);
+      if (guestId) {
+        const g = await tx.guest.findUnique({ where: { id: guestId }, select: { organizationId: true } });
+        if (!g || (g.organizationId && g.organizationId !== session.organizationId)) throw new BillInputError('Customer not found.', 404);
       }
 
-      // Resolve active check-in folio if roomId/folioId is present
-      let activeFolio = null;
-      if (folioId) {
-        activeFolio = await tx.folio.findFirst({ where: { deletedAt: null, id: folioId } });
-      } else if (roomId) {
-        const activeCheckIn = await tx.checkIn.findFirst({
-          where: { roomId, status: 'ACTIVE' },
-          include: {
-            reservation: {
-              include: {
-                folios: { where: { status: 'OPEN' } }
-              }
-            }
-          }
-        });
-        activeFolio = activeCheckIn?.reservation?.folios?.[0];
-        if (activeFolio) {
-          folioId = activeFolio.id;
+      // The guest's room bill. A meal paid here and now stays on the restaurant bill only:
+      // it goes to the room bill when the guest chose to pay at checkout.
+      let activeFolio: any = null;
+      if (isPayLater && (body.folioId || roomId)) {
+        if (body.folioId) {
+          activeFolio = await tx.folio.findFirst({
+            where: { deletedAt: null, id: body.folioId },
+            include: { reservation: { select: { propertyId: true } } },
+          });
+          if (!activeFolio || !(await canAccessBillingHotel(session, activeFolio.reservation?.propertyId, tx))) throw new BillInputError('Room bill not found.', 404);
+        } else {
+          const room = await tx.room.findUnique({ where: { id: roomId }, select: { propertyId: true } });
+          if (!room || !(await canAccessBillingHotel(session, room.propertyId, tx))) throw new BillInputError('Room not found.', 404);
+          activeFolio = (await findOpenRoomFolio(tx, room.propertyId, { roomId }))?.folio;
+          if (!activeFolio) throw new BillInputError('No guest with an open bill is staying in this room.');
         }
+        if (activeFolio.status !== 'OPEN') throw new BillInputError('This room bill is closed. Take the payment here instead.');
       }
+      const folioId: string | null = activeFolio?.id || null;
 
-      // Calculate true totals from items
-      const productDetails = await tx.product.findMany({
-        where: { id: { in: items.map((i: any) => i.id) } },
-        select: { id: true, hsnCode: true, taxRate: true, taxType: true }
-      });
-
-      let subtotal = 0;
-      let taxAmount = 0;
-      let grandTotal = 0;
-      const totalRaw = items.reduce((acc: number, item: any) => acc + ((item.sellingPrice || item.unitPrice || 0) * (item.quantity || item.qty || 1)), 0);
+      // Prices come from the menu, or from the order when the dish was ordered at an older price
+      const orderLines = posOrders.length ? await tx.posOrderItem.findMany({ where: { posOrderId: { in: posOrders.map((o: any) => o.id) } } }) : [];
+      const billLines = await resolveBillLines(tx, { propertyId, items, orderLines, role: session.role });
+      const totalRaw = billLines.reduce((s, l) => s + l.unitPrice * l.qty, 0);
 
       // --- CRM CUSTOM DISCOUNTS ---
       let couponDiscountCalculated = 0;
-      let couponRecord = null;
+      let couponRecord: any = null;
       if (couponCode) {
-        couponRecord = await tx.coupon.findUnique({
-          where: { code: couponCode.toUpperCase() }
-        });
-        if (couponRecord && couponRecord.isActive && new Date(couponRecord.expiryDate) >= new Date() && totalRaw >= couponRecord.minOrderValue) {
-          if (!couponRecord.assignedGuestId || couponRecord.assignedGuestId === guestId) {
-            if (couponRecord.discountType === 'PERCENTAGE') {
-              couponDiscountCalculated = (totalRaw * couponRecord.discountValue) / 100;
-              if (couponRecord.maxDiscount) {
-                couponDiscountCalculated = Math.min(couponDiscountCalculated, couponRecord.maxDiscount);
-              }
-            } else {
-              couponDiscountCalculated = couponRecord.discountValue;
-            }
-          }
-        }
+        const coupon = await tx.coupon.findUnique({ where: { code: String(couponCode).toUpperCase() } });
+        const usable = coupon && coupon.propertyId === propertyId && coupon.isActive && new Date(coupon.expiryDate) >= new Date()
+          && totalRaw >= coupon.minOrderValue && (!coupon.assignedGuestId || coupon.assignedGuestId === guestId);
+        if (!usable) throw new BillInputError('This coupon cannot be used on this bill.');
+        couponRecord = coupon;
+        couponDiscountCalculated = coupon.discountType === 'PERCENTAGE'
+          ? Math.min((totalRaw * coupon.discountValue) / 100, coupon.maxDiscount || Infinity)
+          : coupon.discountValue;
       }
 
       let loyaltyDiscountCalculated = 0;
       let redeemPoints = 0;
-      let guestRecord = null;
+      let guestRecord: any = null;
       if (guestId) {
+        await lockInTx(tx, 'guest-points', guestId);
         guestRecord = await tx.guest.findUnique({ where: { id: guestId } });
-        if (guestRecord && loyaltyPointsRedeemed > 0) {
-          redeemPoints = Math.min(guestRecord.loyaltyPoints, Number(loyaltyPointsRedeemed));
-          if (redeemPoints > 0) {
-            const redeemRateSetting = await tx.systemSetting.findUnique({ where: { key: 'loyalty_redeem_value' } });
-            const redeemRate = redeemRateSetting ? Number(redeemRateSetting.value) : 1.0;
-            loyaltyDiscountCalculated = redeemPoints * redeemRate;
-          }
+        const wanted = Math.floor(Number(loyaltyPointsRedeemed) || 0);
+        if (guestRecord && wanted > 0) {
+          redeemPoints = Math.max(0, Math.min(guestRecord.loyaltyPoints, wanted));
+          const redeemRateSetting = await tx.systemSetting.findUnique({ where: { key: 'loyalty_redeem_value' } });
+          loyaltyDiscountCalculated = redeemPoints * (redeemRateSetting ? Number(redeemRateSetting.value) : 1.0);
         }
       }
 
-      const totalDiscount = (membershipDiscount || 0) + (manualDiscount || 0) + (couponDiscountCalculated || 0) + (loyaltyDiscountCalculated || 0);
+      // A membership discount needs a real card, and is not more than the card gives
+      if (membershipDiscount > 0) await assertMembershipDiscount(tx, await menuPropertyIds(tx, propertyId), membershipCardId, membershipDiscount, totalRaw);
 
-      // ── EXTRA DISCOUNT APPROVAL CHECK ──────────────────────
-      if (manualDiscount && manualDiscount > 0) {
-        const prop = await tx.property.findUnique({
-          where: { id: session.propertyId! },
-          select: {
-            discountApprovalEnabled: true,
-            maxStaffDiscountPercent: true,
-            maxStaffDiscountAmount: true,
-          },
-        });
-
-        if (prop?.discountApprovalEnabled) {
-          const discountPercent = totalRaw > 0 ? (manualDiscount / totalRaw) * 100 : 0;
-          const maxPercent = prop.maxStaffDiscountPercent ?? 10.0;
-          const maxAmount = prop.maxStaffDiscountAmount ?? 200.0;
-
-          const isExtraDiscount = discountPercent > (maxPercent + 0.01) || manualDiscount > (maxAmount + 0.01);
-
-          if (isExtraDiscount) {
-            const approvalId = body.discountApprovalId;
-            if (!approvalId) {
-              throw new Error(
-                `Extra discount of ₹${manualDiscount.toFixed(0)} (${discountPercent.toFixed(1)}%) requires Admin approval. Allowed limit is ${maxPercent}% / ₹${maxAmount}.`
-              );
-            }
-
-            const approval = await tx.discountApproval.findUnique({
-              where: { id: approvalId },
-            });
-
-            if (!approval || approval.status !== 'APPROVED') {
-              throw new Error('This extra discount has not been approved by Admin yet.');
-            }
-          }
-        }
-      }
-      // ───────────────────────────────────────────────────────
-
-      const __specifiedPremises = await specifiedPremisesFor(session.propertyId!, tx);
-      const itemsWithTax = items.map((item: any) => {
-        const detail = productDetails.find((p: any) => p.id === item.id);
-        const unitPrice = item.sellingPrice || item.unitPrice || item.basePrice || 0;
-        const qty = item.quantity || item.qty || 1;
-        const lineTotalRaw = unitPrice * qty;
-
-        const lineDiscount = totalRaw > 0 ? (lineTotalRaw / totalRaw) * totalDiscount : 0;
-        const lineNetAfterDiscount = Math.max(0, lineTotalRaw - lineDiscount);
-
-        // G-04/G-06: restaurant-service rate follows the premises; NON_GST/EXEMPT and 0% stay untaxed
-        const { rate: taxRate, taxType } = effectiveItemTax(detail, __specifiedPremises);
-
-        let lineTax = 0;
-        let lineGrandTotal = 0;
-
-        if ((NO_GST_TAX_TYPES.has(taxType) || taxRate === 0)) {
-          lineTax = 0;
-          lineGrandTotal = lineNetAfterDiscount;
-        } else if (taxType === 'INCLUSIVE') {
-          lineTax = lineNetAfterDiscount - (lineNetAfterDiscount / (1 + (taxRate / 100)));
-          lineGrandTotal = lineNetAfterDiscount;
-        } else {
-          lineTax = lineNetAfterDiscount * (taxRate / 100);
-          lineGrandTotal = lineNetAfterDiscount + lineTax;
-        }
-
-        subtotal += lineTotalRaw;
-        taxAmount += lineTax;
-        grandTotal += lineGrandTotal;
-
-        return {
-          ...item,
-          qty,
-          unitPrice,
-          lineTax,
-          lineDiscount,
-          lineGrandTotal,
-          lineNetAfterDiscount,
-          taxRate,
-          taxType,
-          hsnCode: detail?.hsnCode
-        };
+      const __specifiedPremises = await specifiedPremisesFor(propertyId, tx);
+      const bill = computeBill(billLines, membershipDiscount + manualDiscount + couponDiscountCalculated + loyaltyDiscountCalculated, __specifiedPremises);
+      // Items given free of charge count towards the same limit as a discount
+      await assertDiscountAllowed(tx, {
+        session, propertyId, amount: manualDiscount + bill.freeValue, base: totalRaw + bill.freeValue,
+        approvalId: body.discountApprovalId, staffId: body.discountStaffId || null,
       });
+      const { subtotal, taxAmount, grandTotal, discount: totalDiscount, lines: itemsWithTax } = bill;
 
       // Calculate points earned (Standard Hotel Rule: 1 Point per ₹100 spent = 1% rate)
       let pointsEarned = 0;
@@ -253,35 +152,31 @@ export async function POST(request: NextRequest) {
       }
 
       if (posOrders.length > 0) {
-        // Update all existing orders for this table to SETTLED
-        await tx.posOrder.updateMany({
-          where: { id: { in: posOrders.map((o: any) => o.id) } },
-          data: {
-            status: 'SETTLED',
-            discountAmount: totalDiscount,
-            ...(driverId && { driverId }),
-            ...(staffMemberId && { staffMemberId }),
-            ...(roomId && { roomId }),
-            ...(folioId && { folioId }),
-            ...(orderType === 'ROOM_SERVICE' && body.roomServiceRoomNo && { tableNo: `Room ${body.roomServiceRoomNo}` }),
-            membershipCardId: membershipCardId || null,
-            membershipDiscount: membershipDiscount || 0,
-            couponId: couponRecord?.id || null,
-            loyaltyPointsEarned: pointsEarned,
-            loyaltyPointsRedeemed: redeemPoints,
-            loyaltyDiscount: loyaltyDiscountCalculated,
-          }
-        });
-
-        // Also update the primary order with the final totals for the invoice link
+        // Several open orders on one table become one bill: their dishes move to the first
+        // order, so the same sale is not counted once per order.
+        const others = posOrders.slice(1).map((o: any) => o.id);
+        if (others.length) {
+          await tx.posOrderItem.updateMany({ where: { posOrderId: { in: others } }, data: { posOrderId: posOrder.id } });
+          await tx.posOrder.updateMany({
+            where: { id: { in: others } },
+            data: { status: 'SETTLED', subtotal: 0, taxAmount: 0, discountAmount: 0, grandTotal: 0 },
+          });
+        }
         posOrder = await tx.posOrder.update({
           where: { id: posOrder.id },
           data: {
-            subtotal: subtotal,
-            taxAmount: taxAmount,
-            grandTotal: grandTotal,
+            status: 'SETTLED',
+            paymentRequested: false,
+            subtotal, taxAmount, grandTotal,
+            discountAmount: totalDiscount,
+            folioId,
+            ...(driverId && { driverId }),
+            ...(staffMemberId && { staffMemberId }),
             ...(roomId && { roomId }),
-            ...(folioId && { folioId }),
+            ...(guestId && { guestId }),
+            ...(orderType === 'ROOM_SERVICE' && body.roomServiceRoomNo && { tableNo: `Room ${body.roomServiceRoomNo}` }),
+            membershipCardId: membershipCardId || null,
+            membershipDiscount,
             couponId: couponRecord?.id || null,
             loyaltyPointsEarned: pointsEarned,
             loyaltyPointsRedeemed: redeemPoints,
@@ -290,19 +185,17 @@ export async function POST(request: NextRequest) {
         });
       } else {
         // Create new order (Fast Billing)
-        const outlet = await (tx as any).outlet.findFirst({ where: { propertyId: session.propertyId! } });
+        const outlet = await (tx as any).outlet.findFirst({ where: { propertyId: propertyId } });
         if (!outlet) {
           throw new Error('No POS outlet found for this property.');
         }
 
-        const table = restaurantTableId ? await (tx as any).table.findUnique({ where: { id: restaurantTableId } }) : null;
-
         posOrder = await (tx as any).posOrder.create({
           data: {
-            propertyId: session.propertyId!,
+            propertyId: propertyId,
             outletId: outlet.id,
             guestCount: guestCount ? Number(guestCount) : 1,
-            orderNo: `POS-${Date.now()}`,
+            orderNo: `POS-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
             orderType: orderType || 'DINE_IN',
             status: 'SETTLED',
             subtotal: subtotal,
@@ -314,7 +207,8 @@ export async function POST(request: NextRequest) {
             driverId: driverId || null,
             staffMemberId: staffMemberId || null,
             roomId: roomId || null,
-            folioId: folioId || null,
+            folioId,
+            guestId: guestId || null,
             membershipCardId: membershipCardId || null,
             membershipDiscount: membershipDiscount || 0,
             couponId: couponRecord?.id || null,
@@ -322,17 +216,17 @@ export async function POST(request: NextRequest) {
             loyaltyPointsRedeemed: redeemPoints,
             loyaltyDiscount: loyaltyDiscountCalculated,
             items: {
-              create: items.map((item: any) => {
-                const mappedItem = itemsWithTax.find((i: any) => i.id === item.id);
-                return {
-                  productId: item.id,
-                  quantity: mappedItem.qty,
-                  unitPrice: mappedItem.unitPrice,
-                  taxAmount: mappedItem.lineTax,
-                  discountAmount: mappedItem.lineDiscount,
-                  totalAmount: mappedItem.qty * mappedItem.unitPrice,
-                };
-              })
+              create: itemsWithTax.map((line) => ({
+                productId: line.id,
+                quantity: line.qty,
+                unitPrice: line.unitPrice,
+                taxAmount: line.lineTax,
+                discountAmount: line.lineDiscount,
+                totalAmount: Math.round(line.qty * line.unitPrice * 100) / 100,
+                variantId: line.variantId,
+                variantName: line.variantName,
+                portion: line.portion,
+              })),
             }
           }
         });
@@ -420,25 +314,13 @@ export async function POST(request: NextRequest) {
 
 
       // 2. Generate Professional Invoice Number
-      const now = new Date();
-      const month = now.getMonth() + 1;
-      const year = now.getFullYear();
-      const fy = month >= 4 ? `${year}-${(year + 1).toString().slice(-2)}` : `${year - 1}-${year.toString().slice(-2)}`;
-
-      const count = await tx.invoice.count({
-        where: { deletedAt: null, propertyId: session.propertyId! }
-      });
-      // Use a more robust unique invoice number to avoid 409 Conflicts in concurrent requests
-      const randomSuffix = Math.random().toString(36).substring(2, 5).toUpperCase();
-      const invoiceNo = `PJ/${fy}/${(count + 1).toString().padStart(4, '0')}-${randomSuffix}`;
-
-      const isPayLater = paymentModeId === 'PAY_LATER';
+      const invoiceNo = await getNextPosInvoiceNumber(propertyId, tx);
 
       // 3. Create Invoice linked to the order
       const invoice = await tx.invoice.create({
         data: {
           invoiceNo,
-          propertyId: session.propertyId!,
+          propertyId: propertyId,
           guestId: guestId || null,
           subtotal: subtotal,
           discountAmount: totalDiscount,
@@ -457,7 +339,7 @@ export async function POST(request: NextRequest) {
       const tableIdForNotif = restaurantTableId || posOrder?.restaurantTableId;
 
       await createNotification({
-        propertyId: session.propertyId!,
+        propertyId: propertyId,
         title: isPayLater ? 'Credit Bill Generated' : 'Payment Received',
         message: isPayLater
           ? `Invoice ${invoice.invoiceNo} generated (Pay Later). Amount: ₹${grandTotal.toFixed(2)}`
@@ -484,7 +366,7 @@ export async function POST(request: NextRequest) {
             qty: item.qty,
             unitPrice: item.unitPrice,
             taxAmount: item.lineTax,
-            totalAmount: item.qty * item.unitPrice,
+            totalAmount: Math.round(item.qty * item.unitPrice * 100) / 100,
             // G-27: what was charged, at sale time — taxable value after discount, the GST split
             // and whether the line was non-GST (liquor) or exempt, for GSTR-1 and credit notes
             ...invoiceLineTax(item),
@@ -495,8 +377,8 @@ export async function POST(request: NextRequest) {
       // 5. Create Settlement & Payment ( Financial Tracking )
       await tx.settlement.create({
         data: {
-          propertyId: session.propertyId!,
-          settlementNo: `SET-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+          propertyId: propertyId,
+          settlementNo: requestKey ? `SET-${requestKey}` : `SET-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
           sourceId: invoice.id,
           sourceType: 'INVOICE',
           guestId: guestId || null,
@@ -513,10 +395,12 @@ export async function POST(request: NextRequest) {
         await tx.payment.create({
           data: {
             paymentNo: `PAY-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
-            propertyId: session.propertyId!,
+            propertyId: propertyId,
             amount: grandTotal,
             paymentModeId: paymentModeId,
-            paidToAccountId: cashAccount.id,
+            paidToAccountId: target!.account.id,
+            sourceModule: 'INVOICE',
+            sourceRefId: invoice.id,
           },
         });
       }
@@ -559,56 +443,30 @@ export async function POST(request: NextRequest) {
         const description = `${outletInfo?.name || 'Restaurant'} – Bill #${posOrder.orderNo}`;
 
         const existingTxn = await tx.folioTransaction.findFirst({
-          where: { folioId: activeFolio.id, sourceRefId: posOrder.id, sourceModule: 'POS' }
+          where: { folioId: activeFolio.id, sourceRefId: posOrder.id, sourceModule: { in: ['POS', 'ROOM_SERVICE'] } }
         });
-
         if (existingTxn) {
+          await lockInTx(tx, 'folio', activeFolio.id);
           await tx.folioTransaction.update({
             where: { id: existingTxn.id },
-            data: {
-              debitAmount: grandTotal,
-              taxAmount: taxAmount || 0,
-              netAmount: grandTotal,
-              description
-            }
+            data: { debitAmount: grandTotal, taxAmount, netAmount: grandTotal, description }
           });
         } else {
-          await tx.folioTransaction.create({
-            data: {
-              folioId: activeFolio.id,
-              txnType: 'DEBIT',
-              sourceModule: 'POS',
-              sourceRefId: posOrder.id,
-              description,
-              debitAmount: grandTotal,
-              creditAmount: 0,
-              taxAmount: taxAmount || 0,
-              netAmount: grandTotal,
-            }
-          });
+          await postToFolioTx(tx, activeFolio.id, { txnType: 'DEBIT', amount: grandTotal, description, sourceModule: 'POS', sourceRefId: posOrder.id, taxAmount });
         }
-
-        // Recalculate folio balances
-        const allTxns = await tx.folioTransaction.findMany({
-          where: { folioId: activeFolio.id }
-        });
-        const totalCharges = allTxns.reduce((s: number, t: any) => s + t.debitAmount, 0);
-        const totalPayments = allTxns.reduce((s: number, t: any) => s + t.creditAmount, 0);
-        await tx.folio.update({
-          where: { id: activeFolio.id },
-          data: { totalCharges, totalPayments, closingBalance: totalCharges - totalPayments }
-        });
+        await refreshStoredTotals(tx, activeFolio.id);
       }
 
       // 8. Inventory Deduction (Recipes)
       try {
         const warehouse = await tx.warehouse.findFirst({
-          where: { propertyId: session.propertyId!, name: { contains: 'Kitchen' } }
+          where: { propertyId: propertyId, name: { contains: 'Kitchen' } }
         }) || await tx.warehouse.findFirst({
-          where: { propertyId: session.propertyId! }
+          where: { propertyId: propertyId }
         });
 
         if (warehouse) {
+          await lockInTx(tx, 'stock', warehouse.id);
           for (const item of itemsWithTax) {
             const ingredients = await tx.productIngredient.findMany({
               where: { productId: item.id }
@@ -625,7 +483,7 @@ export async function POST(request: NextRequest) {
 
               await tx.stockMovement.create({
                 data: {
-                  propertyId: session.propertyId!,
+                  propertyId: propertyId,
                   warehouseId: warehouse.id,
                   stockItemId: ing.stockItemId,
                   movementType: 'SALE_OUT',
@@ -681,7 +539,7 @@ export async function POST(request: NextRequest) {
 
                   await tx.stockMovement.create({
                     data: {
-                      propertyId: session.propertyId!,
+                      propertyId: propertyId,
                       warehouseId: warehouse.id,
                       stockItemId: product.stockItemId,
                       movementType: 'SALE_OUT',
@@ -703,7 +561,8 @@ export async function POST(request: NextRequest) {
       }
 
       return { invoice, orderId: posOrder.id, orderNo: posOrder.orderNo, grandTotal, driverId: posOrder.driverId || driverId, guestCount: posOrder.guestCount || (guestCount ? Number(guestCount) : 1) };
-    });
+    }, LOCK_TX);
+    if (result.alreadySettled) return apiResponse(result, 'This bill was already saved', 200);
 
     // Check Driver Offer rule
     if (result.driverId) {
@@ -713,7 +572,7 @@ export async function POST(request: NextRequest) {
     // Notifications (SMS & WhatsApp)
     if (guestId) {
       const guest = await prisma.guest.findUnique({ where: { id: guestId } });
-      const property = await prisma.property.findUnique({ where: { id: session.propertyId! } });
+      const property = await prisma.property.findUnique({ where: { id: propertyId } });
 
       if (guest?.mobile) {
         const billsHidden = await isWhatsAppBillHidden(session.propertyId);
@@ -736,7 +595,7 @@ export async function POST(request: NextRequest) {
               'Paid',
             ],
             buttonUrlParameter: result.orderId || result.orderNo, // random id: order numbers are guessable
-            propertyId: session.propertyId!,
+            propertyId: propertyId,
             trigger: 'orderBillReceipt',
           }).then(async (tRes) => {
             if (!tRes?.success && !tRes?.disabledByHotel) {
@@ -745,7 +604,7 @@ export async function POST(request: NextRequest) {
               sendWhatsAppMessage({
                 mobile: guest.mobile!,
                 message: message,
-                propertyId: session.propertyId!,
+                propertyId: propertyId,
                 trigger: 'orderBillReceipt',
               }).catch(err => console.error('Failed to trigger WhatsApp fallback:', err));
             }
@@ -769,4 +628,12 @@ export async function POST(request: NextRequest) {
     console.error('Checkout Error:', error);
     return apiError(error, 400);
   }
+}
+
+/** The till's own hotel, or a hotel of the same owner: an outlet can post to the hotel next door. */
+async function canAccessBillingHotel(session: any, hotelId: string | null | undefined, db: any): Promise<boolean> {
+  if (!hotelId) return false;
+  if (await canAccessProperty(session, hotelId, db)) return true;
+  const hotel = await db.property.findUnique({ where: { id: hotelId }, select: { organizationId: true } });
+  return Boolean(hotel?.organizationId && hotel.organizationId === session.organizationId);
 }

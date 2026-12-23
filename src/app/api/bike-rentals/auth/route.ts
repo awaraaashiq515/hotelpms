@@ -5,6 +5,7 @@ import { withBikeCookie } from '@/lib/bike-auth';
 import crypto from 'crypto';
 import { getSession } from '@/lib/session';
 import { comparePassword } from '@/lib/auth';
+import { limitLogin } from '@/lib/login-limit';
 
 function hashPassword(password: string): string {
   return crypto.createHash('sha256').update(password).digest('hex');
@@ -98,7 +99,7 @@ export async function GET(req: NextRequest) {
  * POST — Authenticate or Register Bike Rental Vendor
  * Supports login via Email OR Phone
  */
-export async function POST(req: NextRequest) {
+async function signIn(req: NextRequest) {
   try {
     const body = await req.json();
     const { action = 'login', phone, email, username, password, name, shopName, address, city, state } = body;
@@ -259,3 +260,5 @@ export async function POST(req: NextRequest) {
     return secureJson({ success: false, message: error.message || 'Server error' }, { status: 500 });
   }
 }
+
+export const POST = limitLogin('bike-rentals/auth', (b) => b.username || b.email || b.phone, signIn)

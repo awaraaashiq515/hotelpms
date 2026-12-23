@@ -1,17 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
-import { getSession } from '@/lib/session';
+import { guardRecord, guardRequest } from '@/lib/api-guard';
 import { sendBookingConfirmationEmail } from '@/lib/mail';
 import { checkRoomsAvailability } from '@/server/services/availability.service';
 import { parseGmailAccounts } from '@/lib/gmail-imap-syncer';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getSession();
-    if (!session) {
-      return apiError(new Error('Unauthorized'), 401);
-    }
+    const guard = await guardRequest(request);
+    if (guard.denied) return guard.denied;
+    const session = guard.session;
 
     const { searchParams } = new URL(request.url);
     const propertyQuery = searchParams.get('propertyId') || session.propertyId;
@@ -84,12 +83,10 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await getSession();
-    if (!session) {
-      return apiError(new Error('Unauthorized'), 401);
-    }
-
     const body = await request.json();
+    const guard = await guardRequest(request, { body });
+    if (guard.denied) return guard.denied;
+    const session = guard.session;
     const { action } = body;
 
     // 1. Save Gmail / Email settings for property (supports 1 or multiple Gmail accounts)
@@ -438,10 +435,6 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    const session = await getSession();
-    if (!session) {
-      return apiError(new Error('Unauthorized'), 401);
-    }
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
@@ -449,6 +442,10 @@ export async function DELETE(request: NextRequest) {
     if (!id) {
       return apiError(new Error('Missing id parameter'), 400);
     }
+
+    const record = await prisma.emailBooking.findUnique({ where: { id }, select: { propertyId: true } });
+    const guard = await guardRecord(record, { notFound: 'Email booking not found' });
+    if (guard.denied) return guard.denied;
 
     const deleted = await prisma.emailBooking.delete({
       where: { id }

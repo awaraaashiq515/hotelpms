@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getSession } from '@/lib/session';
+import { sameOrganization } from '@/lib/staff-scope';
+import { apiError } from '@/lib/api-utils';
 import { prisma } from '@/lib/prisma';
 import { guardSession } from '@/lib/api-guard';
 
@@ -7,6 +10,7 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const propertyId = searchParams.get('propertyId');
+    if (propertyId && !(await sameOrganization((await getSession()), propertyId))) return apiError(new Error('Property not found'), 404);
 
     if (!propertyId) {
       return NextResponse.json({ error: 'propertyId required' }, { status: 400 });

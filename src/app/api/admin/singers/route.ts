@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { assertCanEditSinger } from '@/lib/record-access';
+import { PropertyAccessError } from '@/lib/property-access';
+import { apiError } from '@/lib/api-utils';
 import { prisma } from '@/lib/prisma';
 import { getSession } from '@/lib/session';
 import bcrypt from 'bcryptjs';
@@ -141,6 +144,7 @@ export async function PUT(request: NextRequest) {
       updateData.passwordHash = await bcrypt.hash(password.trim(), 10);
     }
 
+    await assertCanEditSinger(session, id);
     const singer = await prisma.singer.update({
       where: { id },
       data: updateData
@@ -151,6 +155,7 @@ export async function PUT(request: NextRequest) {
 
     return NextResponse.json({ success: true, message: 'Singer updated successfully.', data: safeUpdatedSinger });
   } catch (error: any) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('[Admin Singers PUT Error]:', error);
     return NextResponse.json({ success: false, message: error.message || 'Server error' }, { status: 500 });
   }
@@ -171,12 +176,14 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ success: false, message: 'Singer ID is required.' }, { status: 400 });
     }
 
+    await assertCanEditSinger(session, id);
     await prisma.singer.delete({
       where: { id }
     });
 
     return NextResponse.json({ success: true, message: 'Singer deleted successfully.' });
   } catch (error: any) {
+    if (error instanceof PropertyAccessError) return apiError(error);
     console.error('[Admin Singers DELETE Error]:', error);
     return NextResponse.json({ success: false, message: error.message || 'Server error' }, { status: 500 });
   }

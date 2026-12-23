@@ -24,3 +24,9 @@ export function hit(key: string, limit: number, windowMs: number, now = Date.now
 export function reset(key: string) {
   buckets.delete(key)
 }
+
+/** Gives one counted try back. */
+export function release(key: string) {
+  const b = buckets.get(key)
+  if (b && b.count > 0) b.count -= 1
+}

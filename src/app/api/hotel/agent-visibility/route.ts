@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
+import { guardRequest } from '@/lib/api-guard';
 
 // GET /api/hotel/agent-visibility
 export async function GET(request: NextRequest) {
   try {
+    const guard = await guardRequest(request);
+    if (guard.denied) return guard.denied;
     const session = await getSession();
     const propertyId = session?.propertyId;
 
@@ -48,6 +51,8 @@ export async function PATCH(request: NextRequest) {
   try {
     const session = await getSession();
     const body = await request.json();
+    const guard = await guardRequest(request, { body });
+    if (guard.denied) return guard.denied;
     const { days, agentId, propertyId: propIdParam } = body;
 
     const daysNum = parseInt(days, 10);

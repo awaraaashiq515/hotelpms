@@ -6,25 +6,8 @@ async function authenticateWiFi(roomNumber: string, password: string, propertyCo
   const cleanRoom = roomNumber.trim();
   const cleanPass = password.trim();
 
-  // Prepare room query condition matching either assignedRoom or reservation rooms
-  const roomCondition = {
-    OR: [
-      {
-        rooms: {
-          some: {
-            room: {
-              roomNumber: cleanRoom,
-            },
-          },
-        },
-      },
-      {
-        assignedRoom: {
-          roomNumber: cleanRoom,
-        },
-      },
-    ],
-  };
+  // The stay's room (a reservation has no assignedRoom relation, only its rooms)
+  const roomCondition = { rooms: { some: { room: { roomNumber: cleanRoom } } } };
 
   const propertyCondition: any = {};
   if (propertyCode) {

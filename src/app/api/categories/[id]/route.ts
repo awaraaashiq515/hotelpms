@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -12,6 +13,7 @@ export async function GET(
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
+    await assertOwnsRecord(session, 'category', id, 'Category not found');
     const category = await prisma.category.findUnique({
       where: { id },
     });
@@ -36,6 +38,8 @@ export async function PUT(
     const body = await request.json();
     const { name, description, isActive, menuType, parentId } = body;
 
+    await assertOwnsRecord(session, 'category', id, 'Category not found');
+    await assertOwnsRecord(session, 'category', parentId, 'Parent category not found');
     const category = await prisma.category.update({
       where: { id },
       data: {
@@ -62,6 +66,7 @@ export async function DELETE(
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
+    await assertOwnsRecord(session, 'category', id, 'Category not found');
     const productsCount = await prisma.product.count({
       where: { categoryId: id }
     });

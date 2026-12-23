@@ -1,5 +1,6 @@
 'use client';
 
+import { billFetch } from '@/lib/bill-request';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -220,7 +221,7 @@ export default function TableManagementPage() {
         hsnCode: i.product.hsnCode
       })),
       subtotal: order.subtotal,
-      tax: order.taxAmount || (order.subtotal * 0.05),
+      tax: order.taxAmount ?? 0,
       grandTotal: order.grandTotal,
       createdAt: order.createdAt,
       tableId: table.id,
@@ -365,7 +366,7 @@ export default function TableManagementPage() {
 
     try {
       // Call checkout API directly with the selected ID and guest ID
-      const res = await fetch('/api/orders/checkout', {
+      const res = await billFetch('/api/orders/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

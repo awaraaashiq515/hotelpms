@@ -1,3 +1,4 @@
+import { sameOrganization } from '@/lib/staff-scope';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, resolvePropertyIdentifier } from '@/lib/api-utils';
@@ -13,6 +14,7 @@ export async function GET(request: NextRequest) {
     if (!session) {
       staff = await getWTUserFromRequest(request as any);
     }
+    if (!session && !staff) return apiError(new Error('Unauthorized'), 401);
 
     const { searchParams } = new URL(request.url);
     const department = searchParams.get('department'); // KITCHEN | HOUSEKEEPING | etc.
@@ -35,6 +37,7 @@ export async function GET(request: NextRequest) {
     if (!prop) {
       return apiError(new Error('Property not found'), 404);
     }
+    if (!(await sameOrganization(session || staff, prop.id))) return apiError(new Error('You do not have access to this hotel.'), 403);
 
     let targetPropertyIds = [prop.id];
     const fullProp = await prisma.property.findUnique({
@@ -103,6 +106,7 @@ export async function POST(request: NextRequest) {
     if (!session) {
       staff = await getWTUserFromRequest(request as any);
     }
+    if (!session && !staff) return apiError(new Error('Unauthorized'), 401);
 
     const body = await request.json();
     const {
@@ -123,6 +127,7 @@ export async function POST(request: NextRequest) {
     if (!prop) {
       return apiError(new Error('Property not found'), 400);
     }
+    if (!(await sameOrganization(session || staff, prop.id))) return apiError(new Error('You do not have access to this hotel.'), 403);
 
     if (!itemName && !stockItemId) {
       return apiError(new Error('Item name or Stock Item ID is required'), 400);
@@ -218,6 +223,7 @@ export async function PATCH(request: NextRequest) {
     if (!session) {
       staff = await getWTUserFromRequest(request as any);
     }
+    if (!session && !staff) return apiError(new Error('Unauthorized'), 401);
 
     const body = await request.json();
     const { id, status, remarks, resolvedBy } = body;
@@ -230,7 +236,7 @@ export async function PATCH(request: NextRequest) {
       where: { id },
     });
 
-    if (!existing) {
+    if (!existing || !(await sameOrganization(session || staff, existing.propertyId))) {
       return apiError(new Error('Stock request not found'), 404);
     }
 

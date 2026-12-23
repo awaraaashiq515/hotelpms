@@ -3,10 +3,11 @@ import { prisma } from '@/lib/prisma';
 import { apiError } from '@/lib/api-utils';
 import bcrypt from 'bcryptjs';
 import { setAgentSession, getAgentSessionId, clearAgentSession } from '@/lib/agent-session';
+import { limitLogin } from '@/lib/login-limit';
 
 // POST /api/agent-portal/auth
 // Email + Password login for agent portal
-export async function POST(request: NextRequest) {
+async function signIn(request: NextRequest) {
   try {
     const body = await request.json();
     const rawIdentifier = (body.email || body.identifier || body.agentCode || body.phone || '').trim();
@@ -224,3 +225,5 @@ export async function DELETE() {
   clearAgentSession(res);
   return res;
 }
+
+export const POST = limitLogin('agent-portal/auth', (b) => b.identifier || b.email || b.agentCode || b.phone, signIn)

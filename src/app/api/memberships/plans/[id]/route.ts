@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -15,6 +16,7 @@ export async function PUT(
     const body = await request.json();
     const { name, description, discountType, discountValue, minOrderValue, validityDays, isActive } = body;
 
+    await assertOwnsRecord(session, 'membershipPlan', id, 'Plan not found');
     const plan = await prisma.membershipPlan.update({
       where: { id },
       data: {
@@ -43,6 +45,7 @@ export async function DELETE(
     const session = await getSession();
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
+    await assertOwnsRecord(session, 'membershipPlan', id, 'Plan not found');
     await prisma.membershipPlan.delete({
       where: { id },
     });

@@ -53,6 +53,10 @@ export async function POST(request: Request) {
     if (!currentUser && (!session || !session.id)) {
       return NextResponse.json({ message: 'Unauthorized.' }, { status: 401 })
     }
+    // This is one server folder shared by every hotel on the platform.
+    if (session?.role !== 'SUPER_ADMIN') {
+      return NextResponse.json({ message: 'Only the platform admin can change the recordings folder.' }, { status: 403 })
+    }
 
     const body = await request.json()
     const { storagePath } = body

@@ -1,4 +1,6 @@
 import { NextRequest } from 'next/server';
+import { assertOwnsRecord } from '@/lib/record-access';
+import { sameOrganization } from '@/lib/staff-scope';
 import { prisma } from '@/lib/prisma';
 import { apiResponse, apiError, getMultiTenantWhere, resolveAdminProperty } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
@@ -68,6 +70,11 @@ export async function POST(request: NextRequest) {
       raisedByName = staff.fullName || 'Housekeeper';
     }
 
+    {
+      const caller = (session || staff) as any;
+      if (!(await sameOrganization(caller, propertyId))) return apiError(new Error('Property not found'), 404);
+      await assertOwnsRecord(caller, 'room', roomId, 'Room not found');
+    }
     const ticket = await prisma.$transaction(async (tx: any) => {
       // 1. Create the maintenance ticket
       const newTicket = await tx.maintenanceTicket.create({
@@ -115,6 +122,7 @@ export async function PUT(request: NextRequest) {
       return apiError(new Error('Ticket ID and Status are required.'), 400);
     }
 
+    await assertOwnsRecord(session, 'maintenanceTicket', ticketId, 'Maintenance ticket not found.');
     const currentTicket = await prisma.maintenanceTicket.findUnique({
       where: { id: ticketId }
     });

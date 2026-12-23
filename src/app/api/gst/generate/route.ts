@@ -21,6 +21,10 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const { month, year, date, returnType = 'GSTR-1', saveDraft = false } = body;
+    if (returnType !== 'GSTR-1') {
+      // This builds the GSTR-1 file only. Before, asking for GSTR-3B saved GSTR-1 data under a 3B label.
+      return apiError(new Error('Only the GSTR-1 file is made here. The GSTR-3B figures are in GST > Purchases > ITC register & GSTR-3B.'), 400);
+    }
 
     const propertyId = await resolveAdminProperty(session, prisma);
     if (!propertyId) return apiError(new Error('No property found'), 404);

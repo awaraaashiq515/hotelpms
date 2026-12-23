@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { apiError, apiResponse } from '@/lib/api-utils'
 import { scrubPropertySecrets } from '@/lib/property-secrets'
-import { getSession } from '@/lib/session'
+import { guardRecord } from '@/lib/api-guard'
 
 const tabletUpdateSchema = z.object({
   name: z.string().optional(),
@@ -40,8 +40,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   try {
-    const session = await getSession()
-    if (!session) return apiError(new Error('Unauthorized'), 401)
+    const target = await prisma.tablet.findUnique({ where: { id }, select: { propertyId: true } })
+    const guard = await guardRecord(target, { notFound: 'Tablet not found' })
+    if (guard.denied) return guard.denied
 
     const body = await request.json()
     const data = tabletUpdateSchema.parse(body)
@@ -66,8 +67,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   try {
-    const session = await getSession()
-    if (!session) return apiError(new Error('Unauthorized'), 401)
+    const target = await prisma.tablet.findUnique({ where: { id }, select: { propertyId: true } })
+    const guard = await guardRecord(target, { notFound: 'Tablet not found' })
+    if (guard.denied) return guard.denied
 
     await prisma.tablet.delete({
       where: { id: id }

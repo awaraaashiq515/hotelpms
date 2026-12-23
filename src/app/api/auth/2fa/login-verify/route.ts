@@ -4,6 +4,8 @@ import * as OTPAuth from 'otpauth';
 import { prisma } from '@/lib/prisma';
 import { encrypt, SessionPayload, slugify } from '@/lib/session';
 import { cookies } from 'next/headers';
+import { pendingUserId, readPendingTwoFactor } from '@/lib/two-factor-pending';
+import { limitLogin } from '@/lib/login-limit';
 import { apiError, apiResponse } from '@/lib/api-utils';
 
 const verifySchema = z.object({
@@ -15,10 +17,13 @@ const verifySchema = z.object({
  * POST /api/auth/2fa/login-verify
  * Verifies 2FA token during the login process and establishes a session.
  */
-export async function POST(request: NextRequest) {
+async function verifyCode(request: NextRequest) {
   try {
     const body = await request.json();
-    const { userId, token } = verifySchema.parse(body);
+    const { userId: pending, token } = verifySchema.parse(body);
+    // Only a person who has just passed the password step holds this proof.
+    const userId = await readPendingTwoFactor(pending);
+    if (!userId) return apiError(new Error('Please sign in with your password again'), 401);
 
     // 1. Find user - include role and org data for session
     const user = await prisma.user.findUnique({
@@ -41,7 +46,7 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    if (!user || !user.isActive || !user.twoFactorSecret) {
+    if (!user || !user.isActive || !user.twoFactorEnabled || !user.twoFactorSecret) {
       return apiError(new Error('Invalid verification request'), 401);
     }
 
@@ -136,7 +141,7 @@ export async function POST(request: NextRequest) {
       maxAge: 60 * 60 * 8, // 8 hours
     });
 
-    const { passwordHash, twoFactorSecret, twoFactorBackupCodes, ...safeUser } = user;
+    const { passwordHash, twoFactorSecret, twoFactorBackupCodes, posPin, ...safeUser } = user as any;
 
     return apiResponse(
       { success: true, user: safeUser, token: sessionToken },
@@ -147,3 +152,6 @@ export async function POST(request: NextRequest) {
     return apiError(error);
   }
 }
+
+// The proof is new on every password sign-in, so tries are counted per user inside it.
+export const POST = limitLogin('2fa', (b) => pendingUserId(b.userId), verifyCode)

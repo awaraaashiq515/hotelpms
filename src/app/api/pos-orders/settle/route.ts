@@ -5,13 +5,20 @@ import { apiError, apiResponse, getMultiTenantWhere } from '@/lib/api-utils';
 import { getSession } from '@/lib/session';
 import { guardSession } from '@/lib/api-guard';
 import { posSettleTotals } from '@/lib/pos-settle';
+import { specifiedPremisesFor } from '@/lib/hotel/fnb-tax-server';
+import { LOCK_TX, lockInTx } from '@/lib/db-lock';
+import { BillInputError, computeBill, invoiceSettledOrder, OPEN_ORDER_STATUSES, resolveBillLines, resolvePaymentTarget } from '@/lib/pos/billing';
+import { assertDiscountAllowed } from '@/lib/discount-guard';
 
 // Reuse the same order schema as the create endpoint
 const orderItemSchema = z.object({
   productId: z.string().min(1, 'Product is required'),
-  quantity: z.number().min(1, 'Quantity must be > 0'),
+  quantity: z.number().int().min(1, 'Quantity must be > 0'),
   unitPrice: z.number().min(0),
-  discountAmount: z.number().default(0),
+  variantId: z.string().nullable().optional(),
+  variantName: z.string().nullable().optional(),
+  portion: z.string().nullable().optional(),
+  discountAmount: z.number().min(0).default(0),
   taxAmount: z.number().default(0),
 });
 
@@ -44,108 +51,78 @@ export async function POST(request: NextRequest) {
     if (guard.denied) return guard.denied;
     const propertyId = guard.propertyId;
     if (!propertyId) return apiError(new Error('Property ID missing'), 400);
-    let outletId = orderData.outletId;
-    if (!outletId) {
-      const outlet = await prisma.outlet.findFirst({ where: { propertyId } });
-      if (!outlet) return apiError(new Error('POS Outlet not found'), 400);
-      outletId = outlet.id;
-    }
 
-    // Find the existing open order for this table
-    let existingOrder = null;
-    if (orderData.restaurantTableId) {
-      existingOrder = await prisma.posOrder.findFirst({
-        where: {
-          deletedAt: null,
-          propertyId,
-          restaurantTableId: orderData.restaurantTableId,
-          status: { in: ['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'READY', 'SERVED', 'BILL_PRINTED', 'KOT_RUNNING', 'HOLD', 'PAYMENT_AWAITING_APPROVAL'] },
-        },
-        include: { items: true },
-      });
-    }
+    const { order: settledOrder, settlement, invoice } = await prisma.$transaction(async (tx: any) => {
+      const tableId = orderData.restaurantTableId;
+      await lockInTx(tx, 'pos-bill', propertyId, tableId);
+      const existingOrder = tableId
+        ? await tx.posOrder.findFirst({
+            where: { deletedAt: null, propertyId, restaurantTableId: tableId, status: { in: OPEN_ORDER_STATUSES } },
+            include: { items: true },
+          })
+        : null;
+      if (!existingOrder) throw new BillInputError('No active order found for this table. Please click SAVE or KOT before settling.');
+      const { account } = await resolvePaymentTarget(tx, propertyId, paymentModeId);
 
-    if (!existingOrder) {
-      // If it's a direct settle without an existing order, we must create it!
-      // However, current UI flow expects KOT/Save to be hit first.
-      return apiError(new Error('No active order found for this table. Please click SAVE or KOT before settling.'), 400);
-    }
-
-    // Update items – add new quantities (same logic as create endpoint)
-    await Promise.all(
-      items.map(async (item) => {
-        const existingItem = existingOrder.items.find((i: any) => i.productId === item.productId);
-        if (existingItem) {
-          await prisma.posOrderItem.update({
-            where: { id: existingItem.id },
-            data: {
-              quantity: existingItem.quantity + item.quantity,
-              discountAmount: (existingItem.discountAmount || 0) + item.discountAmount,
-              taxAmount: (existingItem.taxAmount || 0) + item.taxAmount,
-              totalAmount: (existingItem.quantity + item.quantity) * item.unitPrice
-                - ((existingItem.discountAmount || 0) + item.discountAmount)
-                + ((existingItem.taxAmount || 0) + item.taxAmount),
-            },
-          });
+      // The items sent are the full bill. They replace the saved quantities (they used to be
+      // added on top of them, which doubled the bill).
+      const billLines = await resolveBillLines(tx, { propertyId, items, orderLines: existingOrder.items, role: session.role });
+      const discount = items.reduce((s, i) => s + i.discountAmount, 0);
+      const bill = computeBill(billLines, discount, await specifiedPremisesFor(propertyId, tx));
+      await assertDiscountAllowed(tx, { session, propertyId, amount: bill.discount + bill.freeValue, base: bill.subtotal + bill.freeValue, approvalId: body.discountApprovalId });
+      const used = new Set<string>();
+      for (const l of bill.lines) {
+        const match = existingOrder.items.find((i: any) => !used.has(i.id) && i.productId === l.id
+          && (!l.variantId || i.variantId === l.variantId) && (!l.portion || (i.portion || 'FULL') === l.portion));
+        const data = { quantity: l.qty, unitPrice: l.unitPrice, discountAmount: l.lineDiscount, taxAmount: l.lineTax, totalAmount: Math.round(l.qty * l.unitPrice * 100) / 100 };
+        if (match) {
+          used.add(match.id);
+          await tx.posOrderItem.update({ where: { id: match.id }, data });
         } else {
-          await prisma.posOrderItem.create({
-            data: { ...item, posOrderId: existingOrder.id, totalAmount: (item.quantity * item.unitPrice) - item.discountAmount + item.taxAmount },
-          });
+          await tx.posOrderItem.create({ data: { ...data, productId: l.id, variantId: l.variantId, variantName: l.variantName, portion: l.portion, posOrderId: existingOrder.id } });
         }
-      })
-    );
+      }
 
-    // Recalculate totals
-    const allItems = await prisma.posOrderItem.findMany({ where: { posOrderId: existingOrder.id } });
-    // G-49: each line keeps its own GST (5% or 18%), as the create endpoint does — no flat 5%
-    const { subtotal, taxAmount, discountAmount, grandTotal } = posSettleTotals(allItems);
+      // G-49: each line keeps its own GST (5% or 18%). Inclusive prices already contain it.
+      const { subtotal, taxAmount, discountAmount, grandTotal } = await settleTotals(tx, propertyId, existingOrder.id);
 
-    // Update order status to SETTLED and totals
-    const settledOrder = await prisma.posOrder.update({
-      where: { id: existingOrder.id },
-      data: { 
-        status: 'SETTLED', 
-        subtotal, 
-        taxAmount, 
-        discountAmount,
-        grandTotal,
-        guestId: orderData.guestId || undefined,
-        guestCount: orderData.guestCount,
-        driverId: orderData.driverId || undefined
-      },
-      include: { items: { include: { product: true } } },
-    });
-
-    // Update table status to VACANT if it's a dine-in order
-    if (settledOrder.restaurantTableId) {
-      await prisma.table.update({
-        where: { id: settledOrder.restaurantTableId },
-        data: { status: 'VACANT' }
+      const order = await tx.posOrder.update({
+        where: { id: existingOrder.id },
+        data: {
+          status: 'SETTLED', subtotal, taxAmount, discountAmount, grandTotal,
+          guestId: orderData.guestId || undefined,
+          guestCount: orderData.guestCount,
+          driverId: orderData.driverId || undefined,
+        },
+        include: { items: { include: { product: true } } },
       });
-    }
+      if (order.restaurantTableId) await tx.table.update({ where: { id: order.restaurantTableId }, data: { status: 'VACANT' } });
+      const inv = await invoiceSettledOrder(tx, order, { paid: true });
 
-    // Create a settlement record
-    const settlement = await prisma.settlement.create({
-      data: {
-        propertyId,
-        settlementNo: `SET-${Date.now()}`,
-        settlementDate: new Date(),
-        sourceType: 'POS_ORDER',
-        sourceId: settledOrder.id,
-        orderId: settledOrder.id,
-        paymentModeId: paymentModeId,
-        guestId: orderData.guestId || undefined,
-        grossAmount: grandTotal,
-        paidAmount: grandTotal,
-        balanceAmount: 0,
-        status: 'SETTLED',
-      },
-    });
+      const settled = await tx.settlement.create({
+        data: {
+          propertyId, settlementNo: `SET-ORD-${order.id}`, settlementDate: new Date(), sourceType: 'POS_ORDER', sourceId: order.id, orderId: order.id,
+          paymentModeId, guestId: orderData.guestId || undefined, grossAmount: grandTotal, paidAmount: grandTotal, balanceAmount: 0, status: 'SETTLED',
+        },
+      });
+      await tx.payment.create({
+        data: { paymentNo: `PAY-ORD-${order.id}`, propertyId, amount: grandTotal, paymentModeId, paidToAccountId: account.id, sourceModule: 'INVOICE', sourceRefId: inv.id },
+      });
+      return { order, settlement: settled, invoice: inv };
+    }, LOCK_TX);
 
     // Return the settled order together with settlement info
-    return apiResponse({ order: settledOrder, settlement }, 'Order settled successfully', 200);
+    return apiResponse({ order: settledOrder, settlement, invoice }, 'Order settled successfully', 200);
   } catch (error) {
     console.error('[SETTLE] error', error);
     return apiError(error);
   }
+}
+
+async function settleTotals(tx: any, propertyId: string, orderId: string) {
+  const saved = await tx.posOrderItem.findMany({ where: { posOrderId: orderId }, include: { product: { select: { taxType: true } } } });
+  const totals = posSettleTotals(saved);
+  // GST that is already inside the price must not be added a second time
+  const inside = saved.filter((i: any) => String(i.product?.taxType || '').toUpperCase() === 'INCLUSIVE').reduce((s: number, i: any) => s + (Number(i.taxAmount) || 0), 0);
+  return { ...totals, grandTotal: Math.round((totals.grandTotal - inside) * 100) / 100 };
 }
