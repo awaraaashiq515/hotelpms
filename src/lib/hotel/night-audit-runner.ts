@@ -24,7 +24,9 @@ const STEP_FOR_ACTION: Record<string, string[]> = {
 
 async function runSteps(propertyId: string, action: string | undefined, stepKey: string | undefined) {
   const propertyWhere = { propertyId };
-  const { todayStart } = getHotelBusinessDate();
+  const { todayStart, dateString: today } = getHotelBusinessDate();
+  // Nights are hotel calendar days (India), whatever time zone the server runs in
+  const hotelDay = (d: Date) => getHotelBusinessDate(d).dateString;
     const logs: string[] = [];
 
   // ACTION: POST_ROOM_RATES / RUN_ALL / RATE_POSTING
@@ -75,22 +77,18 @@ async function runSteps(propertyId: string, action: string | undefined, stepKey:
       // Only nights after that (overstay) are charged here. Before: every night was charged twice.
       const stayPosting = folio.transactions?.some((t: any) => isPlannedStayRentLine(t));
       const plannedDeparture = ci.reservation?.departureDate ? new Date(ci.reservation.departureDate) : null;
-      const coveredUntil = stayPosting && plannedDeparture
-        ? new Date(plannedDeparture.getFullYear(), plannedDeparture.getMonth(), plannedDeparture.getDate())
-        : null;
+      const coveredUntil = stayPosting && plannedDeparture ? hotelDay(plannedDeparture) : null;
       const taxComp = computeRoomGst(roomRate, 1, false);
       const tax = taxComp.totalTax;
       const totalDebit = roomRate + tax;
 
       // Reconcile all calendar nights between check-in and today (catch missed/overstay nights)
       const checkInDate = new Date(ci.checkedInAt || ci.reservation?.arrivalDate || todayStart);
-      const curDate = new Date(checkInDate.getFullYear(), checkInDate.getMonth(), checkInDate.getDate());
+      const curDate = new Date(`${hotelDay(checkInDate)}T00:00:00Z`);
       let postedForStay = 0;
 
-      while (curDate <= todayStart) {
-        const curDayStart = new Date(curDate.getFullYear(), curDate.getMonth(), curDate.getDate(), 0, 0, 0);
-        const curDayEnd = new Date(curDate.getFullYear(), curDate.getMonth(), curDate.getDate(), 23, 59, 59);
-        const curDayStr = curDayStart.toISOString().split('T')[0];
+      // The night of today is charged once today is over
+      for (let curDayStr = hotelDay(checkInDate); curDayStr < today; curDate.setUTCDate(curDate.getUTCDate() + 1), curDayStr = curDate.toISOString().slice(0, 10)) {
 
         const hasPostedForDay = folio.transactions?.some((t) => {
           const tDate = new Date(t.txnDate);
@@ -98,15 +96,14 @@ async function runSteps(propertyId: string, action: string | undefined, stepKey:
           const lineRoom = nightAuditRoom(t.description);
           if (lineRoom && ci.room?.roomNumber && lineRoom !== ci.room.roomNumber) return false;
           return (
-            tDate >= curDayStart &&
-            tDate <= curDayEnd &&
+            hotelDay(tDate) === curDayStr &&
             (t.sourceModule === 'ROOM_RENT' ||
               t.description?.toLowerCase().includes('room charge') ||
               t.description?.toLowerCase().includes('night audit'))
           );
         });
 
-        const coveredByStay = coveredUntil ? curDayStart < coveredUntil : false;
+        const coveredByStay = coveredUntil ? curDayStr < coveredUntil : false;
         if (!hasPostedForDay && !coveredByStay) {
           await prisma.folioTransaction.create({
             data: {
@@ -118,7 +115,7 @@ async function runSteps(propertyId: string, action: string | undefined, stepKey:
               creditAmount: 0,
               taxAmount: tax,
               netAmount: totalDebit,
-              txnDate: curDayStart,
+              txnDate: new Date(curDate),
             },
           });
 
@@ -128,8 +125,6 @@ async function runSteps(propertyId: string, action: string | undefined, stepKey:
           postedForStay++;
           logs.push(`Posted Room Rent ₹${roomRate} (+₹${tax} GST @ ${taxComp.taxRate}%) for ${curDayStr} to Room ${ci.room?.roomNumber || 'N/A'}`);
         }
-
-        curDate.setDate(curDate.getDate() + 1);
       }
 
       if (postedForStay > 0) {

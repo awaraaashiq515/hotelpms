@@ -10,6 +10,8 @@ vi.mock('@/lib/session', async (orig) => ({ ...(await orig<any>()), getSession: 
 vi.mock('@/lib/whatsapp', async (orig) => ({ ...(await orig<any>()), sendMetaWhatsAppTemplate: async () => null, sendWhatsAppMessage: async () => null }));
 vi.mock('@/lib/mail', async (orig) => ({ ...(await orig<any>()), sendBookingConfirmationEmail: async () => null }));
 
+import { executeNightAudit } from '@/lib/hotel/night-audit-runner';
+import { getHotelBusinessDate } from '@/lib/hotel/room-status-service';
 import * as bookings from '@/app/api/hotel/bookings/route';
 import * as checkin from '@/app/api/hotel/checkin/route';
 import * as checkout from '@/app/api/hotel/checkout/route';
@@ -112,6 +114,22 @@ describe('[AUD-PMS] stay', () => {
     signIn(A, 'HOTEL_RECEPTIONIST');
     const all = await together(8, (i) => book(A, 7, { guestId: A.guests[i], arrivalDate: day(20), departureDate: day(21) }));
     expect(all.filter((r) => r.status < 300)).toHaveLength(1);
+  });
+
+  it('[AUD-PMS-07] two overstayed nights are charged as two, whatever hour the stay was typed in', async () => {
+    signIn(A, 'HOTEL_RECEPTIONIST');
+    const r = await book(A, 8, { checkInImmediately: true, idType: 'PASSPORT', idNumber: 'TEST9999', mobile: '9000000016' });
+    const id = r.json.data.id;
+    // Due out two hotel days ago at 02:00 India time, which is still the day before in UTC
+    const { dateString } = getHotelBusinessDate();
+    const at = (daysAgo: number) => new Date(new Date(`${dateString}T02:00:00+05:30`).getTime() - daysAgo * 864e5);
+    await prisma.reservation.update({ where: { id }, data: { arrivalDate: at(3), departureDate: at(2) } });
+    await prisma.checkIn.updateMany({ where: { reservationId: id }, data: { checkedInAt: at(3) } });
+    const nights = () => prisma.folioTransaction.count({ where: { folio: { reservationId: id }, description: { startsWith: 'Night Audit' } } });
+    await executeNightAudit(A.prop, { action: 'POST_ROOM_RATES' });
+    expect(await nights()).toBe(2);
+    await executeNightAudit(A.prop, { action: 'POST_ROOM_RATES' });
+    expect(await nights()).toBe(2);
   });
 });
 

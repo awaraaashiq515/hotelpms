@@ -1457,5 +1457,17 @@
     "tests": [
       "tests/integration/audit-2026-12-22-backup.spec.ts"
     ]
+  },
+  {
+    "id": "AUD-PMS-07",
+    "severity": "High",
+    "module": "Hotel stay and billing",
+    "title": "Two overstayed nights are charged as two, whatever hour the stay was typed in",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22.spec.ts"
+    ]
   }
 ]
