@@ -1,3 +1,4 @@
+import { mayCallApi } from '@/lib/api-role-rules'
 import { isLoginPayload } from '@/lib/session-payload'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
@@ -146,6 +147,15 @@ export async function proxy(request: NextRequest) {
   }
 
   const sessionCookie = request.cookies.get('session')?.value
+
+  // Management APIs of the own hotel: the menus hide them from waiters, kitchen and housekeeping, so the
+  // API refuses them as well. Runs before the early exits below, some of which skip the session logic.
+  if (sessionCookie && pathname.startsWith('/api/')) {
+    const caller = await jwtVerify(sessionCookie, getJwtKey()).then((v) => v.payload, () => null)
+    if (caller && isLoginPayload(caller) && !mayCallApi(caller as { role?: string; permissions?: unknown }, request.method, pathname)) {
+      return NextResponse.json({ success: false, message: 'Your role cannot do this. Please ask a manager.' }, { status: 403 })
+    }
+  }
 
   const userAgent = request.headers.get('user-agent') || ''
   const xRequestedWith = (request.headers.get('x-requested-with') || '').toLowerCase()

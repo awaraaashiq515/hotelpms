@@ -1483,6 +1483,18 @@
     ]
   },
   {
+    "id": "AUD-SEC-15",
+    "severity": "High",
+    "module": "Access and sign-in",
+    "title": "Waiter, kitchen and housekeeping logins cannot change menu prices, expenses, GST returns, cash shifts or other management records",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/unit/audit-2026-12-22-roles.spec.ts"
+    ]
+  },
+  {
     "id": "AUD-POS-07",
     "severity": "Medium",
     "module": "Restaurant POS",
