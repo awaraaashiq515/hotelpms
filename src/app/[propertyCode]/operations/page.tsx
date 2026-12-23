@@ -509,14 +509,6 @@ export default function OperationsPage() {
           <section className="rounded-3xl bg-[#070b14]/90 border border-orange-500/25 p-4 sm:p-5 shadow-2xl space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
               <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={toggle}
-                  className="w-8 h-8 rounded-xl bg-slate-900 border border-slate-800 hover:border-orange-500/50 flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer"
-                  title="Toggle Navigation Sidebar"
-                >
-                  <Menu size={16} />
-                </button>
                 <span className="w-2.5 h-2.5 rounded-full bg-orange-400 shadow-[0_0_8px_rgba(251,146,60,0.7)]" />
                 <h2 className="text-xs sm:text-sm font-black uppercase tracking-[0.18em] text-orange-400">
                   Restaurant &amp; POS

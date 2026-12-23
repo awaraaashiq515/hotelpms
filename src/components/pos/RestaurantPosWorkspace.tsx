@@ -7,7 +7,8 @@ import {
   ChevronDown, LayoutGrid, UtensilsCrossed, Monitor, Bell,
   Trash2, Download, Eye, Printer, ShoppingCart, ShoppingBag, FileText,
   Phone, Plus, Wine, Coffee, Store, ClipboardList, CalendarDays, History,
-  Layers, BedDouble, Tv, Tablet,
+  Layers, BedDouble, Tv, Tablet, Package, Music, Truck, TrendingDown,
+  BookOpen, BarChart2, FileJson, ShieldCheck, Bike, Database, Star,
 } from 'lucide-react';
 import { SelectRoomOrderModal } from '@/components/hotel/pos/SelectRoomOrderModal';
 
@@ -30,6 +31,41 @@ export function RestaurantPosWorkspace({
   const [showInvoicesModal, setShowInvoicesModal] = useState(false);
   const [barEnabled, setBarEnabled] = useState<boolean>(barPosEnabledProp ?? true);
   const [cafeEnabled, setCafeEnabled] = useState<boolean>(cafePosEnabledProp ?? true);
+  const [floorsData, setFloorsData] = useState<any[]>([]);
+  const [floorsLoading, setFloorsLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    let active = true;
+    const loadFloors = () => {
+      fetch('/api/floors?scope=org')
+        .then((res) => res.json())
+        .then((data) => {
+          if (active && data.success && Array.isArray(data.data)) {
+            setFloorsData(data.data);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setFloorsLoading(false);
+        });
+    };
+    loadFloors();
+    const timer = setInterval(loadFloors, 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  const totalFloors = floorsData.length;
+  const allTablesList = floorsData.flatMap((f) => f.tables || []);
+  const totalTables = allTablesList.length;
+  const occupiedTables = allTablesList.filter((t) => t.status && t.status !== 'VACANT').length;
+  const vacantTables = totalTables - occupiedTables;
+  const hotelFloors = floorsData.filter((f) => f.property?.type === 'HOTEL');
+  const restaurantFloors = floorsData.filter((f) => f.property?.type !== 'HOTEL');
+  const hotelTablesCount = hotelFloors.reduce((sum, f) => sum + (f.tables?.length || 0), 0);
+  const restaurantTablesCount = restaurantFloors.reduce((sum, f) => sum + (f.tables?.length || 0), 0);
 
   useEffect(() => {
     if (barPosEnabledProp !== undefined) setBarEnabled(barPosEnabledProp);
@@ -89,14 +125,48 @@ export function RestaurantPosWorkspace({
     restaurantInvoices: isPropMode ? `${p}/invoices` : '/hotel/pos/invoices',
     hotelInvoices: isPropMode ? `${p}/hoteladmin/billing` : '/hotel/invoices?source=HOTEL',
     allInvoices: isPropMode ? `${p}/invoices` : '/hotel/invoices',
+    allBills: isPropMode ? `${p}/all-bills` : '/hotel/pos/all-bills',
     payments: isPropMode ? `${p}/payments` : '/hotel/billing',
     staffPortal: isPropMode ? `/staff-portal${p}` : '/staff-portal',
-    staffHub: isPropMode ? `${p}/staff` : '/hotel/staff',
+    staffHub: isPropMode ? `${p}/pos-staff` : '/hotel/staff',
+    inventory: isPropMode ? `${p}/inventory` : '/hotel/pos/inventory',
+    deliveryDisplay: isPropMode ? `${p}/delivery-display` : '/delivery-display',
+    music: isPropMode ? `${p}/music` : '/music',
+    printers: isPropMode ? `${p}/settings/printers` : '/hotel/settings/printers',
+    tablets: isPropMode ? `${p}/settings/tablets` : '/settings/tablets',
+    notificationSettings: isPropMode ? `${p}/settings/notifications` : '/settings/notifications',
+    backup: isPropMode ? `${p}/settings/backup` : '/settings/backup',
+    expenses: isPropMode ? `${p}/expenses` : '/expenses',
+    newExpense: isPropMode ? `${p}/expenses/new` : '/expenses/new',
+    accounts: isPropMode ? `${p}/accounts` : '/accounts',
+    vouchers: isPropMode ? `${p}/vouchers` : '/vouchers',
+    cashBook: isPropMode ? `${p}/accounts/cash-book` : '/accounts/cash-book',
+    dayBook: isPropMode ? `${p}/accounts/day-book` : '/accounts/day-book',
+    ledger: isPropMode ? `${p}/accounts/ledger` : '/accounts/ledger',
+    gstFiling: isPropMode ? `${p}/pos/gst-filing` : '/pos/gst-filing',
+    gstSettings: isPropMode ? `${p}/pos/gst-settings` : '/pos/gst-settings',
+    reports: isPropMode ? `${p}/reports` : '/reports',
+    reportsSales: isPropMode ? `${p}/reports/sales` : '/reports/sales',
+    reportsSettlements: isPropMode ? `${p}/reports/settlements` : '/reports/settlements',
+    reportsTax: isPropMode ? `${p}/reports/tax` : '/reports/tax',
+    reportsInventory: isPropMode ? `${p}/reports/inventory` : '/reports/inventory',
+    reportsAttendance: isPropMode ? `${p}/reports/attendance` : '/reports/attendance',
+    reportsAudit: isPropMode ? `${p}/reports/audit` : '/reports/audit',
+    reportsRatings: isPropMode ? `${p}/reports/ratings` : '/reports/ratings',
+    deliveryHub: isPropMode ? `${p}/operations/delivery` : '/operations/delivery',
+    drivers: isPropMode ? `${p}/drivers` : '/drivers',
+    driverPortal: '/driver-portal',
+    customers: isPropMode ? `${p}/customers` : '/customers',
+    memberships: isPropMode ? `${p}/memberships/plans` : '/memberships/plans',
+    b2bMarket: isPropMode ? `${p}/b2b/market` : '/b2b/market',
+    b2bOrders: isPropMode ? `${p}/b2b/orders` : '/b2b/orders',
+    manageUsers: isPropMode ? `${p}/manage-users` : '/manage-users',
+    manageRoles: isPropMode ? `${p}/manage-roles` : '/manage-roles',
   };
 
   const ordersCount = 4 + (barEnabled ? 1 : 0) + (cafeEnabled ? 1 : 0);
-  const displaysCount = 5 + (barEnabled ? 1 : 0);
-  const totalPosPagesCount = 6 + ordersCount + displaysCount + 8 + 5;
+  const displaysCount = 6 + (barEnabled ? 1 : 0);
+  const totalPosPagesCount = 6 + ordersCount + displaysCount + 8 + 9 + 9 + 8 + 10;
 
   const CATEGORIES = [
     { id: 'ALL', label: 'All POS Pages', count: totalPosPagesCount },
@@ -104,7 +174,10 @@ export function RestaurantPosWorkspace({
     { id: 'ORDERS', label: '🛎️ Orders & KOTs', count: ordersCount },
     { id: 'DISPLAYS', label: '📺 Live Displays', count: displaysCount },
     { id: 'MENU', label: '📋 Menu & Floor', count: 8 },
-    { id: 'BILLING', label: '💳 Billing & Staff', count: 5 },
+    { id: 'BILLING', label: '💳 Billing & Setup', count: 9 },
+    { id: 'ACCOUNTS', label: '📒 Accounts & GST', count: 9 },
+    { id: 'REPORTS', label: '📊 Reports', count: 8 },
+    { id: 'CRM_B2B', label: '🚚 Delivery, CRM & Access', count: 10 },
   ];
 
   const matchesSearch = (text: string) => {
@@ -119,7 +192,7 @@ export function RestaurantPosWorkspace({
         {/* Quick Action buttons */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
           {/* Dine In Direct */}
-          <Link
+          <Link prefetch={false}
             href={routes.tables}
             className="h-9 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-[11px] uppercase tracking-wider flex items-center gap-2 shadow-md shadow-orange-500/25 active:scale-95 transition-all shrink-0"
             title="Dine In (Table Layout & Seating)"
@@ -129,7 +202,7 @@ export function RestaurantPosWorkspace({
           </Link>
 
           {/* Take Away Direct */}
-          <Link
+          <Link prefetch={false}
             href={routes.billing}
             className="h-9 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-black text-[11px] uppercase tracking-wider flex items-center gap-2 shadow-sm active:scale-95 transition-all shrink-0"
             title="Take Away Express Counter POS"
@@ -139,7 +212,7 @@ export function RestaurantPosWorkspace({
           </Link>
 
           {/* Room Order Direct (Dedicated Full Page) */}
-          <Link
+          <Link prefetch={false}
             href={routes.roomOrders}
             className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-black text-[11px] uppercase tracking-wider flex items-center gap-2 shadow-md shadow-indigo-600/30 active:scale-95 transition-all shrink-0"
             title="Room Order (Dedicated Hotel Rooms Layout for POS)"
@@ -149,7 +222,7 @@ export function RestaurantPosWorkspace({
           </Link>
 
           {/* Daily Buffet & Menus Direct */}
-          <Link
+          <Link prefetch={false}
             href={routes.dailyMenus}
             className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black text-[11px] uppercase tracking-wider flex items-center gap-2 shadow-md shadow-orange-500/25 active:scale-95 transition-all shrink-0"
             title="Today's Meal Menus & Daily Buffet Spreads (Breakfast, Lunch, Dinner)"
@@ -159,7 +232,7 @@ export function RestaurantPosWorkspace({
           </Link>
 
           {/* Meal Plans Direct */}
-          <Link
+          <Link prefetch={false}
             href={routes.mealPlans}
             className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white font-black text-[11px] uppercase tracking-wider flex items-center gap-2 shadow-md shadow-rose-500/25 active:scale-95 transition-all shrink-0"
             title="Meal Plans & Customer Meal Display"
@@ -218,7 +291,7 @@ export function RestaurantPosWorkspace({
                   </div>
 
                   {/* 1. Master Order Display (TV) */}
-                  <Link
+                  <Link prefetch={false}
                     href={routes.masterDisplay}
                     onClick={() => setShowDisplays(false)}
                     className="flex items-center gap-3 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-indigo-600/20 hover:text-indigo-300 transition-colors bg-indigo-950/40 border-b border-slate-800/80"
@@ -234,7 +307,7 @@ export function RestaurantPosWorkspace({
                   </Link>
 
                   {/* 2. Kitchen Staff App (KDS) */}
-                  <Link
+                  <Link prefetch={false}
                     href={routes.kitchenPortal}
                     onClick={() => setShowDisplays(false)}
                     className="flex items-center gap-3 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800 hover:text-orange-400 transition-colors"
@@ -250,7 +323,7 @@ export function RestaurantPosWorkspace({
                   </Link>
 
                   {/* 3. Station Kitchen Display */}
-                  <Link
+                  <Link prefetch={false}
                     href={routes.kitchenDisplay}
                     onClick={() => setShowDisplays(false)}
                     className="flex items-center gap-3 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800 hover:text-rose-400 border-t border-slate-800/80 transition-colors"
@@ -264,7 +337,7 @@ export function RestaurantPosWorkspace({
 
                   {/* 4. Bar Display (BDS) */}
                   {barEnabled && (
-                    <Link
+                    <Link prefetch={false}
                       href={routes.barDisplay}
                       onClick={() => setShowDisplays(false)}
                       className="flex items-center gap-3 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800 hover:text-amber-400 border-t border-slate-800/80 transition-colors"
@@ -278,7 +351,7 @@ export function RestaurantPosWorkspace({
                   )}
 
                   {/* 5. Customer Display (CDS) */}
-                  <Link
+                  <Link prefetch={false}
                     href={routes.orderDisplay}
                     onClick={() => setShowDisplays(false)}
                     className="flex items-center gap-3 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800 hover:text-emerald-400 border-t border-slate-800/80 transition-colors"
@@ -291,7 +364,7 @@ export function RestaurantPosWorkspace({
                   </Link>
 
                   {/* 6. Meal & Service Hub */}
-                  <Link
+                  <Link prefetch={false}
                     href={routes.mealHub}
                     onClick={() => setShowDisplays(false)}
                     className="flex items-center gap-3 px-3.5 py-2 text-xs font-bold text-slate-200 hover:bg-slate-800 hover:text-sky-400 border-t border-slate-800/80 transition-colors"
@@ -308,7 +381,7 @@ export function RestaurantPosWorkspace({
           </div>
 
           {/* POS Alerts */}
-          <Link
+          <Link prefetch={false}
             href={routes.notifications}
             className="flex items-center justify-center h-9 w-9 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 text-slate-300 hover:text-white transition-all"
             title="Live POS Alerts & Orders"
@@ -317,7 +390,7 @@ export function RestaurantPosWorkspace({
           </Link>
 
           {/* Restaurant Settings */}
-          <Link
+          <Link prefetch={false}
             href={routes.settings}
             className="flex items-center gap-1.5 h-9 px-3 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 text-slate-300 hover:text-orange-300 transition-all shrink-0"
             title="Restaurant Settings (POS Profile, Bar/Cafe, UPI, Printers & Themes)"
@@ -378,7 +451,7 @@ export function RestaurantPosWorkspace({
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
             {/* 1: Billing Terminal */}
             {matchesSearch('POS Billing Terminal counter fast bill') && (
-              <Link
+              <Link prefetch={false}
                 href={routes.billing}
                 className="group relative flex flex-col justify-between p-3.5 rounded-2xl bg-gradient-to-br from-[#0c1424] to-[#080d19] border border-orange-500/30 hover:border-orange-500/70 hover:shadow-xl hover:shadow-orange-500/10 transition-all duration-200 active:scale-[0.98]"
               >
@@ -401,7 +474,7 @@ export function RestaurantPosWorkspace({
 
             {/* 2: Table & Floor Layout */}
             {matchesSearch('Table Floor Layout Dine-in seating') && (
-              <Link
+              <Link prefetch={false}
                 href={routes.tables}
                 className="group relative flex flex-col justify-between p-3.5 rounded-2xl bg-gradient-to-br from-[#0c1424] to-[#080d19] border border-amber-500/30 hover:border-amber-500/70 hover:shadow-xl hover:shadow-amber-500/10 transition-all duration-200 active:scale-[0.98]"
               >
@@ -417,14 +490,16 @@ export function RestaurantPosWorkspace({
                   <h4 className="text-xs font-bold text-white group-hover:text-amber-300 transition-colors truncate">
                     Table &amp; Floors
                   </h4>
-                  <p className="text-[10px] text-slate-400 truncate mt-0.5">Tables, seating &amp; occupancy</p>
+                  <p className="text-[10px] text-slate-400 truncate mt-0.5">
+                    {floorsLoading ? 'Tables, seating & occupancy' : `${totalFloors} Floors • ${totalTables} Tables (${vacantTables} Free)`}
+                  </p>
                 </div>
               </Link>
             )}
 
             {/* 3: Kitchen Display KDS */}
             {matchesSearch('Kitchen Display KDS orders chef prep') && (
-              <Link
+              <Link prefetch={false}
                 href={routes.kitchenDisplay}
                 className="group relative flex flex-col justify-between p-3.5 rounded-2xl bg-gradient-to-br from-[#0c1424] to-[#080d19] border border-rose-500/30 hover:border-rose-500/70 hover:shadow-xl hover:shadow-rose-500/10 transition-all duration-200 active:scale-[0.98]"
               >
@@ -447,7 +522,7 @@ export function RestaurantPosWorkspace({
 
             {/* 4: Room Service Orders */}
             {matchesSearch('Room Service Orders dining guest hotel') && (
-              <Link
+              <Link prefetch={false}
                 href={routes.roomOrders}
                 className="group relative flex flex-col justify-between p-3.5 rounded-2xl bg-gradient-to-br from-[#0c1424] to-[#080d19] border border-indigo-500/30 hover:border-indigo-500/70 hover:shadow-xl hover:shadow-indigo-500/10 transition-all duration-200 active:scale-[0.98]"
               >
@@ -470,7 +545,7 @@ export function RestaurantPosWorkspace({
 
             {/* 5: Live POS Overview */}
             {matchesSearch('Live Overview POS status radar tables') && (
-              <Link
+              <Link prefetch={false}
                 href={routes.liveOverview}
                 className="group relative flex flex-col justify-between p-3.5 rounded-2xl bg-gradient-to-br from-[#0c1424] to-[#080d19] border border-cyan-500/30 hover:border-cyan-500/70 hover:shadow-xl hover:shadow-cyan-500/10 transition-all duration-200 active:scale-[0.98]"
               >
@@ -493,7 +568,7 @@ export function RestaurantPosWorkspace({
 
             {/* 6: Day Closing */}
             {matchesSearch('Day Closing register cash settlement shift') && (
-              <Link
+              <Link prefetch={false}
                 href={routes.dayClosing}
                 className="group relative flex flex-col justify-between p-3.5 rounded-2xl bg-gradient-to-br from-[#0c1424] to-[#080d19] border border-emerald-500/30 hover:border-emerald-500/70 hover:shadow-xl hover:shadow-emerald-500/10 transition-all duration-200 active:scale-[0.98]"
               >
@@ -517,6 +592,91 @@ export function RestaurantPosWorkspace({
         </div>
       )}
 
+      {/* ── LIVE FLOORS & TABLES OVERVIEW (HOTEL + RESTAURANT COMBINED) ── */}
+      <div className="p-3.5 rounded-2xl bg-[#090e1a]/90 border border-amber-500/25 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/90">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]" />
+            <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
+              Live Floors &amp; Tables Overview
+            </span>
+            <span className="text-[10px] text-slate-500 font-medium">(Hotel + Restaurant)</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+            <span className="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-200">
+              Floors: {floorsLoading ? '...' : totalFloors}
+            </span>
+            <span className="px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300">
+              Tables: {floorsLoading ? '...' : totalTables}
+            </span>
+            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300">
+              Vacant: {floorsLoading ? '...' : vacantTables}
+            </span>
+            <span className="px-2 py-0.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300">
+              Occupied: {floorsLoading ? '...' : occupiedTables}
+            </span>
+            {hotelFloors.length > 0 && (
+              <span className="px-2 py-0.5 rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-300">
+                Hotel: {hotelFloors.length}F / {hotelTablesCount}T
+              </span>
+            )}
+            {restaurantFloors.length > 0 && (
+              <span className="px-2 py-0.5 rounded-lg bg-orange-500/15 border border-orange-500/30 text-orange-300">
+                Restaurant: {restaurantFloors.length}F / {restaurantTablesCount}T
+              </span>
+            )}
+          </div>
+        </div>
+
+        {floorsLoading ? (
+          <div className="text-xs text-slate-500 py-2">Loading floors &amp; tables...</div>
+        ) : floorsData.length === 0 ? (
+          <div className="flex items-center justify-between text-xs text-slate-400 py-1">
+            <span>Abhi koi floor ya table add nahi hai.</span>
+            <Link prefetch={false} href={routes.tables} className="text-amber-400 hover:text-amber-300 font-bold underline">
+              Add Floor / Table →
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+            {floorsData.map((floor) => {
+              const fTables = floor.tables || [];
+              const fOccupied = fTables.filter((t: any) => t.status && t.status !== 'VACANT').length;
+              const isHotel = floor.property?.type === 'HOTEL';
+              return (
+                <Link
+                  key={floor.id}
+                  prefetch={false}
+                  href={`${routes.tables}?floorId=${floor.id}`}
+                  className="group flex flex-col justify-between p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/70 transition-all"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-bold text-white group-hover:text-amber-300 truncate">
+                      {floor.name}
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded text-[8px] font-black uppercase shrink-0 ${
+                        isHotel
+                          ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                          : 'bg-orange-500/20 text-orange-300 border border-orange-500/30'
+                      }`}
+                    >
+                      {isHotel ? 'Hotel' : 'Rest'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between mt-1.5 text-[10px]">
+                    <span className="text-slate-400 font-medium">{fTables.length} Tables</span>
+                    <span className={fOccupied > 0 ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
+                      {fOccupied > 0 ? `${fOccupied} Busy` : 'All Free'}
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {/* ── ALL REMAINING POS PAGES ORGANIZED BY DOMAINS ── */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-1">
         {/* Domain 1: Orders, KOTs & POS Terminals */}
@@ -533,7 +693,7 @@ export function RestaurantPosWorkspace({
             </div>
             <div className="grid grid-cols-2 gap-2">
               {matchesSearch('Orders Control Live order queue') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.orders}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -550,7 +710,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('KOTs List Kitchen tickets') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.kots}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -567,7 +727,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('Table Bookings Reservations') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.tableReservations}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -584,7 +744,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('Counter Payments Quick cashier') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.counterPayments}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -601,7 +761,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {barEnabled && matchesSearch('Bar POS Terminal Cocktails beers') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.barPos}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-purple-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -618,7 +778,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {cafeEnabled && matchesSearch('Cafe POS Terminal Bites coffee') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.cafePos}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -651,7 +811,7 @@ export function RestaurantPosWorkspace({
             </div>
             <div className="grid grid-cols-2 gap-2">
               {matchesSearch('Master Order Display TV 50/50 Dual Room service dining Staff delivery tracker') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.masterDisplay}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-indigo-950/40 border border-indigo-500/40 hover:border-indigo-400 hover:bg-indigo-900/40 transition-all group col-span-2 shadow-sm"
                 >
@@ -675,7 +835,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('Kitchen Staff App Chef KDS Portal') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.kitchenPortal}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -692,7 +852,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {barEnabled && matchesSearch('Bar Display BDS Screen') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.barDisplay}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -709,7 +869,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('Customer Display CDS Screen') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.orderDisplay}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -726,7 +886,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('Live Occupancy Table Radar') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.occupancy}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -742,8 +902,25 @@ export function RestaurantPosWorkspace({
                 </Link>
               )}
 
+              {matchesSearch('Delivery Display Rider dispatch screen') && (
+                <Link prefetch={false}
+                  href={routes.deliveryDisplay}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800/60 transition-all group col-span-2"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/15 flex items-center justify-center text-emerald-400 group-hover:scale-110 transition-transform">
+                    <Truck size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Delivery Display
+                    </span>
+                    <span className="text-[9px] text-slate-500">Live rider &amp; dispatch board</span>
+                  </div>
+                </Link>
+              )}
+
               {matchesSearch('Live Alerts Notifications Real-time audio chimes order updates') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.notifications}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/60 transition-all group col-span-2"
                 >
@@ -776,7 +953,7 @@ export function RestaurantPosWorkspace({
             </div>
             <div className="grid grid-cols-2 gap-2">
               {matchesSearch('Todays Buffet Menus Breakfast Lunch Dinner') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.dailyMenus}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-gradient-to-r from-amber-500/10 to-orange-500/10 border border-amber-500/30 hover:border-amber-500/60 hover:bg-amber-500/20 transition-all group col-span-2 sm:col-span-1"
                 >
@@ -794,7 +971,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('Menu Items Dishes Pricing') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.products}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-violet-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -811,7 +988,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('Categories Menu Groups') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.categories}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-violet-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -828,7 +1005,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('QR Gallery Table Standees') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.qrGallery}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-violet-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -845,7 +1022,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('QR Downloads PDFs Assets') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.qrDownload}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-violet-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -862,7 +1039,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('Valet Parking Token Management') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.parking}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-violet-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -879,7 +1056,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('Food Waste Kitchen Logs') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.waste}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-violet-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -891,6 +1068,23 @@ export function RestaurantPosWorkspace({
                       Food Waste
                     </span>
                     <span className="text-[9px] text-slate-500">Kitchen Logs</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Inventory Stock Raw Materials') && (
+                <Link prefetch={false}
+                  href={routes.inventory}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/60 transition-all group col-span-2"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-amber-500/15 flex items-center justify-center text-amber-400 group-hover:scale-110 transition-transform">
+                    <Package size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Inventory &amp; Stock
+                    </span>
+                    <span className="text-[9px] text-slate-500">Raw materials, recipes &amp; stock levels</span>
                   </div>
                 </Link>
               )}
@@ -930,7 +1124,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('Payments Settlements') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.payments}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -947,7 +1141,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('Staff Portal Waiter tablet') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.staffPortal}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -964,7 +1158,7 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('POS Staff Hub Rosters shifts') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.staffHub}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
                 >
@@ -981,18 +1175,610 @@ export function RestaurantPosWorkspace({
               )}
 
               {matchesSearch('Restaurant Settings POS profile Bar Cafe UPI printers themes') && (
-                <Link
+                <Link prefetch={false}
                   href={routes.settings}
-                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 hover:bg-slate-800/60 transition-all group col-span-2"
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 hover:bg-slate-800/60 transition-all group"
                 >
                   <div className="w-8 h-8 rounded-lg bg-orange-500/15 flex items-center justify-center text-orange-400 group-hover:scale-110 transition-transform">
                     <Settings size={15} />
                   </div>
                   <div className="min-w-0">
                     <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      Restaurant Settings
+                      POS Settings
                     </span>
-                    <span className="text-[9px] text-slate-500">POS profile, Bar/Cafe, UPI, printers &amp; themes</span>
+                    <span className="text-[9px] text-slate-500">Profile, UPI &amp; themes</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('All Bills History') && (
+                <Link prefetch={false}
+                  href={routes.allBills}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-indigo-500/15 flex items-center justify-center text-indigo-400 group-hover:scale-110 transition-transform">
+                    <Receipt size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      All Bills
+                    </span>
+                    <span className="text-[9px] text-slate-500">Bill archive</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Music Player DJ Audio') && (
+                <Link prefetch={false}
+                  href={routes.music}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-pink-500/15 flex items-center justify-center text-pink-400 group-hover:scale-110 transition-transform">
+                    <Music size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Music Player
+                    </span>
+                    <span className="text-[9px] text-slate-500">In-store audio</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Printers Thermal KOT Setup') && (
+                <Link prefetch={false}
+                  href={routes.printers}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-slate-500/15 flex items-center justify-center text-slate-300 group-hover:scale-110 transition-transform">
+                    <Printer size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Printers
+                    </span>
+                    <span className="text-[9px] text-slate-500">Thermal &amp; KOT</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Tablet Setup Devices') && (
+                <Link prefetch={false}
+                  href={routes.tablets}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-cyan-500/15 flex items-center justify-center text-cyan-400 group-hover:scale-110 transition-transform">
+                    <Tablet size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Tablet Setup
+                    </span>
+                    <span className="text-[9px] text-slate-500">Kiosk &amp; tablets</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Notification Settings Alerts Sound') && (
+                <Link prefetch={false}
+                  href={routes.notificationSettings}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-amber-500/15 flex items-center justify-center text-amber-400 group-hover:scale-110 transition-transform">
+                    <Bell size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Alert Settings
+                    </span>
+                    <span className="text-[9px] text-slate-500">Sound &amp; chimes</span>
+                  </div>
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Domain 6: Expenses, Accounting & GST */}
+        {(activeCategory === 'ALL' || activeCategory === 'ACCOUNTS') && (
+          <div className="p-3.5 rounded-2xl bg-[#090e1a]/85 border border-slate-800/90 space-y-2.5">
+            <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-teal-400" />
+                <span className="text-[10px] font-black uppercase tracking-wider text-teal-400">
+                  Expenses, Accounting &amp; GST
+                </span>
+              </div>
+              <span className="text-[9px] text-slate-500 font-bold">9 Operations</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {matchesSearch('Expenses All Expenses Spend') && (
+                <Link prefetch={false}
+                  href={routes.expenses}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-teal-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-teal-500/15 flex items-center justify-center text-teal-400 group-hover:scale-110 transition-transform">
+                    <TrendingDown size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Expenses
+                    </span>
+                    <span className="text-[9px] text-slate-500">All expenses</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('New Expense Add Entry') && (
+                <Link prefetch={false}
+                  href={routes.newExpense}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-teal-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-teal-500/15 flex items-center justify-center text-teal-400 group-hover:scale-110 transition-transform">
+                    <Plus size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      New Expense
+                    </span>
+                    <span className="text-[9px] text-slate-500">Add entry</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Accounts Summary Ledger') && (
+                <Link prefetch={false}
+                  href={routes.accounts}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-teal-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-teal-500/15 flex items-center justify-center text-teal-400 group-hover:scale-110 transition-transform">
+                    <BookOpen size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Accounts
+                    </span>
+                    <span className="text-[9px] text-slate-500">Books overview</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Vouchers Payment Receipt') && (
+                <Link prefetch={false}
+                  href={routes.vouchers}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-teal-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-teal-500/15 flex items-center justify-center text-teal-400 group-hover:scale-110 transition-transform">
+                    <FileText size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Vouchers
+                    </span>
+                    <span className="text-[9px] text-slate-500">Voucher list</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Cash Book Register') && (
+                <Link prefetch={false}
+                  href={routes.cashBook}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-teal-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/15 flex items-center justify-center text-emerald-400 group-hover:scale-110 transition-transform">
+                    <BookOpen size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Cash Book
+                    </span>
+                    <span className="text-[9px] text-slate-500">Cash register</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Day Book Daily entries') && (
+                <Link prefetch={false}
+                  href={routes.dayBook}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-teal-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/15 flex items-center justify-center text-emerald-400 group-hover:scale-110 transition-transform">
+                    <BookOpen size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Day Book
+                    </span>
+                    <span className="text-[9px] text-slate-500">Daily entries</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Ledger Party Accounts') && (
+                <Link prefetch={false}
+                  href={routes.ledger}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-teal-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/15 flex items-center justify-center text-emerald-400 group-hover:scale-110 transition-transform">
+                    <BookOpen size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Ledger
+                    </span>
+                    <span className="text-[9px] text-slate-500">Party ledger</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('GST Filing Generate Return') && (
+                <Link prefetch={false}
+                  href={routes.gstFiling}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-teal-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-cyan-500/15 flex items-center justify-center text-cyan-400 group-hover:scale-110 transition-transform">
+                    <FileJson size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      GST Filing
+                    </span>
+                    <span className="text-[9px] text-slate-500">GSTR returns</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('GST Settings Tax Config') && (
+                <Link prefetch={false}
+                  href={routes.gstSettings}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-teal-500/50 hover:bg-slate-800/60 transition-all group col-span-2"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-cyan-500/15 flex items-center justify-center text-cyan-400 group-hover:scale-110 transition-transform">
+                    <Settings size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      GST Settings
+                    </span>
+                    <span className="text-[9px] text-slate-500">GSTIN &amp; tax slabs</span>
+                  </div>
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Domain 7: Reports & Analytics */}
+        {(activeCategory === 'ALL' || activeCategory === 'REPORTS') && (
+          <div className="p-3.5 rounded-2xl bg-[#090e1a]/85 border border-slate-800/90 space-y-2.5">
+            <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
+                <span className="text-[10px] font-black uppercase tracking-wider text-sky-400">
+                  Reports &amp; Analytics
+                </span>
+              </div>
+              <span className="text-[9px] text-slate-500 font-bold">8 Reports</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {matchesSearch('Reports Hub Overview') && (
+                <Link prefetch={false}
+                  href={routes.reports}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-sky-500/15 flex items-center justify-center text-sky-400 group-hover:scale-110 transition-transform">
+                    <BarChart2 size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Reports Hub
+                    </span>
+                    <span className="text-[9px] text-slate-500">All reports</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Sales Intelligence Revenue') && (
+                <Link prefetch={false}
+                  href={routes.reportsSales}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-sky-500/15 flex items-center justify-center text-sky-400 group-hover:scale-110 transition-transform">
+                    <BarChart2 size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Sales Report
+                    </span>
+                    <span className="text-[9px] text-slate-500">Sales intelligence</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Settlements Report Payment modes') && (
+                <Link prefetch={false}
+                  href={routes.reportsSettlements}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-emerald-500/15 flex items-center justify-center text-emerald-400 group-hover:scale-110 transition-transform">
+                    <Receipt size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Settlements
+                    </span>
+                    <span className="text-[9px] text-slate-500">Payment tally</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Tax Report GST Summary') && (
+                <Link prefetch={false}
+                  href={routes.reportsTax}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-sky-500/15 flex items-center justify-center text-sky-400 group-hover:scale-110 transition-transform">
+                    <FileJson size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Tax Report
+                    </span>
+                    <span className="text-[9px] text-slate-500">GST summary</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Inventory Report Stock Usage') && (
+                <Link prefetch={false}
+                  href={routes.reportsInventory}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-amber-500/15 flex items-center justify-center text-amber-400 group-hover:scale-110 transition-transform">
+                    <Package size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Inventory Report
+                    </span>
+                    <span className="text-[9px] text-slate-500">Stock &amp; usage</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Staff Attendance Report') && (
+                <Link prefetch={false}
+                  href={routes.reportsAttendance}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-violet-500/15 flex items-center justify-center text-violet-400 group-hover:scale-110 transition-transform">
+                    <Users size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Attendance
+                    </span>
+                    <span className="text-[9px] text-slate-500">Staff logs</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Audit Logs Security Activity') && (
+                <Link prefetch={false}
+                  href={routes.reportsAudit}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-rose-500/15 flex items-center justify-center text-rose-400 group-hover:scale-110 transition-transform">
+                    <ShieldCheck size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Audit Logs
+                    </span>
+                    <span className="text-[9px] text-slate-500">Activity trail</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Customer Feedback Ratings Reviews') && (
+                <Link prefetch={false}
+                  href={routes.reportsRatings}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-amber-500/15 flex items-center justify-center text-amber-400 group-hover:scale-110 transition-transform">
+                    <Star size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Feedback
+                    </span>
+                    <span className="text-[9px] text-slate-500">Guest ratings</span>
+                  </div>
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Domain 8: Delivery, CRM, B2B & Access Control */}
+        {(activeCategory === 'ALL' || activeCategory === 'CRM_B2B') && (
+          <div className="p-3.5 rounded-2xl bg-[#090e1a]/85 border border-slate-800/90 space-y-2.5">
+            <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                <span className="text-[10px] font-black uppercase tracking-wider text-rose-400">
+                  Delivery, CRM, B2B &amp; Access
+                </span>
+              </div>
+              <span className="text-[9px] text-slate-500 font-bold">10 Operations</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {matchesSearch('Delivery Hub Online Orders') && (
+                <Link prefetch={false}
+                  href={routes.deliveryHub}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-orange-500/15 flex items-center justify-center text-orange-400 group-hover:scale-110 transition-transform">
+                    <Truck size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Delivery Hub
+                    </span>
+                    <span className="text-[9px] text-slate-500">Dispatch &amp; flyers</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Drivers Hub Riders') && (
+                <Link prefetch={false}
+                  href={routes.drivers}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-orange-500/15 flex items-center justify-center text-orange-400 group-hover:scale-110 transition-transform">
+                    <Bike size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Drivers Hub
+                    </span>
+                    <span className="text-[9px] text-slate-500">Riders &amp; offers</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Rider Portal Delivery App') && (
+                <Link prefetch={false}
+                  href={routes.driverPortal}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-orange-500/15 flex items-center justify-center text-orange-400 group-hover:scale-110 transition-transform">
+                    <Bike size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Rider Portal
+                    </span>
+                    <span className="text-[9px] text-slate-500">Driver app</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Customers CRM Loyalty') && (
+                <Link prefetch={false}
+                  href={routes.customers}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-rose-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-rose-500/15 flex items-center justify-center text-rose-400 group-hover:scale-110 transition-transform">
+                    <Users size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Customers
+                    </span>
+                    <span className="text-[9px] text-slate-500">CRM &amp; loyalty</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Memberships Plans Cards') && (
+                <Link prefetch={false}
+                  href={routes.memberships}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-rose-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-rose-500/15 flex items-center justify-center text-rose-400 group-hover:scale-110 transition-transform">
+                    <Star size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Memberships
+                    </span>
+                    <span className="text-[9px] text-slate-500">Plans &amp; cards</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('B2B Market Wholesale Suppliers') && (
+                <Link prefetch={false}
+                  href={routes.b2bMarket}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-amber-500/15 flex items-center justify-center text-amber-400 group-hover:scale-110 transition-transform">
+                    <ShoppingBag size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      B2B Market
+                    </span>
+                    <span className="text-[9px] text-slate-500">Wholesale supply</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('B2B Orders Purchase') && (
+                <Link prefetch={false}
+                  href={routes.b2bOrders}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-amber-500/15 flex items-center justify-center text-amber-400 group-hover:scale-110 transition-transform">
+                    <ClipboardList size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      B2B Orders
+                    </span>
+                    <span className="text-[9px] text-slate-500">Vendor orders</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Staff Management Manage Users') && (
+                <Link prefetch={false}
+                  href={routes.manageUsers}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-indigo-500/15 flex items-center justify-center text-indigo-400 group-hover:scale-110 transition-transform">
+                    <Users size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Manage Users
+                    </span>
+                    <span className="text-[9px] text-slate-500">Staff access</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Role Management Permissions') && (
+                <Link prefetch={false}
+                  href={routes.manageRoles}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-indigo-500/15 flex items-center justify-center text-indigo-400 group-hover:scale-110 transition-transform">
+                    <ShieldCheck size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Manage Roles
+                    </span>
+                    <span className="text-[9px] text-slate-500">Permissions</span>
+                  </div>
+                </Link>
+              )}
+
+              {matchesSearch('Data Backup Export') && (
+                <Link prefetch={false}
+                  href={routes.backup}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-slate-500/50 hover:bg-slate-800/60 transition-all group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-slate-500/15 flex items-center justify-center text-slate-300 group-hover:scale-110 transition-transform">
+                    <Database size={15} />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
+                      Data Backup
+                    </span>
+                    <span className="text-[9px] text-slate-500">Export &amp; restore</span>
                   </div>
                 </Link>
               )}
@@ -1037,7 +1823,7 @@ export function RestaurantPosWorkspace({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Link
+              <Link prefetch={false}
                 href={routes.restaurantInvoices}
                 onClick={() => setShowInvoicesModal(false)}
                 className="group flex flex-col items-center justify-center gap-3 p-5 rounded-2xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 hover:border-emerald-400 transition-all duration-200 text-center active:scale-95"
@@ -1051,7 +1837,7 @@ export function RestaurantPosWorkspace({
                 </div>
               </Link>
 
-              <Link
+              <Link prefetch={false}
                 href={routes.hotelInvoices}
                 onClick={() => setShowInvoicesModal(false)}
                 className="group flex flex-col items-center justify-center gap-3 p-5 rounded-2xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/35 hover:border-indigo-400 transition-all duration-200 text-center active:scale-95"
@@ -1066,7 +1852,7 @@ export function RestaurantPosWorkspace({
               </Link>
             </div>
 
-            <Link
+            <Link prefetch={false}
               href={routes.allInvoices}
               onClick={() => setShowInvoicesModal(false)}
               className="w-full py-2.5 px-4 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/60 text-xs font-bold text-slate-300 hover:text-white flex items-center justify-center gap-2 transition-all"

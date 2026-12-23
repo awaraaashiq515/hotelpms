@@ -272,8 +272,8 @@ export const Sidebar: React.FC = () => {
                 )}
              </div>
              {isOpen && (
-                <div>
-                   <p className="text-2xl font-black text-white tracking-tighter uppercase leading-none">
+                <div className="min-w-0">
+                   <p className="text-sm font-black text-white tracking-tight uppercase leading-tight truncate">
                      {(() => {
                        const name = property?.name || websiteSettings?.hotelName || 'OrderMint';
                        return (
@@ -281,7 +281,7 @@ export const Sidebar: React.FC = () => {
                        );
                      })()}
                    </p>
-                   <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">
+                   <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest mt-0.5 truncate">
                      {websiteSettings?.tagline || 'POS System'}
                    </p>
                 </div>

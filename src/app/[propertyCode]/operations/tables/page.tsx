@@ -283,7 +283,7 @@ export default function TableManagementPage() {
 
   const fetchData = async () => {
     try {
-      const floorsRes = await fetch('/api/floors');
+      const floorsRes = await fetch('/api/floors?scope=org');
       const fData = await floorsRes.json();
 
       if (fData.success) {

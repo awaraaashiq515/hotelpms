@@ -9,17 +9,24 @@ export async function GET(request: NextRequest) {
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const { searchParams } = new URL(request.url);
+    const scope = searchParams.get('scope');
     const propertyIdParam = searchParams.get('propertyId') || session.propertyId;
 
-    if (!propertyIdParam && session.role === 'POSSYSTEM') {
+    if (!propertyIdParam && session.role === 'POSSYSTEM' && scope !== 'org') {
       return apiError(new Error('Property ID is required'), 400);
     }
 
-    const where = getMultiTenantWhere(session, propertyIdParam);
+    const where =
+      scope === 'org' && session.organizationId
+        ? { property: { organizationId: session.organizationId } }
+        : getMultiTenantWhere(session, propertyIdParam);
 
     let [floors, allTables] = await Promise.all([
       (prisma as any).floor.findMany({
         where: where,
+        include: {
+          property: { select: { id: true, name: true, type: true } },
+        },
         orderBy: { order: 'asc' },
       }),
       (prisma as any).table.findMany({

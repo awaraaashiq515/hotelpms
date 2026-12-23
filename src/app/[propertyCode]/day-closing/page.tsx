@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { useRouter, useParams } from 'next/navigation';
 import {
+  ArrowLeft,
   Clock,
   DollarSign,
   TrendingUp,
@@ -71,6 +73,10 @@ interface DayClosing {
 type Tab = 'current' | 'withdrawal' | 'topup' | 'history';
 
 export default function DayClosingPage() {
+  const router = useRouter();
+  const params = useParams();
+  const propertyCode = params?.propertyCode as string | undefined;
+  const backUrl = propertyCode ? `/${propertyCode}/operations` : '/operations';
   const [tab, setTab] = useState<Tab>('current');
   const [shift, setShift] = useState<Shift | null>(null);
   const [history, setHistory] = useState<DayClosing[]>([]);
@@ -256,11 +262,21 @@ export default function DayClosingPage() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold section-heading tracking-tight">Day Closing</h1>
-          <p className="text-xs font-bold text-gray-400 dark:text-slate-400 tracking-widest mt-0.5">
-            Cash control · Shift management · Closing reports
-          </p>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => router.push(backUrl)}
+            className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white hover:border-pos-primary/40 transition-all cursor-pointer"
+            title="Back to Operations"
+          >
+            <ArrowLeft size={18} />
+          </button>
+          <div>
+            <h1 className="text-2xl font-bold section-heading tracking-tight">Day Closing</h1>
+            <p className="text-xs font-bold text-gray-400 dark:text-slate-400 tracking-widest mt-0.5">
+              Cash control · Shift management · Closing reports
+            </p>
+          </div>
         </div>
         {!shift && !loading && (
           <Button

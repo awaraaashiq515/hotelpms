@@ -116,11 +116,13 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({ children, sessio
   const navBar = isOperationsPage
     ? null
     : isHotelAdminRoute || (!isPos) ? <DashboardAdminTopNavbar /> : <TopNavbar />;
-  const sideBar = isHotelAdminRoute
-    ? <HotelAdminSidebar />
-    : isPos
-      ? <Sidebar />
-      : <DashboardAdminSidebar />;
+  const sideBar = isOperationsPage
+    ? null
+    : isHotelAdminRoute
+      ? <HotelAdminSidebar />
+      : isPos
+        ? <Sidebar />
+        : <DashboardAdminSidebar />;
 
   return (
     <div

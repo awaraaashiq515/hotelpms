@@ -672,7 +672,13 @@ export async function proxy(request: NextRequest) {
           const requiredPerm = pathPermissionMap[matchedPath]
 
           // Special bypass for POSSYSTEM role for standard POS modules
-          const isStandardPosPath = ['/payments', '/invoices', '/billing', '/kots', '/inventory', '/products', '/categories', '/settings', '/pos/gst-filing', '/pos/gst-settings'].some(
+          const isStandardPosPath = [
+            '/payments', '/invoices', '/billing', '/kots', '/inventory',
+            '/products', '/categories', '/settings', '/pos/gst-filing', '/pos/gst-settings',
+            '/operations/tables', '/operations/occupancy', '/day-closing',
+            '/kitchen-display', '/bar-display', '/table-reservations', '/pos-staff',
+            '/reports', '/drivers', '/expenses', '/accounts', '/manage-users', '/manage-roles',
+          ].some(
             p => strippedPathname.startsWith(p)
           )
           const shouldBypass = role === 'POSSYSTEM' && isStandardPosPath

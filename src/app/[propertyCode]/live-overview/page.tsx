@@ -8,7 +8,7 @@ import {
   Bike, ParkingSquare, Users, UserX, RefreshCw,
   IndianRupee, TrendingUp, Flame, CircleAlert,
   UtensilsCrossed, ShoppingBag, Zap, CheckCircle2,
-  AlertTriangle, Timer, Coffee, Star, ArrowUp,
+  AlertTriangle, Timer, Coffee, Star, ArrowUp, ArrowLeft,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -285,21 +285,31 @@ export default function LiveOverviewPage() {
         {/* HEADER                                                           */}
         {/* ══════════════════════════════════════════════════════════════════ */}
         <div className="flex items-center justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-3">
-              {/* Live pill */}
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full" style={{ background: 'rgba(251,146,60,0.1)', border: '1px solid rgba(251,146,60,0.2)' }}>
-                <span className="w-2 h-2 rounded-full bg-orange-400 animate-pulse" style={{ boxShadow: '0 0 8px rgba(251,146,60,0.8)' }} />
-                <span className="text-[9px] font-black text-orange-400 uppercase tracking-[0.3em]">Live</span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => router.push(propertyCode ? `/${propertyCode}/operations` : '/operations')}
+              className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-700/80 text-slate-300 hover:text-white hover:border-orange-500/50 transition-all cursor-pointer"
+              title="Back to Operations"
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <div className="space-y-1">
+              <div className="flex items-center gap-3">
+                {/* Live pill */}
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full" style={{ background: 'rgba(251,146,60,0.1)', border: '1px solid rgba(251,146,60,0.2)' }}>
+                  <span className="w-2 h-2 rounded-full bg-orange-400 animate-pulse" style={{ boxShadow: '0 0 8px rgba(251,146,60,0.8)' }} />
+                  <span className="text-[9px] font-black text-orange-400 uppercase tracking-[0.3em]">Live</span>
+                </div>
+                {/* Clock */}
+                <span className="text-[13px] font-black text-slate-400 tabular-nums">{currentTime}</span>
               </div>
-              {/* Clock */}
-              <span className="text-[13px] font-black text-slate-400 tabular-nums">{currentTime}</span>
+              <h1 className="text-2xl font-black tracking-tight leading-none">
+                <span style={{ background: 'linear-gradient(135deg, #fff 30%, #fb923c 80%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+                  POS Live Overview
+                </span>
+              </h1>
             </div>
-            <h1 className="text-2xl font-black tracking-tight leading-none">
-              <span style={{ background: 'linear-gradient(135deg, #fff 30%, #fb923c 80%)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-                POS Live Overview
-              </span>
-            </h1>
           </div>
 
           <div className="flex items-center gap-2">
