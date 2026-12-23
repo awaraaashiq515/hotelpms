@@ -220,7 +220,7 @@ export async function createPropertyBackup(
   const property = await prisma.property.findUnique({ where: { id: propertyId } }) as any;
   if (!property) return { success: false, propertyCode: '', error: 'Property not found' };
   const code = safeCode(property.code);
-  const stamp = startedAt.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const stamp = startedAt.toISOString().replace(/[:.]/g, '-').slice(0, 23); // with milliseconds: two backups in one second must not share a folder
   const name = `backup-${stamp}-${type === 'AUTO' ? 'auto' : 'manual'}`;
   const { dateStr, timeStr } = istParts(startedAt);
   const selectedModules = options?.modules?.length ? options.modules : ['all'];

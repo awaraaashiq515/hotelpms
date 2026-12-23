@@ -1445,5 +1445,17 @@
     "tests": [
       "tests/integration/audit-2026-12-22-backup.spec.ts"
     ]
+  },
+  {
+    "id": "AUD-BAK-04",
+    "severity": "High",
+    "module": "Backup and restore",
+    "title": "A safety copy taken in the same second does not overwrite the backup being restored",
+    "whatHappensNow": "Failed on commit 0e87335 (audit of 22 December 2026); fixed on branch audit/2026-12-22-fixes.",
+    "fixNeeded": "Fixed. The listed test must keep passing.",
+    "wp": "AUDIT-2026-12-22",
+    "tests": [
+      "tests/integration/audit-2026-12-22-backup.spec.ts"
+    ]
   }
 ]

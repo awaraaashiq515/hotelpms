@@ -25,6 +25,15 @@ describe('[AUD-BAK] backup and restore', () => {
     expect(JSON.parse(file).data.User).toHaveLength(5);
   });
 
+  it('[AUD-BAK-04] a safety copy taken in the same second does not overwrite the backup being restored', async () => {
+    const first = await createPropertyBackup(A.prop, 'MANUAL', { storageLocation: 'server' });
+    await prisma.guest.update({ where: { id: A.guests[10] }, data: { firstName: 'Damaged' } });
+    const safety = await createPropertyBackup(A.prop, 'MANUAL', { storageLocation: 'server' });
+    expect(safety.backupName).not.toBe(first.backupName);
+    await restorePropertyBackup(A.prop, { backupName: first.backupName });
+    expect((await prisma.guest.findUnique({ where: { id: A.guests[10] } }))?.firstName).not.toBe('Damaged');
+  });
+
   it('[AUD-BAK-02] an uploaded file cannot touch another hotel or raise anyone to platform admin', async () => {
     const guest = (await prisma.guest.findUnique({ where: { id: B.guests[0] } }))!;
     await upload({ Guest: [{ ...guest, firstName: 'TAKEN' }] });
