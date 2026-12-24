@@ -4,7 +4,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Search, ReceiptText, IndianRupee, TrendingUp,
   Calculator, ChevronDown, ChevronUp, Calendar,
-  Filter, Package, User, Truck, Hash, Clock
+  Filter, Package, User, Truck, Hash, Clock,
+  BedDouble, LayoutGrid, ShoppingBag, RefreshCw,
+  CheckCircle2, CreditCard, X
 } from 'lucide-react';
 import { PageHeader } from '@/components/shared/page-header';
 import { useToast } from '@/components/ui/Toast';
@@ -22,6 +24,9 @@ interface Bill {
   orderNo: string;
   orderType: string;
   tableNo?: string;
+  roomId?: string;
+  roomNumber?: string;
+  folioId?: string | null;
   status: string;
   subtotal: number;
   discountAmount: number;
@@ -31,6 +36,7 @@ interface Bill {
   items: OrderItem[];
   staffMember?: { id: string; name: string };
   driver?: { id: string; name: string };
+  guest?: { id: string; firstName?: string; lastName?: string; mobile?: string };
   deliveryCustomerName?: string;
   deliveryPhone?: string;
   deliveryAddress?: string;
@@ -71,8 +77,150 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState(initialSearch);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [datePreset, setDatePreset] = useState<DatePreset>('today');
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
   const [customDate, setCustomDate] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'ALL' | 'ROOM_SERVICE' | 'DINE_IN' | 'TAKEAWAY' | 'DELIVERY'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'KITCHEN' | 'READY' | 'SERVED' | 'SETTLED'>('ALL');
+
+  // Action states
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [settleModalOrder, setSettleModalOrder] = useState<Bill | null>(null);
+  const [settleOption, setSettleOption] = useState<'PAY_NOW' | 'ROOM_BILL'>('PAY_NOW');
+  const [settleMethod, setSettleMethod] = useState<'CASH' | 'UPI' | 'CARD'>('CASH');
+  const [occupiedRooms, setOccupiedRooms] = useState<any[]>([]);
+  const [selectedBookingId, setSelectedBookingId] = useState<string>('');
+  const [loadingRooms, setLoadingRooms] = useState(false);
+  const [matchedRoomCheckedIn, setMatchedRoomCheckedIn] = useState<boolean>(true);
+
+  const handleCompleteOrder = async (order: Bill) => {
+    setActionLoadingId(order.id);
+    try {
+      const res = await fetch(`/api/pos-orders/${order.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'COMPLETED' }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success !== false) {
+        showToast(`Order #${order.orderNo} marked as completed`, 'success');
+        fetchBills();
+      } else {
+        showToast(json.message || 'Failed to complete order', 'error');
+      }
+    } catch {
+      showToast('Failed to complete order', 'error');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const openOrderSettlement = (order: Bill) => {
+    setSettleModalOrder(order);
+    setSettleMethod('CASH');
+    setSettleOption('PAY_NOW');
+    setSelectedBookingId('');
+    setMatchedRoomCheckedIn(true);
+
+    setLoadingRooms(true);
+    fetch('/api/hotel/bookings')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && Array.isArray(d.data)) {
+          const active = d.data.filter((b: any) => b.status === 'CHECKED_IN' && b.rooms?.[0]?.room);
+          setOccupiedRooms(active);
+          if (isRoomOrder(order)) {
+            const targetRoomNo = extractRoomNo(order).toLowerCase();
+            const match = active.find(
+              (b: any) =>
+                String(b.rooms?.[0]?.room?.roomNumber || '').toLowerCase() === targetRoomNo ||
+                String(b.rooms?.[0]?.room?.id || '').toLowerCase() === targetRoomNo
+            );
+            if (match) {
+              setSelectedBookingId(match.id);
+              setMatchedRoomCheckedIn(true);
+            } else {
+              setMatchedRoomCheckedIn(false);
+              setSettleOption('PAY_NOW');
+            }
+          } else {
+            // Table / Takeaway / Delivery order: allow attaching to any checked-in room if available
+            setMatchedRoomCheckedIn(active.length > 0);
+          }
+        } else {
+          setOccupiedRooms([]);
+          setMatchedRoomCheckedIn(false);
+        }
+      })
+      .catch(() => {
+        setOccupiedRooms([]);
+        setMatchedRoomCheckedIn(false);
+      })
+      .finally(() => setLoadingRooms(false));
+  };
+
+  const handleConfirmSettlement = async () => {
+    if (!settleModalOrder) return;
+    setActionLoadingId(settleModalOrder.id);
+    try {
+      if (settleOption === 'ROOM_BILL') {
+        const booking = occupiedRooms.find((b) => b.id === selectedBookingId);
+        const roomNumber = booking?.rooms?.[0]?.room?.roomNumber || settleModalOrder.roomNumber;
+        let folioId = booking?.folios?.[0]?.id;
+
+        if (!folioId && roomNumber) {
+          const lookupRes = await fetch(`/api/hotel/post-to-room?roomNumber=${encodeURIComponent(roomNumber)}`);
+          const lookupJson = await lookupRes.json();
+          if (lookupJson.success && lookupJson.data?.folioId) {
+            folioId = lookupJson.data.folioId;
+          }
+        }
+        if (!folioId) {
+          showToast('Please select an occupied room with an open bill', 'error');
+          return;
+        }
+
+        const res = await fetch('/api/hotel/folios/link-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            folioId,
+            posOrderId: settleModalOrder.id,
+            roomId: booking?.rooms?.[0]?.room?.id || undefined,
+            alreadyPaid: false,
+          }),
+        });
+        const json = await res.json();
+        if (res.ok && json.success !== false) {
+          showToast(`Order #${settleModalOrder.orderNo} added to Room ${roomNumber} bill`, 'success');
+          setSettleModalOrder(null);
+          fetchBills();
+        } else {
+          showToast(json.message || 'Failed to add to room bill', 'error');
+        }
+      } else {
+        const res = await fetch('/api/pos-orders/counter-settle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderId: settleModalOrder.id,
+            paymentMethod: settleMethod,
+          }),
+        });
+        const json = await res.json();
+        if (res.ok && json.success !== false) {
+          showToast(`Order #${settleModalOrder.orderNo} settled via ${settleMethod}`, 'success');
+          setSettleModalOrder(null);
+          fetchBills();
+        } else {
+          showToast(json.message || 'Failed to settle order', 'error');
+        }
+      }
+    } catch {
+      showToast('Failed to process settlement', 'error');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
 
   // Auto-fill from URL on mount or param change
   useEffect(() => {
@@ -88,25 +236,29 @@ export default function OrdersPage() {
     try {
       let url = '/api/bills';
       const params = new URLSearchParams();
+      params.set('includeAllStatuses', 'true');
+      params.set('scope', 'org');
+
+      const toLocalYMD = (d: Date) => d.toLocaleDateString('en-CA');
 
       if (datePreset === 'today') {
-        params.set('date', new Date().toISOString().split('T')[0]);
+        params.set('date', toLocalYMD(new Date()));
       } else if (datePreset === 'yesterday') {
         const y = new Date();
         y.setDate(y.getDate() - 1);
-        params.set('date', y.toISOString().split('T')[0]);
+        params.set('date', toLocalYMD(y));
       } else if (datePreset === 'week') {
         const end = new Date();
         const start = new Date();
         start.setDate(start.getDate() - 7);
-        params.set('startDate', start.toISOString().split('T')[0]);
-        params.set('endDate', end.toISOString().split('T')[0]);
+        params.set('startDate', toLocalYMD(start));
+        params.set('endDate', toLocalYMD(end));
       } else if (datePreset === 'month') {
         const end = new Date();
         const start = new Date();
         start.setDate(start.getDate() - 30);
-        params.set('startDate', start.toISOString().split('T')[0]);
-        params.set('endDate', end.toISOString().split('T')[0]);
+        params.set('startDate', toLocalYMD(start));
+        params.set('endDate', toLocalYMD(end));
       } else if (datePreset === 'custom' && customDate) {
         params.set('date', customDate);
       }
@@ -119,9 +271,12 @@ export default function OrdersPage() {
       if (json.success) {
         setBills(json.data.orders || []);
         setSummary(json.data.summary || null);
+      } else {
+        showToast(json.message || 'Failed to load orders', 'error');
       }
     } catch (err) {
       console.error('Failed to fetch bills:', err);
+      showToast('Failed to load orders', 'error');
     } finally {
       setLoading(false);
     }
@@ -129,19 +284,77 @@ export default function OrdersPage() {
 
   useEffect(() => {
     fetchBills();
+    const interval = setInterval(() => {
+      fetchBills();
+    }, 15000);
+    return () => clearInterval(interval);
   }, [datePreset, customDate]);
 
+  const isRoomOrder = (b: Bill) =>
+    b.orderType === 'ROOM_SERVICE' ||
+    Boolean(b.roomId || b.roomNumber) ||
+    (b.tableNo || '').toLowerCase().startsWith('room');
+  const isSettledStatus = (s: string) => ['SETTLED', 'COMPLETED', 'PAID'].includes(s);
+  const extractRoomNo = (b: Bill) =>
+    String(b.roomNumber || b.roomId || b.tableNo || '')
+      .replace(/^room\s*/i, '')
+      .trim();
+
   const filteredBills = useMemo(() => {
-    if (!search) return bills;
-    const q = search.toLowerCase();
-    return bills.filter(
-      (b) =>
+    return bills.filter((b) => {
+      if (typeFilter === 'ROOM_SERVICE') {
+        if (!isRoomOrder(b)) return false;
+      } else if (typeFilter !== 'ALL') {
+        if (b.orderType !== typeFilter) return false;
+      }
+
+      if (statusFilter === 'ACTIVE') {
+        if (isSettledStatus(b.status) || b.status === 'CANCELLED') return false;
+      } else if (statusFilter === 'KITCHEN') {
+        if (!['OPEN', 'PENDING', 'PLACED', 'ACCEPTED', 'IN_KITCHEN', 'KOT_RUNNING', 'PREPARING'].includes(b.status)) return false;
+      } else if (statusFilter === 'READY') {
+        if (!['READY', 'READY_TO_SERVE'].includes(b.status)) return false;
+      } else if (statusFilter === 'SERVED') {
+        if (!['SERVED', 'BILL_PRINTED'].includes(b.status)) return false;
+      } else if (statusFilter === 'SETTLED') {
+        if (!isSettledStatus(b.status)) return false;
+      }
+
+      if (!search) return true;
+      const q = search.toLowerCase();
+      return (
         b.orderNo.toLowerCase().includes(q) ||
         b.tableNo?.toLowerCase().includes(q) ||
+        b.roomNumber?.toLowerCase().includes(q) ||
+        b.roomId?.toLowerCase().includes(q) ||
         b.staffMember?.name?.toLowerCase().includes(q) ||
-        b.driver?.name?.toLowerCase().includes(q)
-    );
-  }, [bills, search]);
+        b.driver?.name?.toLowerCase().includes(q) ||
+        b.guest?.firstName?.toLowerCase().includes(q) ||
+        b.guest?.lastName?.toLowerCase().includes(q) ||
+        b.deliveryCustomerName?.toLowerCase().includes(q)
+      );
+    });
+  }, [bills, search, typeFilter, statusFilter]);
+
+  const orderCounts = useMemo(() => {
+    const room = bills.filter(isRoomOrder);
+    const dineIn = bills.filter((b) => b.orderType === 'DINE_IN' && !isRoomOrder(b));
+    const takeaway = bills.filter((b) => b.orderType === 'TAKEAWAY');
+    const delivery = bills.filter((b) => b.orderType === 'DELIVERY');
+    const active = bills.filter((b) => !isSettledStatus(b.status) && b.status !== 'CANCELLED');
+    return {
+      all: bills.length,
+      active: active.length,
+      room: room.length,
+      roomActive: room.filter((b) => !isSettledStatus(b.status) && b.status !== 'CANCELLED').length,
+      dineIn: dineIn.length,
+      dineInActive: dineIn.filter((b) => !isSettledStatus(b.status) && b.status !== 'CANCELLED').length,
+      takeaway: takeaway.length,
+      takeawayActive: takeaway.filter((b) => !isSettledStatus(b.status) && b.status !== 'CANCELLED').length,
+      delivery: delivery.length,
+      deliveryActive: delivery.filter((b) => !isSettledStatus(b.status) && b.status !== 'CANCELLED').length,
+    };
+  }, [bills]);
 
   // Compute filtered totals
   const filteredTotal = useMemo(() => {
@@ -194,29 +407,62 @@ export default function OrdersPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Orders Control"
-        subtitle="Live tracking and management of all active orders"
-        showBack
-        backUrl="/operations"
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PageHeader
+          title="Orders Control"
+          subtitle={`All Room, Table & Takeaway orders · Revenue ₹${(summary?.totalGrand || 0).toFixed(0)}`}
+          showBack
+          backUrl="/operations"
+        />
+        <button
+          type="button"
+          onClick={fetchBills}
+          disabled={loading}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-xs font-bold text-gray-700 dark:text-slate-200 hover:border-pos-primary/50 transition-all cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          <span>Refresh</span>
+        </button>
+      </div>
 
-      {/* ── Summary Cards ──────────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {summaryCards.map((card) => (
-          <div
-            key={card.label}
-            className="bg-white dark:bg-slate-900 rounded-2xl border border-gray-100 dark:border-slate-800 p-5 shadow-sm hover:shadow-md transition-all group"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className={`w-10 h-10 rounded-xl ${card.bg} dark:bg-slate-800 flex items-center justify-center ${card.text} group-hover:scale-110 transition-transform`}>
-                <card.icon size={18} />
+      {/* ── Order Type Breakdown Cards (Click to Filter) ──── */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        {[
+          { key: 'ALL', label: 'All Orders', count: orderCounts.all, activeCount: orderCounts.active, icon: ReceiptText, cls: 'text-pos-primary bg-pos-primary/10 border-pos-primary/30' },
+          { key: 'ROOM_SERVICE', label: 'Room Orders', count: orderCounts.room, activeCount: orderCounts.roomActive, icon: BedDouble, cls: 'text-indigo-500 bg-indigo-500/10 border-indigo-500/30' },
+          { key: 'DINE_IN', label: 'Table (Dine-In)', count: orderCounts.dineIn, activeCount: orderCounts.dineInActive, icon: LayoutGrid, cls: 'text-orange-500 bg-orange-500/10 border-orange-500/30' },
+          { key: 'TAKEAWAY', label: 'Takeaway', count: orderCounts.takeaway, activeCount: orderCounts.takeawayActive, icon: ShoppingBag, cls: 'text-amber-500 bg-amber-500/10 border-amber-500/30' },
+          { key: 'DELIVERY', label: 'Delivery', count: orderCounts.delivery, activeCount: orderCounts.deliveryActive, icon: Truck, cls: 'text-rose-500 bg-rose-500/10 border-rose-500/30' },
+        ].map((card) => {
+          const isSelected = typeFilter === card.key;
+          return (
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => setTypeFilter(card.key as any)}
+              className={`text-left rounded-2xl border p-4 transition-all cursor-pointer ${
+                isSelected
+                  ? 'bg-white dark:bg-slate-900 border-pos-primary shadow-md ring-2 ring-pos-primary/20'
+                  : 'bg-white dark:bg-slate-900 border-gray-100 dark:border-slate-800 hover:border-gray-300 dark:hover:border-slate-700'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <div className={`w-9 h-9 rounded-xl border flex items-center justify-center ${card.cls}`}>
+                  <card.icon size={16} />
+                </div>
+                {card.activeCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                    {card.activeCount} Live
+                  </span>
+                )}
               </div>
-            </div>
-            <p className="text-xl font-bold text-gray-900 dark:text-white tracking-tight">{card.value}</p>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-slate-500 mt-1">{card.label}</p>
-          </div>
-        ))}
+              <p className="text-xl font-black text-gray-900 dark:text-white">{card.count}</p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-slate-500 mt-0.5">
+                {card.label}
+              </p>
+            </button>
+          );
+        })}
       </div>
 
       {/* ── Filters Bar ────────────────────────────────────── */}
@@ -227,11 +473,59 @@ export default function OrdersPage() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-500" size={16} />
             <input
               type="text"
-              placeholder="Search by order no, table, staff..."
+              placeholder="Search order no, room, table, staff..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-10 pr-4 py-2.5 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl text-xs w-full focus:ring-2 focus:ring-pos-primary/20 transition-all font-medium text-gray-900 dark:text-white outline-none"
             />
+          </div>
+
+          {/* Order Type Filter Tabs */}
+          <div className="flex flex-wrap bg-gray-100 dark:bg-slate-800 p-1 rounded-xl gap-1">
+            {[
+              { key: 'ALL', label: 'All' },
+              { key: 'ROOM_SERVICE', label: 'Room Orders' },
+              { key: 'DINE_IN', label: 'Table (Dine-In)' },
+              { key: 'TAKEAWAY', label: 'Takeaway' },
+              { key: 'DELIVERY', label: 'Delivery' },
+            ].map((t) => (
+              <button
+                key={t.key}
+                onClick={() => setTypeFilter(t.key as any)}
+                className={`px-3 py-1.5 text-[10px] font-bold rounded-lg transition-all cursor-pointer ${
+                  typeFilter === t.key
+                    ? 'bg-white dark:bg-slate-700 text-pos-primary shadow-sm'
+                    : 'text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Status Filter Tabs */}
+          <div className="flex flex-wrap bg-gray-100 dark:bg-slate-800 p-1 rounded-xl gap-1">
+            {[
+              { key: 'ALL', label: 'All Status' },
+              { key: 'ACTIVE', label: 'Running' },
+              { key: 'KITCHEN', label: 'In Kitchen' },
+              { key: 'READY', label: 'Ready' },
+              { key: 'SERVED', label: 'Served' },
+              { key: 'SETTLED', label: 'Settled' },
+            ].map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => setStatusFilter(s.key as any)}
+                className={`px-3 py-1.5 text-[10px] font-bold rounded-lg transition-all cursor-pointer ${
+                  statusFilter === s.key
+                    ? 'bg-white dark:bg-slate-700 text-pos-primary shadow-sm'
+                    : 'text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
           </div>
 
           {/* Date Presets */}
@@ -271,19 +565,21 @@ export default function OrdersPage() {
                 <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-slate-400">Bill No</th>
                 <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-slate-400">Date & Time</th>
                 <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-slate-400">Type</th>
-                <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-slate-400">Table</th>
+                <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-slate-400">Room / Table</th>
+                <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-slate-400">Status</th>
                 <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-slate-400">Items</th>
                 <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-slate-400">Staff</th>
                 <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-slate-400 text-right">Subtotal</th>
                 <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-slate-400 text-right">Tax</th>
                 <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-slate-400 text-right">Grand Total</th>
+                <th className="px-5 py-4 text-[10px] font-bold uppercase tracking-widest text-gray-500 dark:text-slate-400 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
               {loading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i} className="animate-pulse">
-                    {Array.from({ length: 10 }).map((_, j) => (
+                    {Array.from({ length: 12 }).map((_, j) => (
                       <td key={j} className="px-5 py-5">
                         <div className="h-4 bg-gray-100 dark:bg-slate-800 rounded w-full"></div>
                       </td>
@@ -292,7 +588,7 @@ export default function OrdersPage() {
                 ))
               ) : filteredBills.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-6 py-20 text-center">
+                  <td colSpan={12} className="px-6 py-20 text-center">
                     <div className="flex flex-col items-center gap-3 text-gray-300 dark:text-slate-700">
                       <ReceiptText size={48} />
                       <p className="text-xs font-bold uppercase tracking-widest">No bills found</p>
@@ -344,7 +640,36 @@ export default function OrdersPage() {
                         </span>
                       </td>
                       <td className="px-5 py-4">
-                        <span className="text-xs font-bold text-gray-700 dark:text-slate-300">{bill.tableNo || '—'}</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {(bill.roomNumber || bill.roomId || (bill.tableNo || '').toLowerCase().startsWith('room')) && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-indigo-500/15 text-indigo-500 dark:text-indigo-300 border border-indigo-500/30">
+                              Room {extractRoomNo(bill)}
+                            </span>
+                          )}
+                          {bill.tableNo && !(bill.tableNo || '').toLowerCase().startsWith('room') && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-pos-primary/10 text-pos-primary">
+                              Table {bill.tableNo}
+                            </span>
+                          )}
+                          {!bill.roomNumber && !bill.roomId && !bill.tableNo && (
+                            bill.orderType === 'TAKEAWAY' ? (
+                              <span className="text-xs font-bold text-amber-600 dark:text-amber-400">Takeaway Counter</span>
+                            ) : (
+                              <span className="text-xs font-bold text-gray-500 dark:text-slate-400">—</span>
+                            )
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-5 py-4">
+                        <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
+                          ['SETTLED', 'COMPLETED', 'PAID'].includes(bill.status)
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            : bill.status === 'CANCELLED'
+                            ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                            : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                        }`}>
+                          {bill.status.replace(/_/g, ' ')}
+                        </span>
                       </td>
                       <td className="px-5 py-4">
                         <span className="text-xs font-bold text-gray-800 dark:text-slate-200 bg-gray-100 dark:bg-slate-800 px-2 py-1 rounded-md">
@@ -377,12 +702,51 @@ export default function OrdersPage() {
                       <td className="px-5 py-4 text-right">
                         <span className="text-sm font-bold text-gray-900 dark:text-white">₹{bill.grandTotal.toFixed(2)}</span>
                       </td>
+                      <td className="px-5 py-4 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                          {bill.folioId && (
+                            <span className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                              isSettledStatus(bill.status)
+                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30'
+                                : 'bg-indigo-500/15 text-indigo-500 dark:text-indigo-300 border-indigo-500/30'
+                            }`}>
+                              {isSettledStatus(bill.status) ? 'Room Bill (Paid)' : 'On Room Bill'}
+                            </span>
+                          )}
+                          {!isSettledStatus(bill.status) && bill.status !== 'CANCELLED' && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={actionLoadingId === bill.id}
+                                onClick={() => handleCompleteOrder(bill)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 border border-emerald-500/30 transition-all cursor-pointer disabled:opacity-50"
+                                title="Mark Order Complete"
+                              >
+                                <CheckCircle2 size={12} />
+                                <span>Complete</span>
+                              </button>
+                              {!bill.folioId && (
+                                <button
+                                  type="button"
+                                  disabled={actionLoadingId === bill.id}
+                                  onClick={() => openOrderSettlement(bill)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-pos-primary/15 text-pos-primary hover:bg-pos-primary/25 border border-pos-primary/30 transition-all cursor-pointer disabled:opacity-50"
+                                  title="Order Settlement"
+                                >
+                                  <CreditCard size={12} />
+                                  <span>Settle</span>
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </td>
                     </tr>
 
                     {/* Expanded Items Row */}
                     {expandedId === bill.id && (
                       <tr className="bg-gray-50/60 dark:bg-slate-900/50">
-                        <td colSpan={10} className="px-8 py-4">
+                        <td colSpan={12} className="px-8 py-4">
                           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             {/* Items Table */}
                             <div className="md:col-span-2 bg-white dark:bg-slate-900 rounded-xl border border-gray-100 dark:border-slate-800 shadow-sm overflow-hidden">
@@ -605,7 +969,7 @@ export default function OrdersPage() {
             {!loading && filteredBills.length > 0 && (
               <tfoot>
                 <tr className="bg-gray-900 dark:bg-black text-white">
-                  <td colSpan={7} className="px-5 py-4">
+                  <td colSpan={8} className="px-5 py-4">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center">
                         <Calculator size={14} />
@@ -637,6 +1001,125 @@ export default function OrdersPage() {
           </table>
         </div>
       </div>
+      {/* ── Order Settlement Modal ── */}
+      {settleModalOrder && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setSettleModalOrder(null)}>
+          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 p-5 shadow-2xl space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-black text-gray-900 dark:text-white">Order Settlement</h3>
+                <p className="text-xs text-gray-500 dark:text-slate-400">
+                  Order #{settleModalOrder.orderNo} · Total: ₹{settleModalOrder.grandTotal.toFixed(2)}
+                </p>
+              </div>
+              <button type="button" onClick={() => setSettleModalOrder(null)} className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-white cursor-pointer">
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Pay Now vs Add to Room Bill (for Room orders OR Table/Takeaway orders when checked-in rooms exist) */}
+            {loadingRooms ? (
+              <p className="text-xs text-gray-500 dark:text-slate-400">Checking room check-in status...</p>
+            ) : matchedRoomCheckedIn ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSettleOption('PAY_NOW')}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    settleOption === 'PAY_NOW'
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                      : 'bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700'
+                  }`}
+                >
+                  Pay Now
+                  <span className="block text-[10px] font-normal opacity-80">Settle Food Bill</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSettleOption('ROOM_BILL')}
+                  className={`py-2.5 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    settleOption === 'ROOM_BILL'
+                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                      : 'bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700'
+                  }`}
+                >
+                  Add to Room Bill
+                  <span className="block text-[10px] font-normal opacity-80">Pay at Checkout</span>
+                </button>
+              </div>
+            ) : isRoomOrder(settleModalOrder) ? (
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 font-semibold">
+                Room {extractRoomNo(settleModalOrder) || ''} is not checked in. This order cannot be added to a room bill — please settle payment directly below.
+              </div>
+            ) : null}
+
+            {settleOption === 'PAY_NOW' ? (
+              <div className="space-y-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 block">
+                  Select Payment Method
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['CASH', 'UPI', 'CARD'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setSettleMethod(m)}
+                      className={`py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                        settleMethod === m
+                          ? 'bg-pos-primary text-white border-pos-primary shadow-md'
+                          : 'bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 block">
+                  Select Checked-In Room
+                </span>
+                {loadingRooms ? (
+                  <p className="text-xs text-gray-500 py-3">Loading occupied rooms...</p>
+                ) : occupiedRooms.length === 0 ? (
+                  <p className="text-xs text-rose-500 py-3">No checked-in rooms found.</p>
+                ) : (
+                  <select
+                    value={selectedBookingId}
+                    onChange={(e) => setSelectedBookingId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-xs font-bold text-gray-900 dark:text-white outline-none"
+                  >
+                    <option value="">-- Choose Room --</option>
+                    {occupiedRooms.map((b) => {
+                      const rNo = b.rooms?.[0]?.room?.roomNumber || 'Room';
+                      const gName = `${b.guest?.firstName || ''} ${b.guest?.lastName || ''}`.trim() || 'Guest';
+                      return (
+                        <option key={b.id} value={b.id}>
+                          Room {rNo} — {gName}
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={actionLoadingId === settleModalOrder.id || (settleOption === 'ROOM_BILL' && !selectedBookingId)}
+              onClick={handleConfirmSettlement}
+              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider transition-all cursor-pointer disabled:opacity-50"
+            >
+              {actionLoadingId === settleModalOrder.id
+                ? 'Processing...'
+                : settleOption === 'ROOM_BILL'
+                ? 'Send to Room Bill'
+                : `Confirm ${settleMethod} Settlement`}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

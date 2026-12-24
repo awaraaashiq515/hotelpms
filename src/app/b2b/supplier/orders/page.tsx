@@ -31,33 +31,107 @@ export default function SupplierOrdersPage() {
   const [currentSupplierId, setCurrentSupplierId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
+  const [editedItems, setEditedItems] = useState<Record<string, { quantity: string; unitPrice: string }>>({});
+  const [savingRates, setSavingRates] = useState(false);
 
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | null = null;
     const init = async () => {
       setMounted(true);
       const sessionRes = await fetch('/api/auth/session');
       const sessionData = await sessionRes.json();
       if (sessionData.authenticated && sessionData.user.supplierId) {
-        setCurrentSupplierId(sessionData.user.supplierId);
-        fetchOrders(sessionData.user.supplierId);
+        const sid = sessionData.user.supplierId;
+        setCurrentSupplierId(sid);
+        await fetchOrders(sid);
+        interval = setInterval(() => {
+          fetchOrders(sid, true);
+        }, 25000);
       } else {
         setLoading(false);
       }
     };
     init();
+    return () => { if (interval) clearInterval(interval); };
   }, []);
 
-  const fetchOrders = async (sid: string) => {
+  const playChime = () => {
+    try {
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.4);
+    } catch {}
+  };
+
+  const fetchOrders = async (sid: string, isPoll = false) => {
     try {
       const res = await fetch(`/api/b2b/orders?supplierId=${sid}`);
       const data = await res.json();
-      setOrders(data);
+      const list = Array.isArray(data) ? data : [];
+      setOrders((prev) => {
+        if (isPoll && list.length > prev.length) {
+          playChime();
+          toast.success(`${list.length - prev.length} New order(s) received!`);
+        }
+        return list;
+      });
       setLoading(false);
     } catch (error) {
       console.error('Error fetching supplier orders:', error);
       setLoading(false);
+    }
+  };
+
+  const selectOrder = (order: any) => {
+    setSelectedOrder(order);
+    const map: Record<string, { quantity: string; unitPrice: string }> = {};
+    (order.items || []).forEach((it: any) => {
+      map[it.id] = { quantity: String(it.quantity), unitPrice: String(it.unitPrice) };
+    });
+    setEditedItems(map);
+  };
+
+  const saveItemAdjustments = async () => {
+    if (!selectedOrder) return;
+    setSavingRates(true);
+    try {
+      const itemsPayload = (selectedOrder.items || []).map((it: any) => ({
+        id: it.id,
+        quantity: Number(editedItems[it.id]?.quantity ?? it.quantity),
+        unitPrice: Number(editedItems[it.id]?.unitPrice ?? it.unitPrice),
+      }));
+      const res = await fetch('/api/b2b/orders', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: selectedOrder.id,
+          items: itemsPayload,
+          note: 'Supplier adjusted item rates/quantities',
+        }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        toast.success(`Updated order total to ₹${updated.totalAmount}`);
+        selectOrder(updated);
+        if (currentSupplierId) fetchOrders(currentSupplierId);
+      } else {
+        toast.error('Failed to update rates/quantities');
+      }
+    } catch {
+      toast.error('Error updating items');
+    } finally {
+      setSavingRates(false);
     }
   };
 
@@ -156,7 +230,7 @@ export default function SupplierOrdersPage() {
                  <Card 
                    key={order.id} 
                    className={`p-5 cursor-pointer transition-all relative overflow-hidden group border-slate-100 dark:border-slate-900 hover:border-emerald-500/30 ${selectedOrder?.id === order.id ? 'ring-2 ring-emerald-500 shadow-xl shadow-emerald-500/5' : 'bg-white dark:bg-slate-950'}`}
-                   onClick={() => setSelectedOrder(order)}
+                   onClick={() => selectOrder(order)}
                  >
                     <div className="flex items-center justify-between">
                        <div className="flex items-center gap-5">
@@ -232,26 +306,67 @@ export default function SupplierOrdersPage() {
                                 <p className="text-[10px] font-black text-slate-900 dark:text-white uppercase">{selectedOrder.items?.length} SKUs</p>
                              </div>
                              <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2 no-scrollbar">
-                                {selectedOrder.items?.map((item: any) => (
-                                   <div key={item.id} className="flex items-center justify-between p-3 bg-white dark:bg-slate-950 rounded-2xl border border-slate-50 dark:border-slate-800">
-                                      <div className="flex items-center gap-3">
-                                         <div className="w-9 h-9 rounded-xl bg-slate-50 dark:bg-slate-900 flex items-center justify-center text-[10px] font-black">{item.quantity}</div>
-                                         <div>
-                                            <p className="text-[11px] font-black uppercase">{item.product.name}</p>
-                                            <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tight">₹{item.unitPrice} / {item.product.unit}</p>
-                                         </div>
+                                {selectedOrder.items?.map((item: any) => {
+                                  const canEdit = selectedOrder.status === 'PENDING' || selectedOrder.status === 'ACCEPTED';
+                                  const curQty = editedItems[item.id]?.quantity ?? String(item.quantity);
+                                  const curRate = editedItems[item.id]?.unitPrice ?? String(item.unitPrice);
+                                  return (
+                                   <div key={item.id} className="p-3 bg-white dark:bg-slate-950 rounded-2xl border border-slate-50 dark:border-slate-800 space-y-2">
+                                      <div className="flex items-center justify-between">
+                                        <div>
+                                           <p className="text-[11px] font-black uppercase">{item.product.name}</p>
+                                           <p className="text-[9px] text-slate-400 font-bold uppercase tracking-tight">Unit: {item.product.unit}</p>
+                                        </div>
+                                        <p className="text-[11px] font-black">₹{(Number(curQty) * Number(curRate)).toLocaleString('en-IN')}</p>
                                       </div>
-                                      <p className="text-[11px] font-black">₹{item.totalPrice}</p>
+                                      {canEdit && (
+                                        <div className="grid grid-cols-2 gap-2">
+                                          <div>
+                                            <label className="text-[8px] font-black text-slate-400 uppercase">Qty</label>
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              step="0.5"
+                                              value={curQty}
+                                              onChange={(e) => setEditedItems((p) => ({ ...p, [item.id]: { ...p[item.id], quantity: e.target.value, unitPrice: curRate } }))}
+                                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
+                                            />
+                                          </div>
+                                          <div>
+                                            <label className="text-[8px] font-black text-slate-400 uppercase">Rate (₹)</label>
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              value={curRate}
+                                              onChange={(e) => setEditedItems((p) => ({ ...p, [item.id]: { ...p[item.id], quantity: curQty, unitPrice: e.target.value } }))}
+                                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold"
+                                            />
+                                          </div>
+                                        </div>
+                                      )}
                                    </div>
-                                ))}
+                                  );
+                                })}
                              </div>
+                             {(selectedOrder.status === 'PENDING' || selectedOrder.status === 'ACCEPTED') && (
+                               <Button
+                                 variant="outline"
+                                 disabled={savingRates}
+                                 onClick={saveItemAdjustments}
+                                 className="w-full mt-3 h-10 text-[10px] font-black uppercase tracking-widest rounded-xl border-indigo-200 text-indigo-600 hover:bg-indigo-50"
+                               >
+                                 {savingRates ? 'Saving...' : 'Save Qty / Rate Changes'}
+                               </Button>
+                             )}
                           </div>
 
                           <div className="pt-6 border-t border-slate-100 dark:border-slate-800 space-y-3">
                              <StatusActions order={selectedOrder} />
                              <div className="grid grid-cols-2 gap-3 mt-4">
-                                <Button variant="outline" className="h-12 text-[10px] font-black uppercase tracking-widest rounded-2xl gap-2"><Printer size={16} /> Invoice</Button>
-                                <Button variant="outline" className="h-12 text-[10px] font-black uppercase tracking-widest rounded-2xl text-rose-500 border-rose-100 hover:bg-rose-50">Cancel</Button>
+                                <Button variant="outline" onClick={() => window.open(`/po/${selectedOrder.id}`, '_blank')} className="h-12 text-[10px] font-black uppercase tracking-widest rounded-2xl gap-2"><Printer size={16} /> View PO / PDF</Button>
+                                {selectedOrder.status !== 'DELIVERED' && selectedOrder.status !== 'CANCELLED' && (
+                                  <Button variant="outline" onClick={() => updateStatus(selectedOrder.id, 'CANCELLED')} className="h-12 text-[10px] font-black uppercase tracking-widest rounded-2xl text-rose-500 border-rose-100 hover:bg-rose-50">Reject / Cancel</Button>
+                                )}
                              </div>
                           </div>
                        </div>

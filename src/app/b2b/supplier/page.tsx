@@ -43,9 +43,30 @@ import { toast } from 'sonner';
 export default function SupplierDashboard() {
   const [orders, setOrders] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
+  const [supplierProfile, setSupplierProfile] = useState<any>(null);
+  const [supplierId, setSupplierId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [mounted, setMounted] = useState(false);
   const [chartData, setChartData] = useState<any[]>([]);
+
+  const playOrderChime = () => {
+    try {
+      const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(1174.66, ctx.currentTime + 0.15);
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.45);
+    } catch {}
+  };
 
   useEffect(() => {
     const init = async () => {
@@ -53,6 +74,7 @@ export default function SupplierDashboard() {
       const sessionRes = await fetch('/api/auth/session');
       const sessionData = await sessionRes.json();
       if (sessionData.authenticated && sessionData.user.supplierId) {
+        setSupplierId(sessionData.user.supplierId);
         fetchData(sessionData.user.supplierId);
         
         // Setup simple polling for new orders (every 30 seconds)
@@ -69,17 +91,20 @@ export default function SupplierDashboard() {
 
   const fetchData = async (sid: string) => {
     try {
-      const [ordersRes, productsRes] = await Promise.all([
+      const [ordersRes, productsRes, profileRes] = await Promise.all([
         fetch(`/api/b2b/orders?supplierId=${sid}`),
-        fetch(`/api/b2b/products?supplierId=${sid}`)
+        fetch(`/api/b2b/products?supplierId=${sid}`),
+        fetch(`/api/b2b/suppliers?id=${sid}`)
       ]);
       
       const ordersData = await ordersRes.json();
       const productsData = await productsRes.json();
+      const profileData = await profileRes.json();
       
-      setOrders(ordersData);
-      setProducts(productsData);
-      prepareChartData(ordersData);
+      setOrders(Array.isArray(ordersData) ? ordersData : []);
+      setProducts(Array.isArray(productsData) ? productsData : []);
+      if (profileData && profileData.id) setSupplierProfile(profileData);
+      prepareChartData(Array.isArray(ordersData) ? ordersData : []);
       setLoading(false);
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
@@ -91,8 +116,9 @@ export default function SupplierDashboard() {
     try {
       const res = await fetch(`/api/b2b/orders?supplierId=${sid}`);
       const latestOrders = await res.json();
-      if (latestOrders.length > orders.length) {
+      if (Array.isArray(latestOrders) && latestOrders.length > orders.length) {
         const diff = latestOrders.length - orders.length;
+        playOrderChime();
         toast.success(`${diff} New order(s) received!`, {
           icon: <Bell className="text-emerald-500" />,
           duration: 5000
@@ -138,13 +164,64 @@ export default function SupplierDashboard() {
     .sort(([, a]: any, [, b]: any) => b - a)
     .slice(0, 3);
 
+  const toggleShopOpen = async () => {
+    if (!supplierProfile || !supplierId) return;
+    const nextOpen = !supplierProfile.isShopOpen;
+    try {
+      const res = await fetch('/api/b2b/suppliers', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: supplierId, isShopOpen: nextOpen }),
+      });
+      if (res.ok) {
+        setSupplierProfile({ ...supplierProfile, isShopOpen: nextOpen });
+        toast.success(nextOpen ? 'Shop is now OPEN for hotel orders' : 'Shop paused (Closed temporarily)');
+      }
+    } catch {
+      toast.error('Failed to update shop status');
+    }
+  };
+
   return (
     <div className="max-w-[1600px] mx-auto space-y-6 pb-12">
+      {supplierProfile && supplierProfile.approvalStatus !== 'APPROVED' && (
+        <div className={`p-4 rounded-2xl border flex items-start gap-3 ${
+          supplierProfile.approvalStatus === 'REJECTED'
+            ? 'bg-rose-500/10 border-rose-500/30 text-rose-500'
+            : 'bg-amber-500/10 border-amber-500/30 text-amber-500'
+        }`}>
+          <AlertTriangle size={20} className="shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-black uppercase tracking-wider">
+              {supplierProfile.approvalStatus === 'REJECTED'
+                ? 'Shop Registration Rejected by Super Admin'
+                : 'Shop Pending Super Admin Approval'}
+            </p>
+            <p className="text-xs opacity-90 mt-1">
+              {supplierProfile.approvalStatus === 'REJECTED'
+                ? (supplierProfile.rejectionReason || 'Please update your shop details and contact support.')
+                : 'You can add your shop profile and products right now. Your shop will go live in the Hotel Marketplace as soon as Super Admin approves it.'}
+            </p>
+          </div>
+        </div>
+      )}
+
       <PageHeader 
         title="DASHBOARD OVERVIEW" 
         description="Advanced business metrics and operational performance hub"
         actions={
           <div className="flex gap-2">
+             {supplierProfile && (
+               <Button
+                 variant={supplierProfile.isShopOpen ? 'primary' : 'outline'}
+                 onClick={toggleShopOpen}
+                 className={`gap-2 rounded-xl text-[10px] font-black uppercase h-10 px-4 ${
+                   supplierProfile.isShopOpen ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'text-rose-500 border-rose-500/40'
+                 }`}
+               >
+                 {supplierProfile.isShopOpen ? 'Shop Open' : 'Shop Paused'}
+               </Button>
+             )}
              <Button variant="outline" className="gap-2 rounded-xl text-[10px] font-black uppercase h-10 px-4">
                 <BarChart3 size={16} /> Reports
              </Button>

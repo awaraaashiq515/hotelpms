@@ -246,7 +246,7 @@ export async function PATCH(request: Request) {
     const __session = await getSession().catch(() => null);
     if (!__session) return NextResponse.json({ success: false, error: 'Unauthorized', message: 'Unauthorized' }, { status: 401 });
     const body = await request.json();
-    const { orderId, status, note, rating, comments } = body;
+    const { orderId, status, note, rating, reviewNote, comments, items, paymentStatus, paidAmount, paymentMode } = body;
 
     if (!orderId) {
       return NextResponse.json({ error: 'Order ID is required' }, { status: 400 });
@@ -259,27 +259,69 @@ export async function PATCH(request: Request) {
         where: { id: orderId },
         data: {
           rating: Number(rating),
-          comments: comments || null
+          reviewNote: reviewNote || comments || null,
+          ...(comments !== undefined ? { comments } : {}),
         }
       });
       return NextResponse.json(updatedOrder);
     }
 
-    if (!status) {
-      return NextResponse.json({ error: 'Status is required' }, { status: 400 });
+    // Handle payment status / khata update
+    if (paymentStatus !== undefined && !status && !items) {
+      const updatedOrder = await prisma.b2BOrder.update({
+        where: { id: orderId },
+        data: {
+          paymentStatus,
+          ...(paidAmount !== undefined ? { paidAmount: Number(paidAmount) || 0 } : {}),
+          ...(paymentMode !== undefined ? { paymentMode } : {}),
+        },
+      });
+      return NextResponse.json(updatedOrder);
+    }
+
+    if (!status && (!Array.isArray(items) || items.length === 0)) {
+      return NextResponse.json({ error: 'Status or item updates required' }, { status: 400 });
     }
 
     const updatedOrder = await prisma.$transaction(async (tx: any) => {
+      let recalculatedTotal: number | undefined = undefined;
+
+      if (Array.isArray(items) && items.length > 0) {
+        for (const itemUpdate of items) {
+          if (!itemUpdate.id) continue;
+          const qty = Math.max(0, Number(itemUpdate.quantity) || 0);
+          const rate = Math.max(0, Number(itemUpdate.unitPrice) || 0);
+          await tx.b2BOrderItem.update({
+            where: { id: itemUpdate.id },
+            data: {
+              quantity: qty,
+              unitPrice: rate,
+              totalPrice: qty * rate,
+            },
+          });
+        }
+        const allItems = await tx.b2BOrderItem.findMany({ where: { orderId } });
+        recalculatedTotal = allItems.reduce((sum: number, it: any) => sum + Number(it.totalPrice || 0), 0);
+      }
+
       const order = await tx.b2BOrder.update({
         where: { id: orderId },
-        data: { status }
+        data: {
+          ...(status ? { status } : {}),
+          ...(recalculatedTotal !== undefined ? { totalAmount: recalculatedTotal } : {}),
+          ...(paymentStatus !== undefined ? { paymentStatus } : {}),
+          ...(paidAmount !== undefined ? { paidAmount: Number(paidAmount) || 0 } : {}),
+          ...(paymentMode !== undefined ? { paymentMode } : {}),
+          ...(comments !== undefined ? { comments } : {}),
+        },
+        include: { items: { include: { product: true } }, supplier: true, property: true },
       });
 
       await tx.b2BOrderLog.create({
         data: {
           orderId,
-          status,
-          note: note || `Status updated to ${status}`
+          status: status || order.status,
+          note: note || (recalculatedTotal !== undefined ? `Rates/quantities updated (New Total: ₹${recalculatedTotal})` : `Status updated to ${status}`)
         }
       });
 

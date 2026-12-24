@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Modal } from '@/components/ui/Modal';
+import { DeleteAccountCard } from '@/components/settings/DeleteAccountCard';
 import {
   Settings, Building2, Clock, Star, Percent, Utensils,
   XCircle, MessageSquare, Phone, Globe, Users, Shield, ShieldAlert,
@@ -1479,6 +1480,8 @@ export default function HotelSettingsPage() {
             )}
           </div>
         </SectionCard>
+
+        <DeleteAccountCard />
 
       </div>
 

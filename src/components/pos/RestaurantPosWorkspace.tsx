@@ -166,7 +166,7 @@ export function RestaurantPosWorkspace({
 
   const ordersCount = 4 + (barEnabled ? 1 : 0) + (cafeEnabled ? 1 : 0);
   const displaysCount = 6 + (barEnabled ? 1 : 0);
-  const totalPosPagesCount = 6 + ordersCount + displaysCount + 8 + 9 + 9 + 8 + 10;
+  const totalPosPagesCount = 6 + ordersCount + displaysCount + 8 + 9 + 9 + 8;
 
   const CATEGORIES = [
     { id: 'ALL', label: 'All POS Pages', count: totalPosPagesCount },
@@ -177,7 +177,6 @@ export function RestaurantPosWorkspace({
     { id: 'BILLING', label: '💳 Billing & Setup', count: 9 },
     { id: 'ACCOUNTS', label: '📒 Accounts & GST', count: 9 },
     { id: 'REPORTS', label: '📊 Reports', count: 8 },
-    { id: 'CRM_B2B', label: '🚚 Delivery, CRM & Access', count: 10 },
   ];
 
   const matchesSearch = (text: string) => {
@@ -1105,22 +1104,21 @@ export function RestaurantPosWorkspace({
               <span className="text-[9px] text-slate-500 font-bold">5 Operations</span>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              {matchesSearch('Invoices Bills Hotel Restaurant GST bills') && (
-                <button
-                  type="button"
-                  onClick={() => setShowInvoicesModal(true)}
-                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group text-left cursor-pointer"
+              {matchesSearch('Invoices Bills Restaurant GST food bills') && (
+                <Link prefetch={false}
+                  href={routes.restaurantInvoices}
+                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
                 >
                   <div className="w-8 h-8 rounded-lg bg-indigo-500/15 flex items-center justify-center text-indigo-400 group-hover:scale-110 transition-transform">
                     <FileText size={15} />
                   </div>
                   <div className="min-w-0 flex-1">
                     <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      Invoices &amp; Bills
+                      Restaurant Invoices
                     </span>
-                    <span className="text-[9px] text-slate-500">Hotel &amp; Restaurant GST bills</span>
+                    <span className="text-[9px] text-slate-500">Dine-In, Takeaway &amp; Room Food</span>
                   </div>
-                </button>
+                </Link>
               )}
 
               {matchesSearch('Payments Settlements') && (
@@ -1593,192 +1591,6 @@ export function RestaurantPosWorkspace({
                       Feedback
                     </span>
                     <span className="text-[9px] text-slate-500">Guest ratings</span>
-                  </div>
-                </Link>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Domain 8: Delivery, CRM, B2B & Access Control */}
-        {(activeCategory === 'ALL' || activeCategory === 'CRM_B2B') && (
-          <div className="p-3.5 rounded-2xl bg-[#090e1a]/85 border border-slate-800/90 space-y-2.5">
-            <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-                <span className="text-[10px] font-black uppercase tracking-wider text-rose-400">
-                  Delivery, CRM, B2B &amp; Access
-                </span>
-              </div>
-              <span className="text-[9px] text-slate-500 font-bold">10 Operations</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {matchesSearch('Delivery Hub Online Orders') && (
-                <Link prefetch={false}
-                  href={routes.deliveryHub}
-                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 hover:bg-slate-800/60 transition-all group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-orange-500/15 flex items-center justify-center text-orange-400 group-hover:scale-110 transition-transform">
-                    <Truck size={15} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      Delivery Hub
-                    </span>
-                    <span className="text-[9px] text-slate-500">Dispatch &amp; flyers</span>
-                  </div>
-                </Link>
-              )}
-
-              {matchesSearch('Drivers Hub Riders') && (
-                <Link prefetch={false}
-                  href={routes.drivers}
-                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 hover:bg-slate-800/60 transition-all group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-orange-500/15 flex items-center justify-center text-orange-400 group-hover:scale-110 transition-transform">
-                    <Bike size={15} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      Drivers Hub
-                    </span>
-                    <span className="text-[9px] text-slate-500">Riders &amp; offers</span>
-                  </div>
-                </Link>
-              )}
-
-              {matchesSearch('Rider Portal Delivery App') && (
-                <Link prefetch={false}
-                  href={routes.driverPortal}
-                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 hover:bg-slate-800/60 transition-all group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-orange-500/15 flex items-center justify-center text-orange-400 group-hover:scale-110 transition-transform">
-                    <Bike size={15} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      Rider Portal
-                    </span>
-                    <span className="text-[9px] text-slate-500">Driver app</span>
-                  </div>
-                </Link>
-              )}
-
-              {matchesSearch('Customers CRM Loyalty') && (
-                <Link prefetch={false}
-                  href={routes.customers}
-                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-rose-500/50 hover:bg-slate-800/60 transition-all group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-rose-500/15 flex items-center justify-center text-rose-400 group-hover:scale-110 transition-transform">
-                    <Users size={15} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      Customers
-                    </span>
-                    <span className="text-[9px] text-slate-500">CRM &amp; loyalty</span>
-                  </div>
-                </Link>
-              )}
-
-              {matchesSearch('Memberships Plans Cards') && (
-                <Link prefetch={false}
-                  href={routes.memberships}
-                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-rose-500/50 hover:bg-slate-800/60 transition-all group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-rose-500/15 flex items-center justify-center text-rose-400 group-hover:scale-110 transition-transform">
-                    <Star size={15} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      Memberships
-                    </span>
-                    <span className="text-[9px] text-slate-500">Plans &amp; cards</span>
-                  </div>
-                </Link>
-              )}
-
-              {matchesSearch('B2B Market Wholesale Suppliers') && (
-                <Link prefetch={false}
-                  href={routes.b2bMarket}
-                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/60 transition-all group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-amber-500/15 flex items-center justify-center text-amber-400 group-hover:scale-110 transition-transform">
-                    <ShoppingBag size={15} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      B2B Market
-                    </span>
-                    <span className="text-[9px] text-slate-500">Wholesale supply</span>
-                  </div>
-                </Link>
-              )}
-
-              {matchesSearch('B2B Orders Purchase') && (
-                <Link prefetch={false}
-                  href={routes.b2bOrders}
-                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/50 hover:bg-slate-800/60 transition-all group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-amber-500/15 flex items-center justify-center text-amber-400 group-hover:scale-110 transition-transform">
-                    <ClipboardList size={15} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      B2B Orders
-                    </span>
-                    <span className="text-[9px] text-slate-500">Vendor orders</span>
-                  </div>
-                </Link>
-              )}
-
-              {matchesSearch('Staff Management Manage Users') && (
-                <Link prefetch={false}
-                  href={routes.manageUsers}
-                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-indigo-500/15 flex items-center justify-center text-indigo-400 group-hover:scale-110 transition-transform">
-                    <Users size={15} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      Manage Users
-                    </span>
-                    <span className="text-[9px] text-slate-500">Staff access</span>
-                  </div>
-                </Link>
-              )}
-
-              {matchesSearch('Role Management Permissions') && (
-                <Link prefetch={false}
-                  href={routes.manageRoles}
-                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-indigo-500/15 flex items-center justify-center text-indigo-400 group-hover:scale-110 transition-transform">
-                    <ShieldCheck size={15} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      Manage Roles
-                    </span>
-                    <span className="text-[9px] text-slate-500">Permissions</span>
-                  </div>
-                </Link>
-              )}
-
-              {matchesSearch('Data Backup Export') && (
-                <Link prefetch={false}
-                  href={routes.backup}
-                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-slate-500/50 hover:bg-slate-800/60 transition-all group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-slate-500/15 flex items-center justify-center text-slate-300 group-hover:scale-110 transition-transform">
-                    <Database size={15} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      Data Backup
-                    </span>
-                    <span className="text-[9px] text-slate-500">Export &amp; restore</span>
                   </div>
                 </Link>
               )}

@@ -275,6 +275,12 @@ export default function SignupPage() {
   const [agentWhatsapp,        setAgentWhatsapp]        = useState('');
   const [agentSpecialization,  setAgentSpecialization]  = useState('ALL');
 
+  // ── B2B Supplier role fields ───────────────────────────────────────────────
+  const [supplierShopName,     setSupplierShopName]     = useState('');
+  const [supplierUpiId,        setSupplierUpiId]        = useState('');
+  const [supplierMinOrder,     setSupplierMinOrder]     = useState('');
+  const [supplierDeliveryNote, setSupplierDeliveryNote] = useState('');
+
   // ── UI ─────────────────────────────────────────────────────────────────────
   const [loading,      setLoading]      = useState(false);
   const [error,        setError]        = useState<string | null>(null);
@@ -595,14 +601,23 @@ export default function SignupPage() {
         router.push('/agent-portal');
         return;
       }
+      if (topRole === 'B2B_SUPPLIER' && !otpVerified) {
+        throw new Error('Please verify your mobile number with OTP before registering.');
+      }
       await authApi.register({
         fullName, email, password, captchaText, captchaToken, roleName: topRole!,
+        businessName: topRole === 'B2B_SUPPLIER' ? (supplierShopName || null) : null,
         phone: phone || null, vehicleType: vehicleType || null,
         vehicleNumber: vehicleNumber || null, deliveryLocation: deliveryLocation || null,
         gstNumber: gstNumber || null, category: category || null, address: address || null,
-      });
+        city: city || null, stateRegion: stateRegion || null,
+        upiId: supplierUpiId || null,
+        minOrderAmount: supplierMinOrder ? Number(supplierMinOrder) : 0,
+        deliveryNote: supplierDeliveryNote || null,
+        otpVerifiedToken: topRole === 'B2B_SUPPLIER' ? otpVerifiedToken : null,
+      } as any);
       // Registration successful! Redirect directly to login page
-      router.push('/login?registered=true');
+      router.push(topRole === 'B2B_SUPPLIER' ? '/login?registered=true&vendorPending=true' : '/login?registered=true');
     } catch (err: any) {
       setError(err instanceof APIError ? err.message : err?.message || 'Registration failed.');
       refreshCaptcha();
@@ -1956,7 +1971,20 @@ export default function SignupPage() {
                   idPhoto={idPhoto} setIdPhoto={setIdPhoto} rcPhoto={rcPhoto} setRcPhoto={setRcPhoto} />
               )}
               {topRole === 'B2B_SUPPLIER' && (
-                <SupplierRegistrationForm category={category} setCategory={setCategory} gstNumber={gstNumber} setGstNumber={setGstNumber} address={address} setAddress={setAddress} />
+                <>
+                  {renderPhoneOtpBox()}
+                  <SupplierRegistrationForm
+                    shopName={supplierShopName} setShopName={setSupplierShopName}
+                    category={category} setCategory={setCategory}
+                    city={city} setCity={setCity}
+                    stateRegion={stateRegion} setStateRegion={setStateRegion}
+                    gstNumber={gstNumber} setGstNumber={setGstNumber}
+                    address={address} setAddress={setAddress}
+                    upiId={supplierUpiId} setUpiId={setSupplierUpiId}
+                    minOrderAmount={supplierMinOrder} setMinOrderAmount={setSupplierMinOrder}
+                    deliveryNote={supplierDeliveryNote} setDeliveryNote={setSupplierDeliveryNote}
+                  />
+                </>
               )}
               {topRole === 'SINGER' && (
                 <SingerRegistrationForm genre={genre} setGenre={setGenre} bio={bio} setBio={setBio} />

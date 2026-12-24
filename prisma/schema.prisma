@@ -2219,21 +2219,34 @@ model NotificationPreference {
 }
 
 model B2BSupplier {
-  id        String       @id @default(cuid())
-  name      String
-  email     String       @unique
-  phone     String?
-  address   String?
-  image     String? // Profile photo / Logo
-  gstNumber String?
-  category  String? // e.g., Vegetables, Dairy, Meat
-  isActive  Boolean      @default(true)
-  qrToken   String?      @unique // Unique token for QR-based ordering
-  qrEnabled Boolean      @default(true)
-  products  B2BProduct[]
-  orders    B2BOrder[]
-  users     User[]
-  createdAt DateTime     @default(now())
+  id              String       @id @default(cuid())
+  name            String
+  email           String       @unique
+  phone           String?
+  address         String?
+  city            String?
+  state           String?
+  serviceCities   String?
+  image           String? // Profile photo / Logo
+  gstNumber       String?
+  category        String? // e.g., Vegetables, Dairy, Meat
+  isActive        Boolean      @default(true)
+  isShopOpen      Boolean      @default(true)
+  approvalStatus  String       @default("PENDING") // PENDING | APPROVED | REJECTED
+  rejectionReason String?
+  approvedAt      DateTime?
+  approvedById    String?
+  phoneVerified   Boolean      @default(false)
+  minOrderAmount  Float        @default(0)
+  deliveryNote    String?
+  upiId           String?
+  kycDocUrl       String?
+  qrToken         String?      @unique // Unique token for QR-based ordering
+  qrEnabled       Boolean      @default(true)
+  products        B2BProduct[]
+  orders          B2BOrder[]
+  users           User[]
+  createdAt       DateTime     @default(now())
 }
 
 model B2BProduct {
@@ -2273,6 +2286,10 @@ model B2BOrder {
   property        Property?      @relation(fields: [propertyId], references: [id])
   supplier        B2BSupplier    @relation(fields: [supplierId], references: [id])
   rating          Int?
+  reviewNote      String?
+  paymentStatus   String         @default("UNPAID") // UNPAID | PARTIAL | PAID
+  paidAmount      Float          @default(0)
+  paymentMode     String?        // CASH | UPI | BANK | CREDIT
   comments        String?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt

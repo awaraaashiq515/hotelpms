@@ -44,7 +44,7 @@ export default function QRDownloadPage() {
   const propertyCode = params?.propertyCode as string | undefined;
   const p = propertyCode ? `/${propertyCode}` : '';
   
-  const [activeTab, setActiveTab] = useState<'tables-order' | 'tables-rate' | 'parking' | 'delivery'>('tables-order');
+  const [activeTab, setActiveTab] = useState<'tables-order' | 'tables-rate' | 'parking'>('tables-order');
   const [tables, setTables] = useState<Table[]>([]);
   const [parkingSlots, setParkingSlots] = useState<ParkingSlot[]>([]);
   const [property, setProperty] = useState<Property | null>(null);
@@ -387,11 +387,6 @@ export default function QRDownloadPage() {
   };
 
   const downloadAllQRs = async () => {
-    if (activeTab === 'delivery') {
-      downloadPoster();
-      return;
-    }
-
     const itemsToDownload = activeTab.startsWith('tables')
       ? tables.filter(t => t.name.toLowerCase() !== 'home delivery')
       : parkingSlots;
@@ -451,7 +446,7 @@ export default function QRDownloadPage() {
             className="rounded-2xl h-12 px-8 bg-pos-primary hover:bg-pos-primary-dark text-white font-black uppercase text-xs tracking-widest gap-2 shadow-lg shadow-pos-primary/10 active:scale-95 cursor-pointer"
           >
             <Download size={18} />
-            {activeTab === 'delivery' ? 'Download Flyer' : 'Download All QRs'}
+            Download All QRs
           </Button>
         }
       />
@@ -493,17 +488,6 @@ export default function QRDownloadPage() {
             Parking QRs
           </button>
         )}
-        <button
-          onClick={() => setActiveTab('delivery')}
-          className={`flex-1 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer ${
-            activeTab === 'delivery'
-              ? 'bg-pos-primary text-white shadow-lg shadow-pos-primary/10'
-              : 'text-gray-500 hover:text-gray-800 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-slate-800'
-          }`}
-        >
-          <Home size={14} />
-          Delivery Flyer
-        </button>
       </div>
 
       {/* Grid Content */}
@@ -695,62 +679,6 @@ export default function QRDownloadPage() {
                   </div>
                 );
               })}
-            </div>
-          </div>
-        )}
-
-        {/* Home Delivery Flyer */}
-        {activeTab === 'delivery' && (
-          <div className="max-w-md mx-auto">
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[2.5rem] p-8 shadow-xl text-slate-900 dark:text-slate-150 flex flex-col items-center gap-6 relative overflow-hidden transition-all hover:scale-[1.01]">
-              <div className="absolute top-0 right-0 bg-indigo-650 text-white text-[9px] font-black uppercase tracking-widest px-4 py-1.5 rounded-bl-2xl flex items-center gap-1 shadow-md">
-                <Sparkles size={10} className="animate-spin" /> High Density
-              </div>
-
-              <div className="space-y-2 mt-4 text-center">
-                <span className="bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 px-3.5 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border border-indigo-100 dark:border-indigo-900/30">
-                  Home Delivery Available
-                </span>
-                <h1 className="text-2xl font-black uppercase tracking-tight text-slate-900 dark:text-white mt-1">
-                  {property?.name || 'Our Kitchen'}
-                </h1>
-              </div>
-
-              <p className="text-xs font-semibold text-slate-400 text-center leading-relaxed max-w-[280px]">
-                Scan this QR code from home to browse our full digital menu and place home delivery orders directly on your mobile!
-              </p>
-
-              <div className="p-4 bg-white rounded-[2rem] border border-slate-100 shadow-inner flex items-center justify-center">
-                {deliveryQrUrl ? (
-                  <QRCodeSVG
-                    id="delivery-qr-svg"
-                    value={deliveryQrUrl}
-                    size={160}
-                    level="H"
-                  />
-                ) : (
-                  <div className="w-40 h-40 flex items-center justify-center">
-                    <RefreshCcw className="animate-spin text-indigo-500" />
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-1 text-center">
-                <h3 className="text-sm font-extrabold uppercase tracking-[0.15em] text-indigo-600 dark:text-indigo-400">
-                  SCAN TO ORDER
-                </h3>
-                <p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
-                  Fresh Food · Super Fast Delivery
-                </p>
-              </div>
-
-              <Button
-                onClick={downloadPoster}
-                className="w-full rounded-2xl h-12 bg-indigo-600 hover:bg-indigo-700 text-white font-black uppercase text-xs tracking-widest gap-2 shadow-lg active:scale-95"
-              >
-                <Download size={16} />
-                Download Flyer Card
-              </Button>
             </div>
           </div>
         )}

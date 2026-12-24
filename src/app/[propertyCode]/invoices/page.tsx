@@ -17,7 +17,7 @@ import { InvoiceFilters } from '@/components/invoices/invoice-filters';
 export default function InvoicesPage() {
   const { showToast } = useToast();
   const pathname = usePathname();
-  const isPosRoute = Boolean(pathname?.includes('/hotel/pos/'));
+  const isPosRoute = true;
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -200,12 +200,16 @@ export default function InvoicesPage() {
           <span className="text-sm font-bold text-gray-900 dark:text-white capitalize">
             {row.guest ? `${row.guest.firstName} ${row.guest.lastName || ''}` : (
               <span className="text-indigo-600 dark:text-indigo-400">
-                {row.tableNo ? `Table ${row.tableNo}` : (row.orderType || 'Walk-In Guest')}
+                {row.tableNo
+                  ? (row.tableNo.toLowerCase().startsWith('room') ? row.tableNo : `Table ${row.tableNo}`)
+                  : (row.orderType?.replace(/_/g, ' ') || 'Walk-In Guest')}
               </span>
             )}
           </span>
           <span className="text-[10px] text-gray-400 font-bold">
-            {row.guest?.mobile ? row.guest.mobile : (row.orderType ? row.orderType : 'No Mobile')}
+            {row.guest?.mobile
+              ? `${row.guest.mobile}${row.tableNo ? ` · ${row.tableNo}` : ''}`
+              : (row.orderType?.replace(/_/g, ' ') || 'No Mobile')}
           </span>
         </div>
       ),

@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const body = await request.json();
-    const { orderId, paymentMethod, tipAmount } = body;
+    const { orderId, paymentMethod, tipAmount, allowFolioSettle } = body;
 
     if (!orderId) return apiError(new Error('orderId is required'), 400);
 
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
       if (order.status === 'SETTLED') return { success: true, message: 'Already settled' };
 
       if (FINAL_ORDER_STATUSES.includes(order.status)) throw new BillInputError(`Order ${order.orderNo} is already ${String(order.status).toLowerCase()}.`, 409);
-      if (order.folioId) throw new BillInputError('This order is on the guest\'s room bill. Collect it at checkout.', 409);
+      if (order.folioId && !allowFolioSettle) throw new BillInputError('This order is on the guest\'s room bill. Collect it at checkout.', 409);
 
       // POS-02: claim the order before any money is recorded, so a double press settles once
       const claimed = await tx.posOrder.updateMany({
@@ -109,6 +109,33 @@ export async function POST(request: NextRequest) {
           where: { id: order.parkingSlotId },
           data: { status: 'VACANT' },
         });
+      }
+
+      // If this order was already posted to an open room folio, record a matching CREDIT so checkout won't double-charge
+      if (order.folioId && allowFolioSettle && order.grandTotal > 0) {
+        const folio = await tx.folio.findFirst({ where: { id: order.folioId, deletedAt: null } });
+        if (folio && folio.status === 'OPEN') {
+          await tx.folioTransaction.create({
+            data: {
+              folioId: folio.id,
+              txnType: 'CREDIT',
+              sourceModule: 'POS',
+              sourceRefId: order.id,
+              description: `Food Paid (${paymentMethod || 'CASH'}) – Order #${order.orderNo}`,
+              debitAmount: 0,
+              creditAmount: order.grandTotal,
+              taxAmount: 0,
+              netAmount: -order.grandTotal,
+            },
+          });
+          await tx.folio.update({
+            where: { id: folio.id },
+            data: {
+              totalPayments: { increment: order.grandTotal },
+              closingBalance: { decrement: order.grandTotal },
+            },
+          });
+        }
       }
 
       return { success: true, orderNo: order.orderNo, invoiceId: invoice.id, invoiceNo: invoice.invoiceNo };

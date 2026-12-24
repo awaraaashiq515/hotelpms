@@ -11,8 +11,12 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const thresholdHours = searchParams.get('thresholdHours');
     const propertyIdParam = searchParams.get('propertyId');
+    const scope = searchParams.get('scope');
     
-    const where = getMultiTenantWhere(session, propertyIdParam);
+    const where =
+      scope === 'org' && session.organizationId
+        ? { property: { organizationId: session.organizationId } }
+        : getMultiTenantWhere(session, propertyIdParam);
 
     // Apply auto-clear threshold if provided
     const thresholdDate = thresholdHours 
@@ -44,14 +48,52 @@ export async function GET(request: NextRequest) {
         parkingSlot: { select: { id: true, name: true } },
         servedBy: { select: { id: true, fullName: true, role: { select: { name: true } } } },
         staffMember: { select: { id: true, name: true } },
+        folio: {
+          select: {
+            reservation: {
+              select: {
+                rooms: {
+                  select: {
+                    room: { select: { id: true, roomNumber: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
 
-    console.log(`[Counter API] Found ${orders.length} orders`);
+    const roomIdsToResolve = Array.from(
+      new Set(
+        orders
+          .filter((o: any) => o.roomId && !o.folio?.reservation?.rooms?.[0]?.room?.roomNumber)
+          .map((o: any) => o.roomId as string)
+      )
+    );
+    const resolvedRooms = roomIdsToResolve.length > 0
+      ? await prisma.room.findMany({
+          where: { id: { in: roomIdsToResolve } },
+          select: { id: true, roomNumber: true },
+        })
+      : [];
+    const roomMap = new Map(resolvedRooms.map((r) => [r.id, r.roomNumber]));
 
-    return apiResponse(orders, 'Counter pending orders fetched');
+    const enrichedOrders = orders.map((o: any) => {
+      const roomNumber =
+        o.folio?.reservation?.rooms?.[0]?.room?.roomNumber ||
+        (o.roomId ? roomMap.get(o.roomId) || null : null);
+      return {
+        ...o,
+        roomNumber,
+      };
+    });
+
+    console.log(`[Counter API] Found ${enrichedOrders.length} orders`);
+
+    return apiResponse(enrichedOrders, 'Counter pending orders fetched');
   } catch (error) {
     return apiError(error);
   }

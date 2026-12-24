@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { Search, Plus, Power, Monitor, Clock, History, Bell, Menu, Phone, Lock, X, Wine, AlertTriangle, Music2, BedDouble, Utensils } from 'lucide-react';
+import { Search, Plus, Power, Monitor, Clock, History, Bell, Menu, Phone, Lock, X, Wine, AlertTriangle, Music2, BedDouble, Utensils, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useSidebar } from '@/context/sidebar-context';
 import { useTheme } from '@/components/providers/ThemeProvider';
@@ -208,9 +208,15 @@ export const TopNavbar: React.FC = () => {
       {/* Main Navbar Row */}
       <div className="h-16 bg-white dark:bg-[#0f172a]/95 dark:backdrop-blur-md border-b border-pos-border dark:border-slate-800 flex items-center justify-between px-3 md:px-6">
       <div className="flex items-center gap-6">
-        <div className="flex items-center gap-4">
-          <button onClick={toggle} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors group" title="Toggle Sidebar">
-            <Menu size={20} className="text-gray-500 dark:text-slate-400 group-hover:text-gray-800 dark:group-hover:text-white transition-colors" />
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => router.push(p ? `${p}/operations` : '/operations')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-slate-800/90 hover:bg-gray-200 dark:hover:bg-slate-700 border border-gray-200 dark:border-slate-700 text-xs font-bold text-gray-700 dark:text-slate-200 transition-all cursor-pointer shrink-0"
+            title="Back to Operations"
+          >
+            <ArrowLeft size={14} />
+            <span className="hidden sm:inline">Back</span>
           </button>
           <div 
             className="flex items-center gap-2.5 group cursor-pointer" 

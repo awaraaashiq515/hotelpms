@@ -8,7 +8,7 @@ import {
   ArrowRight, Sparkles, Building, RefreshCw, AlertCircle,
   LayoutGrid, ArrowLeft, Plus, ShieldCheck, Utensils,
   ChevronRight, Filter, DoorOpen, Phone, Calendar, Clock,
-  ClipboardList, Eye, Receipt, ShoppingBag, Layers, Pencil, Check
+  ClipboardList, Eye, Receipt, ShoppingBag, Layers, Pencil, Check, CreditCard
 } from 'lucide-react';
 
 export interface RoomServiceOrderItem {
@@ -143,6 +143,10 @@ export function RoomOrderFullPageView({
   const [editReasonInput, setEditReasonInput] = useState<string>('');
   const [editSaving, setEditSaving] = useState<boolean>(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [settlingOrderId, setSettlingOrderId] = useState<string | null>(null);
+  const [settlePayMethod, setSettlePayMethod] = useState<'CASH' | 'UPI' | 'CARD'>('CASH');
+  const [settleSaving, setSettleSaving] = useState<boolean>(false);
+  const [settleFeedback, setSettleFeedback] = useState<{ orderId: string; type: 'success' | 'error'; text: string } | null>(null);
   const ordersDialogRef = useRef<HTMLDialogElement>(null);
   const pressedOutsideRef = useRef(false);
   const dialogTitleId = useId();
@@ -212,6 +216,58 @@ export function RoomOrderFullPageView({
       setEditError('Network error while saving updated amount.');
     } finally {
       setEditSaving(false);
+    }
+  };
+
+  const handleSettleRoomOrder = async (order: RoomServiceOrderSummary) => {
+    setSettleSaving(true);
+    setSettleFeedback(null);
+    try {
+      const res = await fetch('/api/pos-orders/counter-settle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: order.id,
+          paymentMethod: settlePayMethod,
+          allowFolioSettle: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setSettleFeedback({
+          orderId: order.id,
+          type: 'error',
+          text: data?.message || data?.error || 'Failed to settle order.',
+        });
+        return;
+      }
+
+      setSettlingOrderId(null);
+      setSettleFeedback({
+        orderId: order.id,
+        type: 'success',
+        text: `Settled via ${settlePayMethod}${data.data?.invoiceNo ? ` · Invoice #${data.data.invoiceNo}` : ''}`,
+      });
+
+      await loadRoomsData(true);
+      if (selectedRoomForOrders?.activeGuest?.reservationId) {
+        fetch(`/api/hotel/folios?reservationId=${encodeURIComponent(selectedRoomForOrders.activeGuest.reservationId)}`)
+          .then((r) => r.json())
+          .then((fRes) => {
+            if (fRes?.success && fRes.data) {
+              setFolioBillingData(fRes.data);
+            }
+          })
+          .catch(() => {});
+      }
+    } catch {
+      setSettleFeedback({
+        orderId: order.id,
+        type: 'error',
+        text: 'Network error while settling order.',
+      });
+    } finally {
+      setSettleSaving(false);
     }
   };
 
@@ -1352,13 +1408,30 @@ export function RoomOrderFullPageView({
                             <p className="text-base font-black text-white tabular-nums">
                               ₹{(Number(order.totalAmount) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                             </p>
+                            {!['COMPLETED', 'PAID', 'SETTLED', 'CANCELLED'].includes((order.status || '').toUpperCase()) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingOrderId(null);
+                                  setSettlePayMethod('CASH');
+                                  setSettleFeedback(null);
+                                  setSettlingOrderId(settlingOrderId === order.id ? null : order.id);
+                                }}
+                                title="Settle Order & Generate GST Invoice"
+                                className="h-6 px-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
+                              >
+                                <CreditCard size={10} />
+                                <span>Settle</span>
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
+                                setSettlingOrderId(null);
                                 editingOrderId === order.id
                                   ? cancelEditOrderAmount()
-                                  : startEditOrderAmount(order)
-                              }
+                                  : startEditOrderAmount(order);
+                              }}
                               title="Edit Order Amount"
                               className="h-6 px-2 rounded-lg bg-slate-800 hover:bg-amber-500/20 border border-slate-700 hover:border-amber-500/50 text-slate-300 hover:text-amber-300 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer"
                             >
@@ -1371,6 +1444,66 @@ export function RoomOrderFullPageView({
                           </p>
                         </div>
                       </div>
+
+                      {/* Settlement Feedback Banner */}
+                      {settleFeedback?.orderId === order.id && (
+                        <div className={`rounded-xl px-3 py-2 text-[11px] font-bold border ${
+                          settleFeedback.type === 'success'
+                            ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                            : 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                        }`}>
+                          {settleFeedback.text}
+                        </div>
+                      )}
+
+                      {/* Inline Order Settlement Form */}
+                      {settlingOrderId === order.id && (
+                        <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/35 p-3 space-y-2.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-emerald-300 uppercase tracking-wider">
+                              Order Settlement (Invoice + GST + Reports)
+                            </span>
+                            <span className="font-black text-white tabular-nums">
+                              ₹{(Number(order.totalAmount) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-2">
+                            {(['CASH', 'UPI', 'CARD'] as const).map((m) => (
+                              <button
+                                key={m}
+                                type="button"
+                                onClick={() => setSettlePayMethod(m)}
+                                className={`h-8 rounded-lg text-[11px] font-black border transition-all cursor-pointer ${
+                                  settlePayMethod === m
+                                    ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                                }`}
+                              >
+                                {m}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setSettlingOrderId(null)}
+                              disabled={settleSaving}
+                              className="h-8 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSettleRoomOrder(order)}
+                              disabled={settleSaving}
+                              className="h-8 px-3.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Check size={13} />
+                              <span>{settleSaving ? 'Settling...' : `Confirm ${settlePayMethod} Settlement`}</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       {/* Inline Edit Amount Form */}
                       {editingOrderId === order.id && (

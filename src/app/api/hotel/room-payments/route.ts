@@ -10,9 +10,13 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const propertyIdParam = searchParams.get('propertyId');
+    const scope = searchParams.get('scope');
     const search = (searchParams.get('search') || '').trim().toLowerCase();
 
-    const where = getMultiTenantWhere(session, propertyIdParam);
+    const where =
+      scope === 'org' && session.organizationId
+        ? { property: { organizationId: session.organizationId } }
+        : getMultiTenantWhere(session, propertyIdParam);
 
     const orders = await prisma.posOrder.findMany({
       where: {

@@ -16,7 +16,7 @@ export async function GET(
   try {
     const { id } = await params;
     const session = await getSession();
-    if (!session || !session.propertyId) {
+    if (!session) {
       return apiError(new Error('Unauthorized'), 401);
     }
 
@@ -29,7 +29,7 @@ export async function GET(
           }
         },
         guest: true,
-        property: { select: { name: true } },
+        property: { select: { name: true, organizationId: true } },
       },
     });
 
@@ -37,8 +37,10 @@ export async function GET(
       return apiError(new Error('Invoice not found'), 404);
     }
 
-    // Check ownership
-    if (invoice.propertyId !== session.propertyId) {
+    // Check ownership (same property, same organization, or SUPER_ADMIN)
+    const sameProp = session.propertyId && invoice.propertyId === session.propertyId;
+    const sameOrg = session.organizationId && invoice.property?.organizationId === session.organizationId;
+    if (session.role !== 'SUPER_ADMIN' && !sameProp && !sameOrg) {
       return apiError(new Error('Forbidden'), 403);
     }
 
@@ -47,14 +49,19 @@ export async function GET(
       where: {
         OR: [
           { sourceId: id, sourceType: 'INVOICE' },
-          { sourceId: invoice.posOrderId || undefined, sourceType: 'POS_ORDER' }
-        ].filter(cond => cond.sourceId !== undefined)
+          ...(invoice.posOrderId
+            ? [
+                { sourceId: invoice.posOrderId, sourceType: 'POS_ORDER' },
+                { orderId: invoice.posOrderId },
+              ]
+            : []),
+        ]
       },
       orderBy: { settlementDate: 'desc' }
     });
 
     const paymentModes = await prisma.paymentMode.findMany({
-      where: { propertyId: session.propertyId! }
+      where: { propertyId: invoice.propertyId }
     });
     const modeMap = new Map<string, any>(paymentModes.map((m: any) => [m.id, m]));
 

@@ -514,15 +514,9 @@ function VendorShopView({
     try {
       const res = await fetch(`/api/b2b/products?supplierId=${vendor.id}`);
       const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
-        setProducts(data);
-      } else {
-        const samples = SAMPLE_PRODUCTS_BY_CATEGORY[vendor.category] || SAMPLE_PRODUCTS_BY_CATEGORY['Vegetables'];
-        setProducts(samples.map((s) => ({ ...s, supplierId: vendor.id })));
-      }
+      setProducts(Array.isArray(data) ? data : []);
     } catch {
-      const samples = SAMPLE_PRODUCTS_BY_CATEGORY[vendor.category] || SAMPLE_PRODUCTS_BY_CATEGORY['Vegetables'];
-      setProducts(samples.map((s) => ({ ...s, supplierId: vendor.id })));
+      setProducts([]);
     } finally {
       setLoading(false);
     }
@@ -1114,12 +1108,13 @@ export default function VendorPage() {
                 </button>
                 <button
                   onClick={() => {
-                    setEditVendor(null);
-                    setShowModal(true);
+                    const url = `${window.location.origin}/signup`;
+                    navigator.clipboard?.writeText(url);
+                    toast.success('Vendor self-registration link copied!');
                   }}
-                  className="flex items-center gap-1.5 h-9 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black uppercase tracking-wider"
+                  className="flex items-center gap-1.5 h-9 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-black uppercase tracking-wider"
                 >
-                  <Plus size={12} /> Add Vendor
+                  <Send size={12} /> Share Vendor Signup Link
                 </button>
               </div>
             </div>
@@ -1233,9 +1228,9 @@ export default function VendorPage() {
                 ) : displayed.length === 0 ? (
                   <div className="text-center py-20">
                     <Building2 size={40} className="text-slate-700 mx-auto mb-3" />
-                    <p className="text-slate-500 text-sm font-bold">No vendors found</p>
+                    <p className="text-slate-500 text-sm font-bold">No approved vendor shops found</p>
                     <p className="text-slate-600 text-xs mt-1">
-                      Click "Add Vendor" above to create a new vendor — it will also appear in the B2B portal
+                      Share the Vendor Signup Link above so local shopkeepers can register, verify OTP, and get approved by Super Admin.
                     </p>
                   </div>
                 ) : (

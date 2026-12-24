@@ -110,7 +110,10 @@ export async function GET(request: NextRequest) {
     const endDate = searchParams.get('endDate')
     const posOnly = searchParams.get('posOnly') === 'true'
 
-    const where: any = getMultiTenantWhere(session, propertyIdParam);
+    const where: any =
+      posOnly && (!propertyIdParam || propertyIdParam === 'all') && session.organizationId
+        ? { property: { organizationId: session.organizationId } }
+        : getMultiTenantWhere(session, propertyIdParam);
 
     if (posOnly) where.posOrderId = { not: null };
     if (guestId) where.guestId = guestId;
@@ -154,7 +157,10 @@ export async function GET(request: NextRequest) {
 
     // Fetch payment modes across organization properties to map IDs to names
     const paymentModes = await prisma.paymentMode.findMany({
-      where: getMultiTenantWhere(session, propertyIdParam)
+      where:
+        posOnly && (!propertyIdParam || propertyIdParam === 'all') && session.organizationId
+          ? { property: { organizationId: session.organizationId } }
+          : getMultiTenantWhere(session, propertyIdParam)
     });
     const modeMap = new Map<string, any>(paymentModes.map((m: any) => [m.id, m]));
 

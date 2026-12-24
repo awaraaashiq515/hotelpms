@@ -54,6 +54,11 @@ const signupSchema = z.object({
   gstNumber: z.string().optional().nullable(),
   category: z.string().optional().nullable(),
   address: z.string().optional().nullable(),
+  city: z.string().optional().nullable(),
+  stateRegion: z.string().optional().nullable(),
+  upiId: z.string().optional().nullable(),
+  minOrderAmount: z.number().optional().nullable(),
+  deliveryNote: z.string().optional().nullable(),
   restaurantPosEnabled: z.boolean().optional().default(true),
   barPosEnabled: z.boolean().optional().default(false),
   cafePosEnabled: z.boolean().optional().default(false),
@@ -78,7 +83,7 @@ export async function POST(request: NextRequest) {
       posFullName, posEmail, posPassword,
       restaurantAdminName, restaurantAdminEmail, restaurantAdminPassword,
       phone, vehicleType, vehicleNumber, deliveryLocation, deliveryLat, deliveryLng, deliveryRadius,
-      gstNumber, category, address,
+      gstNumber, category, address, city, stateRegion, upiId, minOrderAmount, deliveryNote,
       restaurantPosEnabled, barPosEnabled, cafePosEnabled, deliveryEnabled,
       customFeatures, customPlanTotal,
       loadDemoData,
@@ -122,8 +127,8 @@ export async function POST(request: NextRequest) {
     const allowedRoles = ['RESTAURANTS_ADMIN', 'HOTEL_ADMIN', 'B2B_SUPPLIER', 'DELIVERY_RIDER']
     const roleToAssign = allowedRoles.includes(roleName) ? roleName : 'RESTAURANTS_ADMIN'
 
-    // 2b. Verify Owner Phone OTP for Hotel / Restaurant Owners
-    if (roleToAssign === 'RESTAURANTS_ADMIN' || roleToAssign === 'HOTEL_ADMIN') {
+    // 2b. Verify Owner / Vendor Phone OTP for Hotel, Restaurant & B2B Supplier Signups
+    if (roleToAssign === 'RESTAURANTS_ADMIN' || roleToAssign === 'HOTEL_ADMIN' || roleToAssign === 'B2B_SUPPLIER') {
       const cleanDigits = String(phone || '').replace(/[^0-9]/g, '')
       const normalizedOwnerPhone = cleanDigits.length === 10 ? `91${cleanDigits}` : cleanDigits
       if (!normalizedOwnerPhone || normalizedOwnerPhone.length < 10) {
@@ -789,14 +794,26 @@ export async function POST(request: NextRequest) {
         let supplierId: string | null = null
 
         if (roleToAssign === 'B2B_SUPPLIER') {
+          const qrToken = 'sup_' + Math.random().toString(36).substring(2, 14)
           const supplier = await tx.b2BSupplier.create({
             data: {
               name: businessName && businessName.trim().length > 0 ? businessName.trim() : `${fullName.trim()}'s Supplies`,
               email: email.toLowerCase().trim(),
               phone: phone && phone.trim().length > 0 ? phone.trim() : null,
               address: address && address.trim().length > 0 ? address.trim() : null,
+              city: city && city.trim().length > 0 ? city.trim() : null,
+              state: stateRegion && stateRegion.trim().length > 0 ? stateRegion.trim() : null,
               gstNumber: gstNumber && gstNumber.trim().length > 0 ? gstNumber.trim() : null,
-              category: category && category.trim().length > 0 ? category.trim() : null,
+              category: category && category.trim().length > 0 ? category.trim() : 'Vegetables',
+              upiId: upiId && upiId.trim().length > 0 ? upiId.trim() : null,
+              minOrderAmount: Number(minOrderAmount) || 0,
+              deliveryNote: deliveryNote && deliveryNote.trim().length > 0 ? deliveryNote.trim() : null,
+              phoneVerified: true,
+              approvalStatus: 'PENDING',
+              isActive: false,
+              isShopOpen: true,
+              qrToken,
+              qrEnabled: true,
             }
           })
           supplierId = supplier.id

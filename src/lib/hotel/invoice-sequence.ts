@@ -11,20 +11,25 @@ import { getCurrentFinancialYear } from '@/lib/hotel/gst-service';
  * two bills made at the same moment can never get the same number, and a bill that fails
  * leaves no gap. Archived invoices still count: their numbers are used.
  */
+const isPostgresDb = () => /^postgres(ql)?:\/\//i.test(String(process.env.DATABASE_URL || ''));
+
 async function nextNumber(tx: any, propertyId: string, lockName: string, prefixes: string[]): Promise<number> {
   await lockInTx(tx, 'doc-no', lockName, propertyId);
   let max = 0;
   for (const prefix of prefixes) {
-    if (typeof tx.$queryRaw === 'function') {
+    if (typeof tx.$queryRaw === 'function' && isPostgresDb()) {
       const rows: any[] = await tx.$queryRaw`
         SELECT MAX(CAST(substring(substr("invoiceNo", ${prefix.length + 1}::int) from '^[0-9]{1,9}') AS integer)) AS n
         FROM "Invoice" WHERE "propertyId" = ${propertyId} AND starts_with("invoiceNo", ${prefix})`;
       max = Math.max(max, Number(rows?.[0]?.n) || 0);
     } else {
-      const latest = await tx.invoice.findFirst({
-        where: { propertyId, invoiceNo: { startsWith: prefix } }, orderBy: { invoiceNo: 'desc' }, select: { invoiceNo: true },
+      const existing = await tx.invoice.findMany({
+        where: { propertyId, invoiceNo: { startsWith: prefix } },
+        select: { invoiceNo: true },
       });
-      max = Math.max(max, serialOf(latest?.invoiceNo, prefixes));
+      for (const row of existing) {
+        max = Math.max(max, serialOf(row?.invoiceNo, prefixes));
+      }
     }
   }
   return max + 1;

@@ -8,9 +8,11 @@
  */
 export const LOCK_TX = { maxWait: 15_000, timeout: 20_000 };
 
+const isPostgresDb = () => /^postgres(ql)?:\/\//i.test(String(process.env.DATABASE_URL || ''));
+
 export async function lockInTx(tx: any, ...parts: (string | null | undefined)[]): Promise<void> {
-  // Unit tests pass plain mocks without raw query support.
-  if (typeof tx?.$executeRaw !== 'function') return;
+  // Unit tests pass plain mocks without raw query support; SQLite serializes writes in transactions.
+  if (typeof tx?.$executeRaw !== 'function' || !isPostgresDb()) return;
   const key = parts.filter(Boolean).join(':');
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
 }

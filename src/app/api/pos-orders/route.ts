@@ -676,7 +676,10 @@ export async function GET(request: NextRequest) {
 
     console.log('[API GET /api/pos-orders] query params:', { propertyIdParam, outletId, status, restaurantTableId, parkingSlotId, orderId, roomId, roomNo, bookingId, folioId });
 
-    const where: any = getMultiTenantWhere(session, propertyIdParam);
+    const where: any =
+      (roomId || roomNo || bookingId || folioId) && session.organizationId
+        ? { property: { organizationId: session.organizationId } }
+        : getMultiTenantWhere(session, propertyIdParam);
     console.log('[API GET /api/pos-orders] where after getMultiTenantWhere:', where);
 
     // Filter orders by assigned tables for standard staff users
@@ -701,10 +704,10 @@ export async function GET(request: NextRequest) {
             restaurantTableId: { in: assignedTableIds }
           },
           {
-            orderType: { in: ['DELIVERY', 'TAKEAWAY', 'PARKING'] }
+            orderType: { in: ['DELIVERY', 'TAKEAWAY', 'PARKING', 'ROOM_SERVICE'] }
           }
         ];
-        console.log('[API GET /api/pos-orders] non-admin table assignment filter applied with delivery/takeaway/parking fallback:', assignedTableIds);
+        console.log('[API GET /api/pos-orders] non-admin table assignment filter applied with delivery/takeaway/parking/room_service fallback:', assignedTableIds);
       }
     } else {
       console.log('[API GET /api/pos-orders] user not found in database for id:', session.id);
@@ -774,7 +777,7 @@ export async function GET(request: NextRequest) {
         const targetRoom = await prisma.room.findFirst({
           where: {
             ...(roomId ? { id: roomId } : { roomNumber: String(roomNo) }),
-            ...(where.propertyId ? { propertyId: where.propertyId } : {}),
+            ...(session.organizationId ? { property: { organizationId: session.organizationId } } : {}),
           },
           select: { id: true },
         });
@@ -788,11 +791,10 @@ export async function GET(request: NextRequest) {
             },
             orderBy: { checkedInAt: 'desc' },
           });
-          if (!activeCheckIn) {
-            return apiResponse([], 'POS Orders fetched successfully');
+          if (activeCheckIn) {
+            stayStart = activeCheckIn.checkedInAt ? new Date(activeCheckIn.checkedInAt) : null;
+            activeFolioIds = (activeCheckIn.reservation?.folios || []).map((f: any) => f.id);
           }
-          stayStart = activeCheckIn.checkedInAt ? new Date(activeCheckIn.checkedInAt) : null;
-          activeFolioIds = (activeCheckIn.reservation?.folios || []).map((f: any) => f.id);
         }
       }
 
@@ -825,14 +827,23 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const andConditions: any[] = [];
+    if (where.OR) {
+      andConditions.push({ OR: where.OR });
+    }
+    if (roomWhereClause) {
+      andConditions.push(roomWhereClause);
+    }
+
+    const { OR: _ignoredOr, ...whereWithoutOr } = where;
     const finalWhere = {
-        ...where,
+        ...whereWithoutOr,
         ...(orderId ? { id: orderId } : {}),
         ...(outletId ? { outletId } : {}),
         ...(restaurantTableId ? { restaurantTableId } : {}),
         ...(parkingSlotId ? { parkingSlotId } : {}),
         ...(statusFilter ? { status: statusFilter } : {}),
-        ...(roomWhereClause || {}),
+        ...(andConditions.length > 0 ? { AND: andConditions } : {}),
     };
 
     console.log('[API GET /api/pos-orders] finalWhere:', finalWhere);

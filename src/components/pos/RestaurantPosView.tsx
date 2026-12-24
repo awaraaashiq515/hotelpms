@@ -1275,6 +1275,7 @@ export default function RestaurantPosView({
     setSettleLoading(true);
     try {
       const payload = {
+        orderId: activeOrder?.id || undefined,
         restaurantTableId: tableId || undefined,
         parkingSlotId: parkingSlotId || undefined,
         orderType: parkingSlotId ? 'PARKING' : (orderType === 'PICKUP' ? 'TAKEAWAY' : orderType),

@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useRouter, useParams } from 'next/navigation';
 import { 
   Store, RefreshCcw, CheckCircle, X, Banknote, CreditCard, 
   Smartphone, User, Hash, IndianRupee, Clock, ChefHat, 
   Search, ArrowRight, TrendingUp, Activity, CheckCircle2, 
-  ChevronRight, AlertCircle, Lock, Loader2, Gift
+  ChevronRight, AlertCircle, Lock, Loader2, Gift, ArrowLeft,
+  Users, BedDouble, Image as ImageIcon
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -51,7 +53,18 @@ function avatarColor(name: string) {
 }
 
 export default function CounterPaymentsPage() {
+  const router = useRouter();
+  const params = useParams();
+  const propertyCode = params?.propertyCode as string | undefined;
+  const backUrl = propertyCode ? `/${propertyCode}/operations` : '/operations';
+
+  const [activeTab, setActiveTab] = useState<'PENDING' | 'PAID' | 'BOOKINGS'>('PENDING');
   const [orders, setOrders] = useState<any[]>([]);
+  const [paidOrders, setPaidOrders] = useState<any[]>([]);
+  const [bookings, setBookings] = useState<any[]>([]);
+  const [roomPayments, setRoomPayments] = useState<any[]>([]);
+  const [previewPhoto, setPreviewPhoto] = useState<{ url: string; title: string; subtitle?: string } | null>(null);
+  const [bookingFilter, setBookingFilter] = useState<'ALL' | 'GROUP' | 'PAID' | 'DUE'>('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [settling, setSettling] = useState<string | null>(null);
@@ -88,6 +101,7 @@ export default function CounterPaymentsPage() {
   const fetchOrders = useCallback(async () => {
     try {
       const url = new URL('/api/pos-orders/counter-pending', window.location.origin);
+      url.searchParams.set('scope', 'org');
       if (autoClearEnabled) {
         url.searchParams.set('thresholdHours', String(autoClearHours));
       }
@@ -95,13 +109,36 @@ export default function CounterPaymentsPage() {
       if (propId) {
         url.searchParams.set('propertyId', propId);
       }
-      const res = await fetch(url.toString());
-      const data = await res.json();
+      const [pendingRes, paidRes, bookingsRes, roomPayRes] = await Promise.all([
+        fetch(url.toString()),
+        fetch('/api/bills?includeAllStatuses=true&scope=org'),
+        fetch('/api/hotel/bookings'),
+        fetch('/api/hotel/room-payments?scope=org'),
+      ]);
+
+      const data = await pendingRes.json();
       if (data.success) {
         setOrders(data.data);
         setError(null);
       } else {
         setError(data.message || 'Failed to fetch orders');
+      }
+
+      const paidJson = await paidRes.json().catch(() => null);
+      if (paidJson?.success && Array.isArray(paidJson.data?.orders)) {
+        setPaidOrders(
+          paidJson.data.orders.filter((o: any) => ['SETTLED', 'COMPLETED', 'PAID'].includes(o.status))
+        );
+      }
+
+      const bookingsJson = await bookingsRes.json().catch(() => null);
+      if (bookingsJson?.success && Array.isArray(bookingsJson.data)) {
+        setBookings(bookingsJson.data);
+      }
+
+      const roomPayJson = await roomPayRes.json().catch(() => null);
+      if (roomPayJson?.success && Array.isArray(roomPayJson.data)) {
+        setRoomPayments(roomPayJson.data);
       }
     } catch (err) {
       console.error(err);
@@ -258,12 +295,22 @@ export default function CounterPaymentsPage() {
         {/* Header */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => router.push(backUrl)}
+              className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all cursor-pointer"
+              title="Back to Operations"
+            >
+              <ArrowLeft size={16} />
+            </button>
             <div className="w-10 h-10 bg-orange-500 rounded-xl flex items-center justify-center text-white shadow-lg shadow-orange-500/20">
               <Store size={20} />
             </div>
             <div>
-              <h1 className="text-lg font-black text-slate-900 dark:text-white uppercase tracking-tight">Counter</h1>
-              <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">{orders.length} Active</p>
+              <h1 className="text-lg font-black text-slate-900 dark:text-white uppercase tracking-tight">Counter Payments</h1>
+              <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">
+                {orders.length} Pending · {paidOrders.length} Paid · {bookings.length} Bookings
+              </p>
             </div>
           </div>
 
@@ -379,12 +426,39 @@ export default function CounterPaymentsPage() {
           </div>
         )}
 
+        {/* View Tabs */}
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { key: 'PENDING', label: 'Pending Orders', count: orders.length },
+            { key: 'PAID', label: 'Paid / Pre-Paid Orders', count: paidOrders.length },
+            { key: 'BOOKINGS', label: 'Group & Room Advances', count: bookings.length },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveTab(tab.key as any)}
+              className={`px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2 cursor-pointer border ${
+                activeTab === tab.key
+                  ? 'bg-orange-500 text-white border-orange-500 shadow-md shadow-orange-500/20'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-orange-500/40'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+                activeTab === tab.key ? 'bg-black/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+              }`}>
+                {tab.count}
+              </span>
+            </button>
+          ))}
+        </div>
+
         {/* Stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[
             { label: 'Pending Rev', value: `₹${orders.reduce((s, o) => s + (o.grandTotal || 0), 0).toFixed(0)}`, color: 'text-orange-600' },
-            { label: 'Ready', value: orders.filter(o => o.status === 'READY').length, color: 'text-emerald-600' },
-            { label: 'Awaiting', value: orders.filter(o => o.status === 'PAYMENT_AWAITING_APPROVAL').length, color: 'text-amber-600' },
+            { label: 'Paid Orders', value: `₹${paidOrders.reduce((s, o) => s + (o.grandTotal || 0), 0).toFixed(0)}`, color: 'text-emerald-600' },
+            { label: 'Booking Advances', value: `₹${bookings.reduce((s, b) => s + (b.advanceAmount || 0), 0).toFixed(0)}`, color: 'text-indigo-600' },
             { label: 'Tips Today', value: `₹${tipTotal.toFixed(0)}`, color: 'text-emerald-600' },
           ].map(s => (
             <div key={s.label} className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between">
@@ -394,8 +468,288 @@ export default function CounterPaymentsPage() {
           ))}
         </div>
 
+        {activeTab === 'PAID' && (
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                Paid &amp; Pre-Paid Orders
+              </h2>
+              <span className="text-[11px] font-bold text-emerald-500">{paidOrders.length} Settled</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    <th className="px-4 py-3">Order No</th>
+                    <th className="px-4 py-3">Type</th>
+                    <th className="px-4 py-3">Room / Table</th>
+                    <th className="px-4 py-3">Items</th>
+                    <th className="px-4 py-3">Date &amp; Time</th>
+                    <th className="px-4 py-3">Payment Status</th>
+                    <th className="px-4 py-3">Screenshot / UTR</th>
+                    <th className="px-4 py-3 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                  {paidOrders
+                    .filter((o) => {
+                      if (!search.trim()) return true;
+                      const q = search.toLowerCase();
+                      return (
+                        String(o.orderNo || '').toLowerCase().includes(q) ||
+                        String(o.tableNo || '').toLowerCase().includes(q) ||
+                        String(o.roomNumber || '').toLowerCase().includes(q)
+                      );
+                    })
+                    .map((o) => {
+                      const matchedPay = roomPayments.find((rp) => rp.id === o.id || rp.orderNo === o.orderNo);
+                      const shotUrl = matchedPay?.paymentScreenshot || null;
+                      const utrRef = matchedPay?.paymentReference || o.onlinePaymentReference || '';
+                      return (
+                        <tr key={o.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                          <td className="px-4 py-3 font-black text-slate-900 dark:text-white">#{o.orderNo}</td>
+                          <td className="px-4 py-3 font-bold text-slate-500">{String(o.orderType || '').replace(/_/g, ' ')}</td>
+                          <td className="px-4 py-3 font-bold text-slate-700 dark:text-slate-300">
+                            {o.roomNumber ? `Room ${o.roomNumber}` : o.tableNo || 'Counter'}
+                          </td>
+                          <td className="px-4 py-3 text-slate-500">{o.items?.length || 0} items</td>
+                          <td className="px-4 py-3 text-slate-500">
+                            {new Date(o.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                              <CheckCircle2 size={11} />
+                              {o.folioId ? 'Paid (Linked to Room)' : 'Paid'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            {shotUrl ? (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewPhoto({
+                                  url: shotUrl,
+                                  title: `Payment Screenshot · #${o.orderNo}`,
+                                  subtitle: `${o.roomNumber ? `Room ${o.roomNumber}` : o.tableNo || 'Order'} · ₹${Number(o.grandTotal || 0).toFixed(0)}${utrRef ? ` · UTR: ${utrRef}` : ''}`,
+                                })}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30 text-[10px] font-bold hover:bg-cyan-500/25 cursor-pointer"
+                              >
+                                <ImageIcon size={12} />
+                                <span>View Photo</span>
+                              </button>
+                            ) : utrRef ? (
+                              <span className="text-[10px] font-mono text-slate-500">{utrRef}</span>
+                            ) : (
+                              <span className="text-[10px] text-slate-400">—</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right font-black text-slate-900 dark:text-white">
+                            ₹{Number(o.grandTotal || 0).toFixed(2)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'BOOKINGS' && (
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Users size={16} className="text-indigo-500" />
+                <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                  Group &amp; Room Booking Advances
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { key: 'ALL', label: 'All Bookings' },
+                  { key: 'GROUP', label: 'Group Bookings' },
+                  { key: 'PAID', label: 'Advance Received' },
+                  { key: 'DUE', label: 'Payment Pending' },
+                ].map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setBookingFilter(f.key as any)}
+                    className={`px-3 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
+                      bookingFilter === f.key
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-100 dark:border-slate-800 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    <th className="px-4 py-3">Booking No</th>
+                    <th className="px-4 py-3">Guest</th>
+                    <th className="px-4 py-3">Booking Type</th>
+                    <th className="px-4 py-3">Rooms</th>
+                    <th className="px-4 py-3 text-right">Total</th>
+                    <th className="px-4 py-3 text-right">Paid / Advance</th>
+                    <th className="px-4 py-3 text-right">Pending Due</th>
+                    <th className="px-4 py-3">Payment Status</th>
+                    <th className="px-4 py-3">Photo / Screenshot</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                  {bookings
+                    .filter((b) => {
+                      const isGroup = (b.rooms?.length || 0) > 1;
+                      const folioPaid = (b.folios || []).reduce((s: number, f: any) => s + (Number(f.totalPayments) || 0), 0);
+                      const paid = Math.max(Number(b.advanceAmount) || 0, folioPaid);
+                      const due = Number(b.dueAmount ?? Math.max(0, (Number(b.totalAmount) || 0) - paid));
+
+                      if (bookingFilter === 'GROUP' && !isGroup) return false;
+                      if (bookingFilter === 'PAID' && paid <= 0) return false;
+                      if (bookingFilter === 'DUE' && due <= 0) return false;
+
+                      if (!search.trim()) return true;
+                      const q = search.toLowerCase();
+                      const gName = `${b.guest?.firstName || ''} ${b.guest?.lastName || ''}`.toLowerCase();
+                      const roomsStr = (b.rooms || []).map((r: any) => r.room?.roomNumber || '').join(' ').toLowerCase();
+                      return (
+                        String(b.bookingNo || '').toLowerCase().includes(q) ||
+                        gName.includes(q) ||
+                        roomsStr.includes(q)
+                      );
+                    })
+                    .map((b) => {
+                      const isGroup = (b.rooms?.length || 0) > 1;
+                      const gName = `${b.guest?.firstName || ''} ${b.guest?.lastName || ''}`.trim() || 'Guest';
+                      const roomNos = (b.rooms || []).map((r: any) => r.room?.roomNumber).filter(Boolean);
+                      const folioPaid = (b.folios || []).reduce((s: number, f: any) => s + (Number(f.totalPayments) || 0), 0);
+                      const paid = Math.max(Number(b.advanceAmount) || 0, folioPaid);
+                      const total = Number(b.totalAmount) || 0;
+                      const due = Math.max(0, Number(b.dueAmount ?? total - paid));
+                      const matchingRoomPayment = roomPayments.find(
+                        (rp) => rp.paymentScreenshot && roomNos.includes(rp.roomNumber)
+                      );
+                      const docPhoto = matchingRoomPayment?.paymentScreenshot || b.guest?.documents?.[0]?.documentUrl || null;
+
+                      return (
+                        <tr key={b.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                          <td className="px-4 py-3 font-black text-slate-900 dark:text-white">{b.bookingNo}</td>
+                          <td className="px-4 py-3 font-bold text-slate-700 dark:text-slate-200">{gName}</td>
+                          <td className="px-4 py-3">
+                            {isGroup ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30">
+                                <Users size={11} />
+                                Group ({b.rooms.length} Rooms)
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                <BedDouble size={11} />
+                                Single Room
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 font-bold text-slate-600 dark:text-slate-300">
+                            {roomNos.length > 0 ? roomNos.join(', ') : 'Unassigned'}
+                          </td>
+                          <td className="px-4 py-3 text-right font-bold text-slate-700 dark:text-slate-200">
+                            ₹{total.toFixed(0)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-black text-emerald-600 dark:text-emerald-400">
+                            ₹{paid.toFixed(0)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-black text-rose-600 dark:text-rose-400">
+                            ₹{due.toFixed(0)}
+                          </td>
+                          <td className="px-4 py-3">
+                            {due <= 0 ? (
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                Paid in Full
+                              </span>
+                            ) : paid > 0 ? (
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                                Advance Received
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-rose-500/15 text-rose-600 dark:text-rose-400">
+                                Payment Pending
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            {docPhoto ? (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewPhoto({
+                                  url: docPhoto,
+                                  title: `${b.bookingNo} · ${gName}`,
+                                  subtitle: `Rooms: ${roomNos.join(', ') || 'N/A'}`,
+                                })}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30 text-[10px] font-bold hover:bg-cyan-500/25 cursor-pointer"
+                              >
+                                <ImageIcon size={12} />
+                                <span>View Photo</span>
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-slate-400">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Group / Prepaid Room Order Screenshots Strip */}
+            {roomPayments.filter((rp) => rp.paymentScreenshot).length > 0 && (
+              <div className="p-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[11px] font-black uppercase tracking-wider text-cyan-500 flex items-center gap-1.5">
+                    <ImageIcon size={14} />
+                    <span>Uploaded Payment Screenshots (Group &amp; Prepaid Room Orders)</span>
+                  </h3>
+                  <span className="text-[10px] font-bold text-slate-400">
+                    {roomPayments.filter((rp) => rp.paymentScreenshot).length} Screenshots
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+                  {roomPayments
+                    .filter((rp) => rp.paymentScreenshot)
+                    .map((rp) => (
+                      <button
+                        key={rp.id}
+                        type="button"
+                        onClick={() => setPreviewPhoto({
+                          url: rp.paymentScreenshot,
+                          title: `Room ${rp.roomNumber} · #${rp.orderNo}`,
+                          subtitle: `${rp.guestName} · ₹${Number(rp.grandTotal || 0).toFixed(0)}${rp.paymentReference ? ` · UTR: ${rp.paymentReference}` : ''}`,
+                        })}
+                        className="group rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 hover:border-cyan-500/60 p-2 text-left transition-all cursor-pointer"
+                      >
+                        <img
+                          src={rp.paymentScreenshot}
+                          alt={`Payment #${rp.orderNo}`}
+                          className="w-full h-24 object-cover rounded-lg mb-1.5 bg-slate-900"
+                        />
+                        <p className="text-[10px] font-black text-slate-900 dark:text-white truncate">
+                          Room {rp.roomNumber} · ₹{Number(rp.grandTotal || 0).toFixed(0)}
+                        </p>
+                        <p className="text-[9px] text-slate-500 truncate">{rp.guestName}</p>
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Orders Grid */}
-        {loading && !orders.length ? (
+        {activeTab === 'PENDING' && (
+        loading && !orders.length ? (
           <div className="flex flex-col items-center justify-center py-32 space-y-4">
             <Loader2 className="w-8 h-8 text-orange-500 animate-spin" />
             <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Loading...</p>
@@ -411,13 +765,35 @@ export default function CounterPaymentsPage() {
               const statusInfo = STATUS_LABELS[order.status] || STATUS_LABELS['OPEN'];
               const isHighPriority = order.status === 'PAYMENT_AWAITING_APPROVAL' || order.paymentRequested;
               
-              const loc = order.parkingSlot ? `P-${order.parkingSlot.name}` : order.table ? `T-${order.table.name || order.tableNo}` : order.orderType === 'DELIVERY' ? 'Delivery' : order.orderType === 'TAKEAWAY' ? 'Takeaway' : 'Walk-in';
+              const roomNoLabel =
+                order.roomNumber ||
+                (order.tableNo && String(order.tableNo).toLowerCase().startsWith('room')
+                  ? String(order.tableNo).replace(/^room\s*/i, '').trim()
+                  : '') ||
+                '';
+
+              const loc = order.parkingSlot
+                ? `P-${order.parkingSlot.name}`
+                : roomNoLabel && order.table
+                ? `Room ${roomNoLabel} · T-${order.table.name || order.tableNo}`
+                : roomNoLabel
+                ? `Room ${roomNoLabel}`
+                : order.table
+                ? `T-${order.table.name || order.tableNo}`
+                : order.orderType === 'DELIVERY'
+                ? 'Delivery'
+                : order.orderType === 'TAKEAWAY'
+                ? 'Takeaway'
+                : 'Walk-in';
               const staff = order.servedBy?.fullName?.split(' ')[0] || order.staffMember?.name?.split(' ')[0];
               
               let sourceTitle = '';
               let sourceColor = '';
               if (staff) {
-                sourceTitle = `Staff Portal (${staff})`;
+                sourceTitle = roomNoLabel ? `Room ${roomNoLabel} (${staff})` : `Staff Portal (${staff})`;
+                sourceColor = 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-400 dark:border-indigo-800/50';
+              } else if (roomNoLabel) {
+                sourceTitle = `Room ${roomNoLabel}`;
                 sourceColor = 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-900/30 dark:text-indigo-400 dark:border-indigo-800/50';
               } else if (order.parkingSlot) {
                 sourceTitle = `Parking QR`;
@@ -451,12 +827,13 @@ export default function CounterPaymentsPage() {
                       <span className="text-xs font-black text-slate-900 dark:text-white">#{order.orderNo?.slice(-6)}</span>
                       <div className={`flex items-center px-1.5 py-0.5 rounded text-[7px] font-black uppercase tracking-wider ${
                         order.parkingSlot ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-400' : 
+                        roomNoLabel || order.orderType === 'ROOM_SERVICE' ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300' :
                         order.table ? 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-900/40 dark:text-fuchsia-400' : 
                         order.orderType === 'TAKEAWAY' ? 'bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-400' :
                         order.orderType === 'DELIVERY' ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-400' :
                         'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-400'
                       }`}>
-                        {order.parkingSlot ? 'PARKING' : order.table ? 'TABLE' : order.orderType || 'WALK-IN'}
+                        {order.parkingSlot ? 'PARKING' : (roomNoLabel || order.orderType === 'ROOM_SERVICE') ? `ROOM ${roomNoLabel || ''}`.trim() : order.table ? 'TABLE' : order.orderType || 'WALK-IN'}
                       </div>
                     </div>
                     <div className={`flex items-center gap-1 px-2 py-0.5 rounded-lg ${statusInfo.bg} ${statusInfo.color} border border-current/10`}>
@@ -503,7 +880,7 @@ export default function CounterPaymentsPage() {
               );
             })}
           </div>
-        )}
+        ))}
       </div>
 
       {/* Settle Modal */}
@@ -619,6 +996,42 @@ export default function CounterPaymentsPage() {
                   {settling ? 'Settling...' : selectedOrder.status === 'PAYMENT_AWAITING_APPROVAL' ? 'Confirm & Print' : `Settle ₹${totalPayable.toFixed(0)}`}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Payment Screenshot / Photo Preview Modal */}
+      {previewPhoto && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPreviewPhoto(null)}
+        >
+          <div
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">{previewPhoto.title}</h3>
+                {previewPhoto.subtitle && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{previewPhoto.subtitle}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewPhoto(null)}
+                className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-950 flex items-center justify-center">
+              <img
+                src={previewPhoto.url}
+                alt={previewPhoto.title}
+                className="max-h-[70vh] w-auto object-contain rounded-xl"
+              />
             </div>
           </div>
         </div>

@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
     if (!session) return apiError(new Error('Unauthorized'), 401);
 
     const body = await request.json();
-    const { folioId, posOrderId } = body;
+    const { folioId, posOrderId, roomId, alreadyPaid, paymentMethod } = body;
 
     if (!folioId || !posOrderId) {
       return apiError(new Error('Folio ID and POS Order ID are required.'), 400);
@@ -23,7 +23,17 @@ export async function POST(request: NextRequest) {
 
     await assertOwnsRecord(session, 'folio', folioId, 'Folio not found.');
     await assertOwnsRecord(session, 'posOrder', posOrderId, 'POS Order not found.');
-    const folio = await prisma.folio.findFirst({ where: { deletedAt: null, id: folioId } });
+    const folio = await prisma.folio.findFirst({
+      where: { deletedAt: null, id: folioId },
+      include: {
+        reservation: {
+          select: {
+            assignedRoomId: true,
+            rooms: { select: { roomId: true } },
+          },
+        },
+      },
+    });
     if (!folio) return apiError(new Error('Folio not found.'), 404);
     if (folio.status !== 'OPEN') return apiError(new Error('Folio is already closed.'), 400);
 
@@ -39,9 +49,43 @@ export async function POST(request: NextRequest) {
 
     const chargeAmount = order.grandTotal;
     const description = `${order.outlet?.name || 'Restaurant'} – Order #${order.orderNo}`;
+    const isAlreadyPaid = Boolean(alreadyPaid) || ['SETTLED', 'COMPLETED', 'PAID'].includes(order.status);
+    const payLabel = paymentMethod || 'CASH';
+    const resolvedRoomId =
+      roomId ||
+      folio.reservation?.assignedRoomId ||
+      folio.reservation?.rooms?.[0]?.roomId ||
+      order.roomId ||
+      null;
 
     await prisma.$transaction(async (tx) => {
-      await tx.posOrder.update({ where: { id: posOrderId }, data: { folioId } });
+      await tx.posOrder.update({
+        where: { id: posOrderId },
+        data: {
+          folioId,
+          ...(resolvedRoomId ? { roomId: resolvedRoomId } : {}),
+          ...(isAlreadyPaid && order.status !== 'SETTLED' ? { status: 'SETTLED', paymentRequested: false } : {}),
+        },
+      });
+
+      // Free the restaurant table if this was a Dine-In table order with no other open orders
+      if (order.restaurantTableId) {
+        const otherOpen = await tx.posOrder.count({
+          where: {
+            deletedAt: null,
+            restaurantTableId: order.restaurantTableId,
+            id: { not: posOrderId },
+            folioId: null,
+            status: { notIn: ['SETTLED', 'COMPLETED', 'PAID', 'CANCELLED'] },
+          },
+        });
+        if (otherOpen === 0) {
+          await tx.table.update({
+            where: { id: order.restaurantTableId },
+            data: { status: 'VACANT' },
+          });
+        }
+      }
 
       await tx.folioTransaction.create({
         data: {
@@ -57,6 +101,22 @@ export async function POST(request: NextRequest) {
         }
       });
 
+      if (isAlreadyPaid && chargeAmount > 0) {
+        await tx.folioTransaction.create({
+          data: {
+            folioId,
+            txnType: 'CREDIT',
+            sourceModule: 'POS',
+            sourceRefId: posOrderId,
+            description: `Food Paid (${payLabel}) – Order #${order.orderNo}`,
+            debitAmount: 0,
+            creditAmount: chargeAmount,
+            taxAmount: 0,
+            netAmount: -chargeAmount,
+          }
+        });
+      }
+
       const allTxns = await tx.folioTransaction.findMany({ where: { folioId } });
       const totalCharges = allTxns.reduce((s: number, t: any) => s + t.debitAmount, 0);
       const totalPayments = allTxns.reduce((s: number, t: any) => s + t.creditAmount, 0);
@@ -66,7 +126,12 @@ export async function POST(request: NextRequest) {
       });
     });
 
-    return apiResponse({}, `Order #${order.orderNo} linked to folio successfully`);
+    return apiResponse(
+      {},
+      isAlreadyPaid
+        ? `Order #${order.orderNo} linked to room bill as Paid (${payLabel})`
+        : `Order #${order.orderNo} added to room bill (Pay at Checkout)`
+    );
   } catch (error) {
     return apiError(error);
   }

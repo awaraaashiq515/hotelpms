@@ -13,8 +13,14 @@ export async function GET(request: NextRequest) {
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
     const propertyId = searchParams.get('propertyId');
+    const includeAllStatuses = searchParams.get('includeAllStatuses') === 'true' || searchParams.get('status') === 'all';
+    const orderType = searchParams.get('orderType');
+    const scope = searchParams.get('scope');
 
-    const multiTenantWhere = getMultiTenantWhere(session);
+    const multiTenantWhere =
+      scope === 'org' && session.organizationId
+        ? { property: { organizationId: session.organizationId } }
+        : getMultiTenantWhere(session);
 
     // Build date filter
     let dateFilter: any = {};
@@ -34,7 +40,8 @@ export async function GET(request: NextRequest) {
     // Build final where clause
     const where: any = {
       ...multiTenantWhere,
-      status: { in: ['SETTLED', 'COMPLETED'] },
+      ...(includeAllStatuses ? {} : { status: { in: ['SETTLED', 'COMPLETED'] } }),
+      ...(orderType && orderType !== 'ALL' ? { orderType } : {}),
       ...dateFilter,
     };
 
@@ -42,7 +49,7 @@ export async function GET(request: NextRequest) {
       where.propertyId = propertyId;
     }
 
-    const orders = await prisma.posOrder.findMany({
+    const rawOrders = await prisma.posOrder.findMany({
       where: { ...where, deletedAt: null },
       include: {
         property: { select: { name: true, city: true } },
@@ -51,8 +58,50 @@ export async function GET(request: NextRequest) {
         },
         staffMember: true,
         driver: true,
+        table: { select: { id: true, name: true } },
+        guest: { select: { id: true, firstName: true, lastName: true, mobile: true } },
+        folio: {
+          select: {
+            reservation: {
+              select: {
+                rooms: {
+                  select: {
+                    room: { select: { id: true, roomNumber: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
       },
       orderBy: { createdAt: 'desc' },
+    });
+
+    // Resolve roomNumber for orders that have roomId without folio.reservation.rooms
+    const roomIdsToResolve = Array.from(
+      new Set(
+        rawOrders
+          .filter((o: any) => o.roomId && !o.folio?.reservation?.rooms?.[0]?.room?.roomNumber)
+          .map((o: any) => o.roomId as string)
+      )
+    );
+    const resolvedRooms = roomIdsToResolve.length > 0
+      ? await prisma.room.findMany({
+          where: { id: { in: roomIdsToResolve } },
+          select: { id: true, roomNumber: true },
+        })
+      : [];
+    const roomMap = new Map(resolvedRooms.map((r) => [r.id, r.roomNumber]));
+
+    const orders = rawOrders.map((o: any) => {
+      const roomNumber =
+        o.folio?.reservation?.rooms?.[0]?.room?.roomNumber ||
+        (o.roomId ? roomMap.get(o.roomId) || o.roomId : null);
+      return {
+        ...o,
+        roomNumber,
+        tableNo: o.tableNo || o.table?.name || null,
+      };
     });
 
     // Compute aggregates

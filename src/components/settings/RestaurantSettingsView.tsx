@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
+import { DeleteAccountCard } from '@/components/settings/DeleteAccountCard';
 import {
   Printer,
   ShieldCheck,
@@ -533,6 +534,8 @@ export function RestaurantSettingsView({
           </div>
         </main>
       </div>
+
+      <DeleteAccountCard />
     </div>
   );
 }
@@ -696,6 +699,8 @@ function SubscriptionPanel({ session }: { session: any }) {
           })}
         </div>
       </div>
+
+      <DeleteAccountCard />
     </div>
   );
 }

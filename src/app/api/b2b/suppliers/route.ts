@@ -8,11 +8,24 @@ import { prisma } from '@/lib/prisma';
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
     const category = searchParams.get('category');
-    
+
+    if (id) {
+      const supplier = await prisma.b2BSupplier.findUnique({
+        where: { id },
+        include: { _count: { select: { products: true, orders: true } } },
+      });
+      if (!supplier) {
+        return NextResponse.json({ error: 'Supplier not found' }, { status: 404 });
+      }
+      return NextResponse.json(supplier);
+    }
+
     const suppliers = await prisma.b2BSupplier.findMany({
       where: {
         isActive: true,
+        approvalStatus: 'APPROVED',
         ...(category ? { category } : {}),
       },
       include: {
@@ -35,7 +48,7 @@ export async function PATCH(request: Request) {
     const __session = await getSession().catch(() => null);
     if (!__session) return NextResponse.json({ success: false, error: 'Unauthorized', message: 'Unauthorized' }, { status: 401 });
     const body = await request.json();
-    const { id, name, email, phone, address, category, image } = body;
+    const { id, name, email, phone, address, category, image, city, state, isShopOpen, minOrderAmount, deliveryNote, upiId, gstNumber } = body;
 
     if (!id) {
       return NextResponse.json({ error: 'Supplier ID is required' }, { status: 400 });
@@ -45,12 +58,19 @@ export async function PATCH(request: Request) {
     const updatedSupplier = await prisma.b2BSupplier.update({
       where: { id },
       data: {
-        name,
-        email,
-        phone,
-        address,
-        category,
-        image
+        ...(name !== undefined ? { name } : {}),
+        ...(email !== undefined ? { email } : {}),
+        ...(phone !== undefined ? { phone } : {}),
+        ...(address !== undefined ? { address } : {}),
+        ...(category !== undefined ? { category } : {}),
+        ...(image !== undefined ? { image } : {}),
+        ...(city !== undefined ? { city } : {}),
+        ...(state !== undefined ? { state } : {}),
+        ...(isShopOpen !== undefined ? { isShopOpen: Boolean(isShopOpen) } : {}),
+        ...(minOrderAmount !== undefined ? { minOrderAmount: Number(minOrderAmount) || 0 } : {}),
+        ...(deliveryNote !== undefined ? { deliveryNote } : {}),
+        ...(upiId !== undefined ? { upiId } : {}),
+        ...(gstNumber !== undefined ? { gstNumber } : {}),
       }
     });
 

@@ -121,7 +121,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({ children, sessio
     : isHotelAdminRoute
       ? <HotelAdminSidebar />
       : isPos
-        ? <Sidebar />
+        ? null
         : <DashboardAdminSidebar />;
 
   return (

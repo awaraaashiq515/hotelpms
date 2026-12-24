@@ -15,12 +15,22 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const category = searchParams.get('category');
+    const city     = searchParams.get('city');
     const search   = searchParams.get('search');
 
     const suppliers = await prisma.b2BSupplier.findMany({
       where: {
+        isActive: true,
+        approvalStatus: 'APPROVED',
         ...(category && category !== 'All' ? { category } : {}),
-        ...(search ? { name: { contains: search } } : {}),
+        ...(city && city !== 'All' ? { city } : {}),
+        ...(search ? {
+          OR: [
+            { name: { contains: search } },
+            { city: { contains: search } },
+            { category: { contains: search } },
+          ],
+        } : {}),
       },
       include: {
         _count: { select: { orders: true, products: true } },
@@ -42,17 +52,23 @@ export async function GET(request: NextRequest) {
       const pendingOrders = s.orders.filter((o) => o.status === 'PENDING').length;
 
       return {
-        id:           s.id,
-        name:         s.name,
-        category:     s.category || 'General',
-        email:        s.email,
-        phone:        s.phone,
-        address:      s.address,
-        gstNumber:    s.gstNumber,
-        image:        s.image,
-        isActive:     s.isActive,
-        qrEnabled:    s.qrEnabled,
-        qrToken:      s.qrToken,
+        id:             s.id,
+        name:           s.name,
+        category:       s.category || 'General',
+        email:          s.email,
+        phone:          s.phone,
+        address:        s.address,
+        city:           s.city,
+        state:          s.state,
+        gstNumber:      s.gstNumber,
+        upiId:          s.upiId,
+        minOrderAmount: s.minOrderAmount,
+        deliveryNote:   s.deliveryNote,
+        isShopOpen:     s.isShopOpen,
+        image:          s.image,
+        isActive:       s.isActive,
+        qrEnabled:      s.qrEnabled,
+        qrToken:        s.qrToken,
         totalOrders,
         totalValue,
         avgRating,
