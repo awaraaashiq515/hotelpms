@@ -44,7 +44,7 @@ export function RestaurantPosWorkspace({
             setFloorsData(data.data);
           }
         })
-        .catch(() => {})
+        .catch(() => { })
         .finally(() => {
           if (active) setFloorsLoading(false);
         });
@@ -87,7 +87,7 @@ export function RestaurantPosWorkspace({
           }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [propertyCode, barPosEnabledProp, cafePosEnabledProp]);
 
   const p = propertyCode ? `/${propertyCode}` : '';
@@ -165,8 +165,8 @@ export function RestaurantPosWorkspace({
   };
 
   const ordersCount = 4 + (barEnabled ? 1 : 0) + (cafeEnabled ? 1 : 0);
-  const displaysCount = 6 + (barEnabled ? 1 : 0);
-  const totalPosPagesCount = 6 + ordersCount + displaysCount + 8 + 9 + 9 + 8;
+  const displaysCount = 5 + (barEnabled ? 1 : 0);
+  const totalPosPagesCount = 6 + ordersCount + displaysCount + 8 + 1 + 9;
 
   const CATEGORIES = [
     { id: 'ALL', label: 'All POS Pages', count: totalPosPagesCount },
@@ -174,9 +174,8 @@ export function RestaurantPosWorkspace({
     { id: 'ORDERS', label: '🛎️ Orders & KOTs', count: ordersCount },
     { id: 'DISPLAYS', label: '📺 Live Displays', count: displaysCount },
     { id: 'MENU', label: '📋 Menu & Floor', count: 8 },
-    { id: 'BILLING', label: '💳 Billing & Setup', count: 9 },
+    { id: 'BILLING', label: '💳 Billing & Setup', count: 1 },
     { id: 'ACCOUNTS', label: '📒 Accounts & GST', count: 9 },
-    { id: 'REPORTS', label: '📊 Reports', count: 8 },
   ];
 
   const matchesSearch = (text: string) => {
@@ -654,11 +653,10 @@ export function RestaurantPosWorkspace({
                       {floor.name}
                     </span>
                     <span
-                      className={`px-1.5 py-0.2 rounded text-[8px] font-black uppercase shrink-0 ${
-                        isHotel
+                      className={`px-1.5 py-0.2 rounded text-[8px] font-black uppercase shrink-0 ${isHotel
                           ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
                           : 'bg-orange-500/20 text-orange-300 border border-orange-500/30'
-                      }`}
+                        }`}
                     >
                       {isHotel ? 'Hotel' : 'Rest'}
                     </span>
@@ -901,23 +899,6 @@ export function RestaurantPosWorkspace({
                 </Link>
               )}
 
-              {matchesSearch('Delivery Display Rider dispatch screen') && (
-                <Link prefetch={false}
-                  href={routes.deliveryDisplay}
-                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-emerald-500/50 hover:bg-slate-800/60 transition-all group col-span-2"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-emerald-500/15 flex items-center justify-center text-emerald-400 group-hover:scale-110 transition-transform">
-                    <Truck size={15} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      Delivery Display
-                    </span>
-                    <span className="text-[9px] text-slate-500">Live rider &amp; dispatch board</span>
-                  </div>
-                </Link>
-              )}
-
               {matchesSearch('Live Alerts Notifications Real-time audio chimes order updates') && (
                 <Link prefetch={false}
                   href={routes.notifications}
@@ -1138,7 +1119,7 @@ export function RestaurantPosWorkspace({
                 </Link>
               )}
 
-              {matchesSearch('Staff Portal Waiter tablet') && (
+              {false && matchesSearch('Staff Portal Waiter tablet') && (
                 <Link prefetch={false}
                   href={routes.staffPortal}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
@@ -1155,7 +1136,7 @@ export function RestaurantPosWorkspace({
                 </Link>
               )}
 
-              {matchesSearch('POS Staff Hub Rosters shifts') && (
+              {false && matchesSearch('POS Staff Hub Rosters shifts') && (
                 <Link prefetch={false}
                   href={routes.staffHub}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
@@ -1172,7 +1153,7 @@ export function RestaurantPosWorkspace({
                 </Link>
               )}
 
-              {matchesSearch('Restaurant Settings POS profile Bar Cafe UPI printers themes') && (
+              {false && matchesSearch('Restaurant Settings POS profile Bar Cafe UPI printers themes') && (
                 <Link prefetch={false}
                   href={routes.settings}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 hover:bg-slate-800/60 transition-all group"
@@ -1189,7 +1170,7 @@ export function RestaurantPosWorkspace({
                 </Link>
               )}
 
-              {matchesSearch('All Bills History') && (
+              {false && matchesSearch('All Bills History') && (
                 <Link prefetch={false}
                   href={routes.allBills}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
@@ -1206,7 +1187,7 @@ export function RestaurantPosWorkspace({
                 </Link>
               )}
 
-              {matchesSearch('Music Player DJ Audio') && (
+              {false && matchesSearch('Music Player DJ Audio') && (
                 <Link prefetch={false}
                   href={routes.music}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
@@ -1223,7 +1204,7 @@ export function RestaurantPosWorkspace({
                 </Link>
               )}
 
-              {matchesSearch('Printers Thermal KOT Setup') && (
+              {false && matchesSearch('Printers Thermal KOT Setup') && (
                 <Link prefetch={false}
                   href={routes.printers}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
@@ -1240,7 +1221,7 @@ export function RestaurantPosWorkspace({
                 </Link>
               )}
 
-              {matchesSearch('Tablet Setup Devices') && (
+              {false && matchesSearch('Tablet Setup Devices') && (
                 <Link prefetch={false}
                   href={routes.tablets}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
@@ -1257,7 +1238,7 @@ export function RestaurantPosWorkspace({
                 </Link>
               )}
 
-              {matchesSearch('Notification Settings Alerts Sound') && (
+              {false && matchesSearch('Notification Settings Alerts Sound') && (
                 <Link prefetch={false}
                   href={routes.notificationSettings}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800/60 transition-all group"
@@ -1446,8 +1427,8 @@ export function RestaurantPosWorkspace({
           </div>
         )}
 
-        {/* Domain 7: Reports & Analytics */}
-        {(activeCategory === 'ALL' || activeCategory === 'REPORTS') && (
+        {/* Domain 7: Reports & Analytics (hidden, routes preserved) */}
+        {false && (activeCategory === 'ALL' || activeCategory === 'REPORTS') && (
           <div className="p-3.5 rounded-2xl bg-[#090e1a]/85 border border-slate-800/90 space-y-2.5">
             <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
               <div className="flex items-center gap-2">
