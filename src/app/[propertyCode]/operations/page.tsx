@@ -501,7 +501,7 @@ export default function OperationsPage() {
   };
 
   return (
-    <div className="space-y-4 pb-20">
+    <div className="space-y-4 pb-20" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
       {/* Main Categories Panel */}
       {searchQuery.trim() === '' && (
         <div className="space-y-8 animate-in fade-in duration-300">

@@ -101,7 +101,9 @@ export const HotelHeader: React.FC<HotelHeaderProps> = ({ session: propSession, 
   const isCalendar = pathname === '/hotel/calendar';
 
   return (
-    <header className="border-b border-slate-800 bg-[#0f172a]/90 lg:bg-[#0f172a]/60 backdrop-blur-md px-3 md:px-4 py-2 lg:py-0 lg:h-16 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-2 gap-y-2 lg:gap-2 shrink-0 relative z-30">
+    <header
+      className="border-b border-slate-800 bg-[#0f172a]/90 lg:bg-[#0f172a]/60 backdrop-blur-md px-3 md:px-4 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] lg:py-0 lg:h-16 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-2 gap-y-2 lg:gap-2 shrink-0 relative z-30"
+    >
       {/* Left: Sidebar Toggle + Property */}
       <div className="order-1 lg:order-none flex-1 lg:flex-none min-w-0 flex items-center gap-2 md:gap-3 lg:shrink-0">
         {/* Sidebar Toggle Button */}

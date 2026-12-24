@@ -167,7 +167,10 @@ export const DashboardAdminTopNavbar: React.FC = () => {
   }
 
   return (
-    <header className="flex flex-col sticky top-0 z-[60] shadow-sm border-b border-gray-200 dark:border-slate-800 transition-all duration-200">
+    <header
+      className="flex flex-col sticky top-0 z-[60] shadow-sm border-b border-gray-200 dark:border-slate-800 bg-white dark:bg-[#090d16] transition-all duration-200"
+      style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+    >
       {/* Expiry Warning Banner */}
       {isNearExpiry && (
         <div className="w-full bg-gradient-to-r from-amber-500/25 to-orange-500/25 dark:from-amber-500/10 dark:to-orange-500/10 border-b border-amber-500/20 py-2.5 px-4 flex items-center justify-center gap-2.5 text-center text-amber-800 dark:text-amber-300 text-[11px] font-black uppercase tracking-wide">
