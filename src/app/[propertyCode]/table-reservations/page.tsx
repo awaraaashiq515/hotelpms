@@ -109,11 +109,11 @@ export default function TableReservationsPage() {
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'PENDING': return 'text-orange-600 bg-orange-50';
-      case 'CONFIRMED': return 'text-pos-primary bg-pos-primary/10';
-      case 'COMPLETED': return 'text-emerald-600 bg-emerald-50';
-      case 'CANCELLED': return 'text-red-600 bg-red-50';
-      default: return 'text-gray-600 bg-gray-50';
+      case 'PENDING': return 'text-orange-600 dark:text-orange-400 bg-orange-50 dark:bg-orange-950/40';
+      case 'CONFIRMED': return 'text-pos-primary bg-pos-primary/10 dark:bg-pos-primary/20';
+      case 'COMPLETED': return 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40';
+      case 'CANCELLED': return 'text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40';
+      default: return 'text-gray-600 dark:text-slate-300 bg-gray-50 dark:bg-slate-800';
     }
   };
 
@@ -126,10 +126,10 @@ export default function TableReservationsPage() {
              <CalendarCheck size={16} />
           </div>
           <div className="flex flex-col gap-0.5">
-            <span className="text-sm font-bold text-gray-900 uppercase tracking-tight">
+            <span className="text-sm font-bold text-gray-900 dark:text-white uppercase tracking-tight">
               {row.customerName}
             </span>
-            <span className="text-[11px] text-gray-400 font-medium">{row.customerPhone || 'No phone'}</span>
+            <span className="text-[11px] text-gray-400 dark:text-slate-400 font-medium">{row.customerPhone || 'No phone'}</span>
           </div>
         </div>
       ),
@@ -141,8 +141,8 @@ export default function TableReservationsPage() {
          const dateObj = new Date(row.date);
          return (
           <div className="flex flex-col gap-1">
-            <span className="text-xs font-bold text-gray-700 flex items-center gap-1"><CalendarCheck size={12}/> {format(dateObj, 'MMM dd, yyyy')}</span>
-            <span className="text-xs font-bold text-gray-500 flex items-center gap-1"><Clock size={12}/> {row.time}</span>
+            <span className="text-xs font-bold text-gray-700 dark:text-slate-200 flex items-center gap-1"><CalendarCheck size={12}/> {format(dateObj, 'MMM dd, yyyy')}</span>
+            <span className="text-xs font-bold text-gray-500 dark:text-slate-400 flex items-center gap-1"><Clock size={12}/> {row.time}</span>
           </div>
         );
       },
@@ -152,10 +152,10 @@ export default function TableReservationsPage() {
       header: 'Tables / Guests', 
       cell: (row: TableReservation) => (
         <div className="flex flex-col gap-1">
-          <span className="text-xs font-bold text-gray-700 flex items-center gap-1">
-            <Hash size={12} className="text-gray-400"/> {row.table ? `${row.table.name} (${row.table.floor?.name})` : `${row.numberOfTables} Table(s) unassigned`}
+          <span className="text-xs font-bold text-gray-700 dark:text-slate-200 flex items-center gap-1">
+            <Hash size={12} className="text-gray-400 dark:text-slate-500"/> {row.table ? `${row.table.name} (${row.table.floor?.name})` : `${row.numberOfTables} Table(s) unassigned`}
           </span>
-          <span className="text-[11px] font-bold text-gray-500">
+          <span className="text-[11px] font-bold text-gray-500 dark:text-slate-400">
             {row.guestCount || 1} Guest(s)
           </span>
         </div>
@@ -180,7 +180,7 @@ export default function TableReservationsPage() {
             <span className="truncate max-w-[120px]">{row.driver.name}</span>
           </div>
         ) : (
-          <span className="text-xs text-gray-300 italic font-semibold">Self</span>
+          <span className="text-xs text-gray-300 dark:text-slate-500 italic font-semibold">Self</span>
         )
       ),
       width: '150px'
@@ -194,7 +194,7 @@ export default function TableReservationsPage() {
                setSelectedReservation(row);
                setIsFormOpen(true);
              }}
-             className="p-2 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-pos-primary transition-colors"
+             className="p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg text-gray-400 dark:text-slate-400 hover:text-pos-primary transition-colors"
            >
              <Edit size={16} />
            </button>
@@ -203,7 +203,7 @@ export default function TableReservationsPage() {
                setSelectedReservation(row);
                setIsDeleteOpen(true);
              }}
-             className="p-2 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-red-600 transition-colors"
+             className="p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-lg text-gray-400 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 transition-colors"
            >
              <Trash2 size={16} />
            </button>
@@ -226,7 +226,7 @@ export default function TableReservationsPage() {
               setSelectedReservation(null);
               setIsFormOpen(true);
             }}
-            className="bg-pos-primary hover:bg-red-700 text-white font-bold text-xs tracking-widest px-6 py-3 rounded-lg shadow-lg shadow-red-200"
+            className="bg-pos-primary hover:bg-red-700 text-white font-bold text-xs tracking-widest px-6 py-3 rounded-lg shadow-lg shadow-red-200 dark:shadow-none"
           >
              BOOK A TABLE
           </Button>
@@ -238,7 +238,7 @@ export default function TableReservationsPage() {
         onChange={setSearch}
         placeholder="Search by customer name or phone..."
         actions={
-          <Button variant="secondary" className="font-bold text-xs tracking-widest gap-2 bg-white border border-gray-200 px-4">
+          <Button variant="secondary" className="font-bold text-xs tracking-widest gap-2 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 dark:text-slate-200 px-4">
             <Filter size={16} />
             FILTERS
           </Button>

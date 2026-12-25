@@ -11,7 +11,25 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const scope = searchParams.get('scope');
-    const propertyIdParam = searchParams.get('propertyId') || session.propertyId;
+    const propertyCode = searchParams.get('propertyCode');
+    let propertyIdParam = searchParams.get('propertyId') || session.propertyId;
+
+    if (propertyCode && !searchParams.get('propertyId')) {
+      const prop = await prisma.property.findFirst({
+        where: {
+          OR: [
+            { code: propertyCode },
+            { code: propertyCode.toUpperCase() },
+            { code: propertyCode.toLowerCase() },
+          ],
+          ...(session.organizationId && session.role !== 'SUPER_ADMIN'
+            ? { organizationId: session.organizationId }
+            : {}),
+        },
+        select: { id: true },
+      });
+      if (prop) propertyIdParam = prop.id;
+    }
 
     if (!propertyIdParam && session.role === 'POSSYSTEM' && scope !== 'org') {
       return apiError(new Error('Property ID is required'), 400);

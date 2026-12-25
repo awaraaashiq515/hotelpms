@@ -32,8 +32,8 @@ export default function KitchenPortalPage() {
   const [showStaffModal, setShowStaffModal] = useState(false);
   const [staffRoleInput, setStaffRoleInput] = useState('Executive Chef');
 
-  // 2-Option Language Selector (Hindi / English)
-  const [language, setLanguage] = useState<'hi' | 'en'>('hi');
+  // Language Selector (English default)
+  const [language, setLanguage] = useState<'hi' | 'en'>('en');
 
   // Orders State
   const [orders, setOrders] = useState<KotTicket[]>([]);
@@ -102,9 +102,8 @@ export default function KitchenPortalPage() {
         .catch(() => { });
     }
 
-    const savedLang = localStorage.getItem('kitchen_portal_lang') as 'hi' | 'en' | null;
-    if (savedLang === 'hi' || savedLang === 'en') {
-      setLanguage(savedLang);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('kitchen_portal_lang', 'en');
     }
   }, []);
 

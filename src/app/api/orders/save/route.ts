@@ -99,8 +99,9 @@ export async function POST(request: NextRequest) {
       if (!order) {
         const table = await tx.table.findUnique({ where: { id: restaurantTableId } });
 
-        // Auto-resolve Folio if roomNumber is provided
+        // Auto-resolve Folio & Room if roomNumber is provided
         let resolvedFolioId = null;
+        let resolvedRoomId: string | null = null;
         if (roomNumber) {
           let room = await tx.room.findFirst({
             where: { propertyId: targetPropertyId, roomNumber: String(roomNumber) }
@@ -131,6 +132,7 @@ export async function POST(request: NextRequest) {
             }
           }
           if (room) {
+            resolvedRoomId = room.id;
             // The guest staying now, not whoever booked this room last
             resolvedFolioId = (await findOpenRoomFolio(tx, room.propertyId, { roomId: room.id }))?.folio?.id || null;
           }
@@ -153,6 +155,7 @@ export async function POST(request: NextRequest) {
             propertyId: targetPropertyId,
             outletId: outlet.id,
             folioId: resolvedFolioId,
+            roomId: resolvedRoomId,
             orderNo: `POS-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
             orderType: 'DINE_IN',
             status: 'OPEN',
@@ -311,7 +314,7 @@ export async function POST(request: NextRequest) {
             restaurantTableId: order.restaurantTableId || null,
             parkingSlotId: null,
             tableNo: order.tableNo || null,
-            roomId: null,
+            roomId: order.roomId || null,
             status: 'NEW',
             createdBy: staffName
           }

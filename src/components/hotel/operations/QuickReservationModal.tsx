@@ -268,9 +268,29 @@ export function QuickReservationModal({
   const [mounted, setMounted] = useState(false);
   const [aiReadingEmail, setAiReadingEmail] = useState(false);
   const [aiFilledFromEmail, setAiFilledFromEmail] = useState(false);
+  const [mealPlanRates, setMealPlanRates] = useState<Record<string, number>>({
+    EP: 0,
+    CP: 350,
+    MAP: 850,
+    AP: 1400,
+  });
+  const [customMealRates, setCustomMealRates] = useState<Record<string, number>>({});
+
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    fetch('/api/hotel/meal-plan-rates')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.data) {
+          setMealPlanRates(d.data);
+        }
+      })
+      .catch(() => {});
+  }, [isOpen]);
 
   // Navigation tabs for quick jumping
   const [activeSection, setActiveSection] = useState<'guest' | 'gst' | 'stay' | 'meals' | 'offers' | 'billing'>('guest');
@@ -1068,10 +1088,20 @@ export function QuickReservationModal({
     setDepartureDate(d.toISOString().split('T')[0]);
   };
 
+  const dynamicMealPlans = useMemo(() => {
+    return MEAL_PLANS.map((m) => ({
+      ...m,
+      costPerPersonPerNight:
+        customMealRates[m.id] !== undefined
+          ? customMealRates[m.id]
+          : (mealPlanRates[m.id] ?? m.costPerPersonPerNight),
+    }));
+  }, [mealPlanRates, customMealRates]);
+
   // Meal Plan Cost Calculation
   const selectedMealPlanObj = useMemo(() => {
-    return MEAL_PLANS.find((m) => m.id === mealPlan || (mealPlan === 'RO' && m.id === 'EP')) || MEAL_PLANS[0];
-  }, [mealPlan]);
+    return dynamicMealPlans.find((m) => m.id === mealPlan || (mealPlan === 'RO' && m.id === 'EP')) || dynamicMealPlans[0];
+  }, [mealPlan, dynamicMealPlans]);
 
   const mealPlanTotalCost = useMemo(() => {
     if (!addMealToTotal) return 0;
@@ -3072,7 +3102,7 @@ export function QuickReservationModal({
 
             {/* 4 Meal Plan Cards Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {MEAL_PLANS.map((plan) => {
+              {dynamicMealPlans.map((plan) => {
                 const isSelected = mealPlan === plan.id;
                 const cost = plan.costPerPersonPerNight * adults * nights;
 
@@ -3087,32 +3117,49 @@ export function QuickReservationModal({
                     }`}
                   >
                     <div>
-                      <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
                         <span
-                          className={`font-black text-sm ${
+                          className={`font-black text-sm shrink-0 ${
                             isSelected ? 'text-emerald-400' : 'text-white'
                           }`}
                         >
                           {plan.code}
                         </span>
                         {isSelected ? (
-                          <span className="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center text-white">
+                          <span className="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center text-white shrink-0">
                             <Check className="w-3 h-3 stroke-[3]" />
                           </span>
                         ) : (
-                          <span className="text-[10px] text-slate-500 uppercase">{plan.badge}</span>
+                          <span className="text-[9px] text-slate-400 uppercase tracking-wide text-right truncate">{plan.badge}</span>
                         )}
                       </div>
                       <h4 className="text-xs font-bold text-slate-200 mb-1">{plan.name}</h4>
                       <p className="text-[11px] text-slate-400 leading-relaxed">{plan.desc}</p>
                     </div>
 
-                    <div className="mt-3 pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
-                      <span className="text-slate-400 text-[11px]">
-                        {plan.costPerPersonPerNight > 0 ? `+₹${plan.costPerPersonPerNight}/guest/nt` : 'Included (₹0)'}
-                      </span>
+                    <div className="mt-3 pt-2.5 border-t border-slate-800/80 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                          <span className="text-slate-400 text-[11px]">₹</span>
+                          <input
+                            type="number"
+                            min="0"
+                            value={plan.costPerPersonPerNight}
+                            onChange={(e) => {
+                              const val = Math.max(0, Number(e.target.value) || 0);
+                              setCustomMealRates((prev) => ({ ...prev, [plan.id]: val }));
+                            }}
+                            className="w-20 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
+                            title="Edit rate per guest per night"
+                          />
+                          <span className="text-slate-400 text-[10px] whitespace-nowrap">/ guest / nt</span>
+                        </div>
+                      </div>
                       {plan.costPerPersonPerNight > 0 && addMealToTotal && (
-                        <span className="font-bold text-emerald-400">+₹{cost.toLocaleString('en-IN')}</span>
+                        <div className="flex items-center justify-between text-[11px] pt-0.5">
+                          <span className="text-slate-500">Stay meal total:</span>
+                          <span className="font-black text-emerald-400 whitespace-nowrap">+₹{cost.toLocaleString('en-IN')}</span>
+                        </div>
                       )}
                     </div>
                   </div>

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Search, Filter, ChevronRight, 
-  Layers, Clock, MapPin, 
+  Layers, Clock, MapPin, BedDouble,
   CheckCircle2, AlertCircle, Eye, Settings, Trash2, X
 } from 'lucide-react';
 import Link from 'next/link';
@@ -16,16 +16,18 @@ import { resolveOrderSource } from '@/lib/order-source';
 import { PageHeader } from '@/components/shared/page-header';
 import { useToast } from '@/components/ui/Toast';
 
-import { useSearchParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 
 export default function KotsPage() {
+  const params = useParams();
+  const propertyCode = params?.propertyCode as string | undefined;
   const searchParams = useSearchParams();
   const initialSearch = searchParams.get('search') || '';
 
   const [kots, setKots] = useState<KotTicket[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState(initialSearch);
-  const [filterType, setFilterType] = useState<'ALL' | 'RESTAURANT' | 'BAR' | 'CAFE'>('ALL');
+  const [filterType, setFilterType] = useState<'ALL' | 'ROOM_SERVICE' | 'RESTAURANT' | 'BAR' | 'CAFE'>('ALL');
   const [restaurantPosEnabled, setRestaurantPosEnabled] = useState(true);
   const [barPosEnabled, setBarPosEnabled] = useState(false);
   const [cafePosEnabled, setCafePosEnabled] = useState(false);
@@ -48,7 +50,7 @@ export default function KotsPage() {
   }, []);
 
   const enabledTypes = useMemo(() => {
-    const types: ('ALL' | 'RESTAURANT' | 'BAR' | 'CAFE')[] = ['ALL'];
+    const types: ('ALL' | 'ROOM_SERVICE' | 'RESTAURANT' | 'BAR' | 'CAFE')[] = ['ALL', 'ROOM_SERVICE'];
     if (restaurantPosEnabled) types.push('RESTAURANT');
     if (barPosEnabled) types.push('BAR');
     if (cafePosEnabled) types.push('CAFE');
@@ -153,15 +155,39 @@ export default function KotsPage() {
     }
   };
 
+  const isRoomOrderKot = (row: KotTicket) =>
+    resolveOrderSource({
+      orderType: row.order?.orderType,
+      tableNo: row.tableNo || row.order?.tableNo,
+      roomId: row.roomId || (row as any).order?.roomId,
+      room: (row as any).room,
+      table: row.table,
+    }).category === 'ROOM_SERVICE';
+
   const filteredKots = useMemo(() => {
     let list = kots;
     if (search) {
-      list = list.filter(row => 
-        row.kotNo.toLowerCase().includes(search.toLowerCase()) || 
-        (row.tableNo?.toLowerCase() || row.restaurantTableId?.toLowerCase() || '').includes(search.toLowerCase())
-      );
+      const q = search.toLowerCase();
+      list = list.filter(row => {
+        const source = resolveOrderSource({
+          orderType: row.order?.orderType,
+          tableNo: row.tableNo || row.order?.tableNo,
+          roomId: row.roomId || (row as any).order?.roomId,
+          room: (row as any).room,
+          table: row.table,
+        });
+        return (
+          row.kotNo.toLowerCase().includes(q) ||
+          (row.order?.orderNo || '').toLowerCase().includes(q) ||
+          (row.tableNo?.toLowerCase() || row.restaurantTableId?.toLowerCase() || '').includes(q) ||
+          ((row as any).room?.roomNumber || '').toLowerCase().includes(q) ||
+          source.label.toLowerCase().includes(q)
+        );
+      });
     }
-    if (filterType !== 'ALL') {
+    if (filterType === 'ROOM_SERVICE') {
+      list = list.filter(row => isRoomOrderKot(row));
+    } else if (filterType !== 'ALL') {
       list = list.filter(row => getKotType(row) === filterType);
     }
     return list;
@@ -184,7 +210,7 @@ export default function KotsPage() {
         title="KOTs Control"
         subtitle="Kitchen Order Tickets History"
         showBack
-        backUrl="/operations"
+        backUrl={propertyCode ? `/${propertyCode}/operations` : '/operations'}
         actions={
           <div className="flex items-center gap-2 w-full md:w-auto">
             <div className="relative w-full md:w-64">
@@ -212,10 +238,20 @@ export default function KotsPage() {
       {/* KOT Type Filters */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 select-none">
         {enabledTypes.map((type) => {
-          const count = kots.filter(row => type === 'ALL' ? true : getKotType(row) === type).length;
+          const count = kots.filter(row =>
+            type === 'ALL' ? true : type === 'ROOM_SERVICE' ? isRoomOrderKot(row) : getKotType(row) === type
+          ).length;
           const isActive = filterType === type;
-          const label = type === 'ALL' ? 'All KOTs' : type === 'RESTAURANT' ? 'Restaurant' : type === 'BAR' ? 'Bar' : 'Cafe';
-          const icon = type === 'ALL' ? <Layers size={14} /> : type === 'RESTAURANT' ? '🍽️' : type === 'BAR' ? '🍺' : '☕';
+          const label =
+            type === 'ALL' ? 'All KOTs' :
+            type === 'ROOM_SERVICE' ? 'Room Orders' :
+            type === 'RESTAURANT' ? 'Restaurant' :
+            type === 'BAR' ? 'Bar' : 'Cafe';
+          const icon =
+            type === 'ALL' ? <Layers size={14} /> :
+            type === 'ROOM_SERVICE' ? <BedDouble size={14} /> :
+            type === 'RESTAURANT' ? '🍽️' :
+            type === 'BAR' ? '🍺' : '☕';
           
           return (
             <button
@@ -275,6 +311,14 @@ export default function KotsPage() {
               ) : (
                 filteredKots.map((row, index) => {
                   const seqNum = filteredKots.length - index;
+                  const source = resolveOrderSource({
+                    orderType: row.order?.orderType,
+                    tableNo: row.tableNo || row.order?.tableNo,
+                    roomId: row.roomId || (row as any).order?.roomId,
+                    room: (row as any).room,
+                    table: row.table,
+                  });
+                  const isRoomOrder = source.category === 'ROOM_SERVICE';
                   return (
                   <tr key={row.id} className="hover:bg-gray-50/50 dark:hover:bg-slate-800/50 transition-colors group">
                     <td className="px-6 py-4">
@@ -287,6 +331,12 @@ export default function KotsPage() {
                             KOT No. {seqNum}
                           </span>
                           {getKotBadge(getKotType(row))}
+                          {isRoomOrder && (
+                            <span className="text-[9px] bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-700/40 font-black px-1.5 py-0.5 rounded uppercase tracking-wider flex items-center gap-1">
+                              <BedDouble size={10} />
+                              Room Order
+                            </span>
+                          )}
                         </div>
                         <span className="text-[10px] font-bold text-gray-400 dark:text-slate-500 uppercase tracking-widest leading-none">
                           {row.kotNo} • {row.order?.orderNo || 'POS-ORDER'}
@@ -294,19 +344,24 @@ export default function KotsPage() {
                       </div>
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-lg bg-pos-primary/10 flex items-center justify-center text-pos-primary">
-                          <Layers size={14} />
+                      <div className="flex items-center gap-2.5">
+                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                          isRoomOrder
+                            ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                            : 'bg-pos-primary/10 text-pos-primary'
+                        }`}>
+                          {isRoomOrder ? <BedDouble size={15} /> : <Layers size={14} />}
                         </div>
-                         <span className="text-xs font-bold text-gray-700 dark:text-slate-300 uppercase tracking-tight">
-                            {resolveOrderSource({
-                              orderType: row.order?.orderType,
-                              tableNo: row.tableNo || row.order?.tableNo,
-                              roomId: row.roomId || (row as any).order?.roomId,
-                              room: (row as any).room,
-                              table: row.table,
-                            }).label}
-                         </span>
+                        <div className="flex flex-col">
+                          <span className="text-xs font-black text-gray-800 dark:text-slate-200 uppercase tracking-tight">
+                            {source.label}
+                          </span>
+                          {isRoomOrder && (
+                            <span className="text-[9px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-widest">
+                              Room Service Order
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </td>
                     <td className="px-6 py-4">
@@ -330,7 +385,7 @@ export default function KotsPage() {
                       </Badge>
                     </td>
                     <td className="px-6 py-4 text-right">
-                      <Link href={`/kots/${row.id}`}>
+                      <Link href={propertyCode ? `/${propertyCode}/kots/${row.id}` : `/kots/${row.id}`}>
                         <Button variant="secondary" size="sm" className="h-8 w-8 p-0 rounded-lg">
                           <Eye size={14} />
                         </Button>

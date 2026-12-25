@@ -50,7 +50,15 @@ export async function GET(
       return apiError(new Error('KOT not found'), 404)
     }
 
-    return apiResponse(kot, 'KOT fetched successfully')
+    const rId = kot.roomId || kot.order?.roomId
+    const room = rId
+      ? await prisma.room.findUnique({
+          where: { id: rId },
+          select: { roomNumber: true, floor: true },
+        })
+      : null
+
+    return apiResponse({ ...kot, room }, 'KOT fetched successfully')
   } catch (error) {
     return apiError(error)
   }

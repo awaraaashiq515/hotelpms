@@ -352,7 +352,6 @@ export default function RestaurantPosPage() {
     { label: 'Room Orders',       perm: 'POS Terminal',    icon: BedDouble,      path: `/hotel/pos/room-orders`, feature: 'POS' },
     { label: 'Live Notifications', icon: Bell,             path: `/hotel/pos/notifications`, feature: 'POS' },
     { label: 'Table Bookings',    perm: 'Table Bookings',  icon: CalendarDays,   path: `/hotel/pos/table-reservations`, feature: 'TABLES', roles: ['POSSYSTEM', 'HOTEL_ADMIN', 'HOTEL_MANAGER'] },
-    { label: 'Live Occupancy',    perm: 'Table Layout',    icon: Eye,            path: `/hotel/pos/occupancy`, feature: 'HMS' },
     { label: 'Waste Management',  perm: 'POS Terminal',    icon: Trash2,         path: `/hotel/pos/waste-management`, feature: 'POS' },
   ];
 

@@ -74,6 +74,7 @@ async function handleUpdate(
               propertyId: updated.propertyId,
               outletId: updated.outletId,
               tableNo: updated.tableNo || 'Room Service',
+              roomId: updated.roomId || null,
               status: 'NEW', // arrives in NEW ORDERS on Kitchen Display!
               items: {
                 create: (updated.items || []).map((it: any) => ({

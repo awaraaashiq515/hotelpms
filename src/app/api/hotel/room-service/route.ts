@@ -346,21 +346,26 @@ export async function POST(request: NextRequest) {
         if (sm) resolvedStaffMemberId = sm.id;
       }
 
-      // Auto-resolve Folio if postToFolio is true and no folioId provided
+      // Auto-resolve Room & Folio
       let resolvedFolioId = folioId || null;
       let resolvedGuestId = guestId || null;
+      let resolvedRoomId: string | null = body.roomId || null;
+
+      if (!resolvedRoomId && roomNumber) {
+        const room = await tx.room.findFirst({
+          where: { propertyId, roomNumber: String(roomNumber) },
+          select: { id: true },
+        });
+        if (room) resolvedRoomId = room.id;
+      }
 
       if (postToFolio && !resolvedFolioId && roomNumber) {
-        // Find room by roomNumber
-        const room = await tx.room.findFirst({
-          where: { propertyId, roomNumber: String(roomNumber) }
-        });
-        if (!room) {
+        if (!resolvedRoomId) {
           throw new Error(`Room ${roomNumber} not found.`);
         }
 
         // C9 & C15: Strictly verify active stay and open folio — never post to previous occupants or vacant rooms
-        const stay = await findOpenRoomFolio(tx, propertyId, { roomId: room.id });
+        const stay = await findOpenRoomFolio(tx, propertyId, { roomId: resolvedRoomId });
         if (!stay?.folio) {
           throw new Error(`Cannot charge to Room ${roomNumber}: Room does not have an active guest with an open folio.`);
         }
@@ -371,6 +376,10 @@ export async function POST(request: NextRequest) {
         if (!own) throw new Error('Room bill not found.');
       }
 
+      const formattedTableNo = roomNumber
+        ? (/^Room\s+/i.test(String(roomNumber)) ? String(roomNumber) : `Room ${roomNumber}`)
+        : undefined;
+
       const posOrder = await tx.posOrder.create({
         data: {
           propertyId,
@@ -379,7 +388,8 @@ export async function POST(request: NextRequest) {
           folioId: postToFolio && resolvedFolioId ? resolvedFolioId : null,
           orderNo,
           orderType: 'ROOM_SERVICE',
-          tableNo: roomNumber ? `Room ${roomNumber}` : undefined,
+          tableNo: formattedTableNo,
+          roomId: resolvedRoomId,
           status: 'CONFIRMED',
           servedById: currentUserId,
           staffMemberId: resolvedStaffMemberId,
@@ -394,6 +404,43 @@ export async function POST(request: NextRequest) {
         },
         include: { items: true },
       });
+
+      // Create KOT Ticket immediately so Room Orders appear on /kots and Kitchen Display
+      if (posOrder.items && posOrder.items.length > 0) {
+        const kotNo = await getNextKotNumber(propertyId, tx);
+        const createdByName =
+          body.staffName || wtUser?.fullName || (session as any)?.fullName || (session as any)?.name || 'Front Desk';
+        await (tx as any).kotTicket.create({
+          data: {
+            kotNo,
+            orderId: posOrder.id,
+            propertyId,
+            outletId: outlet.id,
+            tableNo: formattedTableNo || 'Room Service',
+            roomId: resolvedRoomId,
+            status: 'NEW',
+            createdBy: String(createdByName),
+            items: {
+              create: posOrder.items.map((it: any, idx: number) => ({
+                orderItemId: it.id,
+                productId: it.productId,
+                itemName: items[idx]?.name || 'Dish Item',
+                quantity: it.quantity,
+                notes: sentItems[idx]?.note || specialNote || null,
+                status: 'NEW',
+              })),
+            },
+            statusLogs: {
+              create: {
+                oldStatus: 'PENDING',
+                newStatus: 'NEW',
+                changedBy: String(createdByName),
+                remarks: roomNumber ? `Room Order placed (Room ${roomNumber})` : 'Room Service order placed',
+              },
+            },
+          },
+        });
+      }
 
       // Post charge to room folio if requested & resolved
       if (postToFolio && resolvedFolioId) {

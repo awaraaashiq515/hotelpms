@@ -117,7 +117,7 @@ const SIMPLE_PLAN_NAMES: Record<string, { short: string; simpleName: string; bad
 };
 
 export default function DailyMenusPage() {
-  const [activeTab, setActiveTab] = useState<'MENUS' | 'GUEST_PLANS'>('MENUS');
+  const [activeTab, setActiveTab] = useState<'MENUS' | 'GUEST_PLANS' | 'PRICES'>('MENUS');
 
   // Daily Buffet Menus State
   const [spreads, setSpreads] = useState<MealSpread[]>([]);
@@ -142,6 +142,46 @@ export default function DailyMenusPage() {
   // Property info & printable date
   const [propertyName, setPropertyName] = useState('Hotel & Resort');
   const [currentDateTime, setCurrentDateTime] = useState({ date: '', time: '' });
+
+  // Meal Plan Rates (EP, CP, MAP, AP per person per night)
+  const [mealPlanRates, setMealPlanRates] = useState<{ EP: number; CP: number; MAP: number; AP: number }>({
+    EP: 0,
+    CP: 350,
+    MAP: 850,
+    AP: 1400,
+  });
+  const [savingMealRates, setSavingMealRates] = useState(false);
+
+  const loadMealPlanRates = useCallback(async () => {
+    try {
+      const res = await fetch('/api/hotel/meal-plan-rates');
+      const data = await res.json();
+      if (data.success && data.data) {
+        setMealPlanRates(data.data);
+      }
+    } catch {}
+  }, []);
+
+  const handleSaveMealPlanRates = async () => {
+    setSavingMealRates(true);
+    try {
+      const res = await fetch('/api/hotel/meal-plan-rates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(mealPlanRates),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success('Meal plan prices updated! New bookings will use these rates.');
+      } else {
+        toast.error(data.error || 'Failed to save meal plan prices');
+      }
+    } catch {
+      toast.error('Failed to save meal plan prices');
+    } finally {
+      setSavingMealRates(false);
+    }
+  };
 
   // Fetch spreads from API
   const loadMenus = async () => {
@@ -178,6 +218,7 @@ export default function DailyMenusPage() {
   useEffect(() => {
     loadMenus();
     loadGuestMealPlans();
+    loadMealPlanRates();
 
     // Set printable timestamp
     const now = new Date();
@@ -438,7 +479,7 @@ export default function DailyMenusPage() {
         </div>
 
         {/* ━━━ Main Tabs (Simple & Clear) (Hidden in print) ━━━ */}
-        <div className="flex items-center gap-2 border-b border-slate-800 pb-2 print:hidden">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2 print:hidden">
           <button
             type="button"
             onClick={() => setActiveTab('MENUS')}
@@ -472,7 +513,80 @@ export default function DailyMenusPage() {
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('PRICES');
+              loadMealPlanRates();
+            }}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition ${
+              activeTab === 'PRICES'
+                ? 'bg-orange-500/20 text-orange-300 border border-orange-500/40 shadow-sm'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+            }`}
+          >
+            <UtensilsCrossed className="w-4 h-4" />
+            <span>3. Meal Plan Prices (EP, CP, MAP, AP)</span>
+          </button>
         </div>
+
+        {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            TAB 3: MEAL PLAN PRICES EDITOR (EP, CP, MAP, AP)
+        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */}
+        {activeTab === 'PRICES' && (
+          <div className="p-5 sm:p-6 rounded-2xl bg-slate-900/90 border border-amber-500/30 space-y-5 print:hidden">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+              <div>
+                <h2 className="text-lg font-black text-white flex items-center gap-2">
+                  <span>🍽️</span>
+                  <span>Meal Plan Prices (EP, CP, MAP, AP)</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-1">
+                  Set per-guest / per-night meal plan prices. These prices automatically sync with Hotel Bookings.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingMealRates}
+                onClick={handleSaveMealPlanRates}
+                className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black text-xs font-black uppercase tracking-wider shrink-0 transition cursor-pointer shadow-lg shadow-amber-500/20"
+              >
+                {savingMealRates ? 'Saving...' : 'Save Meal Prices'}
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {([
+                { key: 'EP', label: 'EP — European Plan', desc: 'Room only, no free meals' },
+                { key: 'CP', label: 'CP — Continental Plan', desc: 'Room + Daily Breakfast' },
+                { key: 'MAP', label: 'MAP — Modified American', desc: 'Room + Breakfast & Dinner' },
+                { key: 'AP', label: 'AP — American Plan', desc: 'Room + All 3 Meals' },
+              ] as const).map((plan) => (
+                <div key={plan.key} className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                  <div>
+                    <span className="text-sm font-black text-white block">{plan.label}</span>
+                    <p className="text-[11px] text-slate-400 mt-0.5">{plan.desc}</p>
+                  </div>
+                  <div className="pt-2">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                      Rate per guest / night
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">₹</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={mealPlanRates[plan.key]}
+                        onChange={(e) => setMealPlanRates((prev) => ({ ...prev, [plan.key]: Math.max(0, Number(e.target.value) || 0) }))}
+                        className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-base font-black text-emerald-400 focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
             TAB 1: SET FOOD MENUS (BREAKFAST, LUNCH, DINNER)
@@ -908,6 +1022,54 @@ export default function DailyMenusPage() {
                 <span className="text-[10px] font-black uppercase text-slate-400 block mb-1">Room Only (Pay for Food)</span>
                 <p className="text-2xl font-black text-slate-300 font-mono">{roomOnlyCount} <span className="text-xs font-normal text-slate-400">Persons</span></p>
                 <p className="text-[10px] text-slate-500 mt-1">EP / RO Plan</p>
+              </div>
+            </div>
+
+            {/* Meal Plan Prices Editor (EP, CP, MAP, AP) - Hidden in print */}
+            <div className="p-4 rounded-2xl bg-slate-900/90 border border-amber-500/30 space-y-3 print:hidden">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-black text-white flex items-center gap-2">
+                    <span>🍽️</span>
+                    <span>Meal Plan Prices (EP, CP, MAP, AP)</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Edit per-guest / per-night meal plan rates used in Hotel Bookings.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingMealRates}
+                  onClick={handleSaveMealPlanRates}
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black text-xs font-black uppercase tracking-wider shrink-0 transition cursor-pointer"
+                >
+                  {savingMealRates ? 'Saving...' : 'Save Meal Prices'}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {([
+                  { key: 'EP', label: 'EP (Room Only)', desc: 'No meals' },
+                  { key: 'CP', label: 'CP (Breakfast)', desc: 'Daily breakfast' },
+                  { key: 'MAP', label: 'MAP (Bfast + Dinner)', desc: 'Half board' },
+                  { key: 'AP', label: 'AP (All 3 Meals)', desc: 'Full board' },
+                ] as const).map((plan) => (
+                  <div key={plan.key} className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-white">{plan.label}</span>
+                    </div>
+                    <p className="text-[10px] text-slate-500">{plan.desc}</p>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">₹</span>
+                      <input
+                        type="number"
+                        min="0"
+                        value={mealPlanRates[plan.key]}
+                        onChange={(e) => setMealPlanRates((prev) => ({ ...prev, [plan.key]: Math.max(0, Number(e.target.value) || 0) }))}
+                        className="w-full pl-7 pr-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm font-black text-emerald-400 focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 

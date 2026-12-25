@@ -415,7 +415,6 @@ const DEPARTMENTS = [
       { name: 'Cafe POS Terminal', href: '/hotel/pos/cafe-pos', icon: Coffee },
       { name: 'Bar Display (BDS)', href: '/hotel/pos/bar-display', icon: Wine },
       { name: 'Customer Display (CDS)', href: '/order-display', icon: Monitor },
-      { name: 'Live Occupancy Radar', href: '/hotel/pos/occupancy', icon: Eye },
       { name: 'Live Notifications', href: '/hotel/pos/notifications', icon: Bell },
       { name: 'Menu Items', href: '/hotel/pos/products', icon: UtensilsCrossed },
       { name: 'Menu Categories', href: '/hotel/pos/categories', icon: Layers },

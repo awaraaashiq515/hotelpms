@@ -389,7 +389,6 @@ export const HotelSidebar: React.FC = () => {
       { name: 'Live Notifications',     path: '/hotel/pos/notifications',                     icon: Bell },
       { name: 'Table Layout',           path: '/hotel/pos/tables',                            icon: LayoutGrid },
       { name: 'Table Bookings',         path: '/hotel/pos/table-reservations',                icon: Calendar },
-      { name: 'Live Occupancy',         path: '/hotel/pos/occupancy',                         icon: Eye },
       { name: 'Waste Management',       path: '/hotel/pos/waste-management',                  icon: Trash2 },
       // ── Billing & Payments ──
       { name: 'Day Closing',            path: '/hotel/pos/day-closing',                       icon: Moon },

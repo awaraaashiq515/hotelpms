@@ -165,17 +165,16 @@ export function RestaurantPosWorkspace({
   };
 
   const ordersCount = 4 + (barEnabled ? 1 : 0) + (cafeEnabled ? 1 : 0);
-  const displaysCount = 5 + (barEnabled ? 1 : 0);
-  const totalPosPagesCount = 6 + ordersCount + displaysCount + 8 + 1 + 9;
+  const displaysCount = 4 + (barEnabled ? 1 : 0);
+  const totalPosPagesCount = 5 + ordersCount + displaysCount + 8 + 2;
 
   const CATEGORIES = [
     { id: 'ALL', label: 'All POS Pages', count: totalPosPagesCount },
-    { id: 'STATIONS', label: '⚡ Workstations', count: 6 },
+    { id: 'STATIONS', label: '⚡ Workstations', count: 5 },
     { id: 'ORDERS', label: '🛎️ Orders & KOTs', count: ordersCount },
     { id: 'DISPLAYS', label: '📺 Live Displays', count: displaysCount },
     { id: 'MENU', label: '📋 Menu & Floor', count: 8 },
-    { id: 'BILLING', label: '💳 Billing & Setup', count: 1 },
-    { id: 'ACCOUNTS', label: '📒 Accounts & GST', count: 9 },
+    { id: 'BILLING', label: '💳 Billing & Invoices', count: 2 },
   ];
 
   const matchesSearch = (text: string) => {
@@ -443,10 +442,10 @@ export function RestaurantPosWorkspace({
                 Primary POS Counters &amp; Workstations
               </span>
             </div>
-            <span className="text-[10px] font-medium text-slate-500">6 Fast Terminals</span>
+            <span className="text-[10px] font-medium text-slate-500">5 Fast Terminals</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5">
             {/* 1: Billing Terminal */}
             {matchesSearch('POS Billing Terminal counter fast bill') && (
               <Link prefetch={false}
@@ -495,8 +494,8 @@ export function RestaurantPosWorkspace({
               </Link>
             )}
 
-            {/* 3: Kitchen Display KDS */}
-            {matchesSearch('Kitchen Display KDS orders chef prep') && (
+            {/* 3: Kitchen Display KDS (hidden) */}
+            {false && matchesSearch('Kitchen Display KDS orders chef prep') && (
               <Link prefetch={false}
                 href={routes.kitchenDisplay}
                 className="group relative flex flex-col justify-between p-3.5 rounded-2xl bg-gradient-to-br from-[#0c1424] to-[#080d19] border border-rose-500/30 hover:border-rose-500/70 hover:shadow-xl hover:shadow-rose-500/10 transition-all duration-200 active:scale-[0.98]"
@@ -831,7 +830,7 @@ export function RestaurantPosWorkspace({
                 </Link>
               )}
 
-              {matchesSearch('Kitchen Staff App Chef KDS Portal') && (
+              {false && matchesSearch('Kitchen Staff App Chef KDS Portal') && (
                 <Link prefetch={false}
                   href={routes.kitchenPortal}
                   className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-orange-500/50 hover:bg-slate-800/60 transition-all group"
@@ -878,23 +877,6 @@ export function RestaurantPosWorkspace({
                       Customer Display
                     </span>
                     <span className="text-[9px] text-slate-500">CDS Screen</span>
-                  </div>
-                </Link>
-              )}
-
-              {matchesSearch('Live Occupancy Table Radar') && (
-                <Link prefetch={false}
-                  href={routes.occupancy}
-                  className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/60 transition-all group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-sky-500/15 flex items-center justify-center text-sky-400 group-hover:scale-110 transition-transform">
-                    <Eye size={15} />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-bold text-slate-200 group-hover:text-white truncate block">
-                      Live Occupancy
-                    </span>
-                    <span className="text-[9px] text-slate-500">Table Radar</span>
                   </div>
                 </Link>
               )}
@@ -1074,17 +1056,17 @@ export function RestaurantPosWorkspace({
 
         {/* Domain 5: Billing, Invoices, Cashier & Staff */}
         {(activeCategory === 'ALL' || activeCategory === 'BILLING') && (
-          <div className="p-3.5 rounded-2xl bg-[#090e1a]/85 border border-slate-800/90 space-y-2.5">
+          <div className={`p-3.5 rounded-2xl bg-[#090e1a]/85 border border-slate-800/90 space-y-2.5 ${activeCategory === 'ALL' ? 'md:col-span-2 lg:col-span-3' : ''}`}>
             <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
                 <span className="text-[10px] font-black uppercase tracking-wider text-indigo-400">
-                  Billing, Invoices &amp; Staff
+                  Billing &amp; Invoices
                 </span>
               </div>
-              <span className="text-[9px] text-slate-500 font-bold">5 Operations</span>
+              <span className="text-[9px] text-slate-500 font-bold">2 Operations</span>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {matchesSearch('Invoices Bills Restaurant GST food bills') && (
                 <Link prefetch={false}
                   href={routes.restaurantInvoices}
@@ -1258,9 +1240,9 @@ export function RestaurantPosWorkspace({
           </div>
         )}
 
-        {/* Domain 6: Expenses, Accounting & GST */}
-        {(activeCategory === 'ALL' || activeCategory === 'ACCOUNTS') && (
-          <div className="p-3.5 rounded-2xl bg-[#090e1a]/85 border border-slate-800/90 space-y-2.5">
+        {/* Domain 6: Expenses, Accounting & GST (hidden, routes preserved) */}
+        {false && (activeCategory === 'ALL' || activeCategory === 'ACCOUNTS') && (
+          <div className={`p-3.5 rounded-2xl bg-[#090e1a]/85 border border-slate-800/90 space-y-2.5 ${activeCategory === 'ALL' ? 'md:col-span-2 lg:col-span-2' : ''}`}>
             <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-teal-400" />
@@ -1270,7 +1252,7 @@ export function RestaurantPosWorkspace({
               </div>
               <span className="text-[9px] text-slate-500 font-bold">9 Operations</span>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {matchesSearch('Expenses All Expenses Spend') && (
                 <Link prefetch={false}
                   href={routes.expenses}

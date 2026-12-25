@@ -149,7 +149,6 @@ export const getSidebarMenu = (role: string, organizationSlug?: string | null, p
         { name: 'Table Layout',    path: '/operations/tables',    feature: 'TABLES', roles: ['POSSYSTEM', 'RESTAURANTS_ADMIN', 'SUPER_ADMIN'] },
         { name: 'Tablet Setup',    path: '/settings/tablets',     feature: 'TABLETS', roles: ['POSSYSTEM', 'RESTAURANTS_ADMIN', 'SUPER_ADMIN'] },
         { name: 'Orders Control',  path: '/orders',               feature: 'POS' },
-        { name: 'Live Occupancy',  path: '/operations/occupancy', feature: 'HMS' },
         { name: 'Table Bookings',  path: '/table-reservations',   feature: 'TABLES', roles: ['POSSYSTEM', 'RESTAURANTS_ADMIN', 'SUPER_ADMIN'] },
         { name: 'Drivers Hub',     path: '/drivers',              feature: 'DRIVERS' },
         { name: 'Manage Riders',   path: '/operations/delivery/riders', feature: 'DRIVERS' },
@@ -249,7 +248,6 @@ export const getOperationsGrid = (propertyCode?: string | null) => {
   return [
     { label: 'Table Layout', icon: Layers, path: `${prefix}/operations/tables` },
     { label: 'Orders Control', icon: ShoppingBag, path: `${prefix}/orders` },
-    { label: 'Live Occupancy', icon: Eye, path: `${prefix}/operations/occupancy` },
     { label: 'Table Bookings', icon: CalendarDays, path: `${prefix}/table-reservations` },
     { label: 'Drivers', icon: CarFront, path: `${prefix}/drivers` },
     { label: 'POS Staff', icon: Users, path: `${prefix}/pos-staff` },

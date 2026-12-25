@@ -95,7 +95,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
   activeStaffName,
   orders,
   loading,
-  language = 'hi',
+  language = 'en',
   onLanguageChange,
   onRefresh,
   onToggleItemDone,
@@ -209,7 +209,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
     const qtyTaken = getItemQty(itemId, defaultQty);
     try {
       await onToggleItemDone(orderId, itemId, true, qtyTaken);
-      toast.success(`✅ Le Liya: ${qtyTaken} mark ho gaya!`);
+      toast.success(`Marked bought: ${qtyTaken}`);
     } catch {
       toast.error('Failed to update');
     } finally {
@@ -222,7 +222,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
     setSavingItemId(itemId);
     try {
       await onToggleItemDone(orderId, itemId, false);
-      toast.info('Item wapas pending mein daal diya');
+      toast.info('Item moved back to pending');
     } catch {
       toast.error('Failed to undo');
     } finally {
@@ -234,7 +234,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
   const handleAddItemSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newItemName.trim()) {
-      toast.error('Item ka naam likhein');
+      toast.error('Please enter an item name');
       return;
     }
 
@@ -248,7 +248,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
         estimatedPrice: 0,
       });
 
-      toast.success(`"${newItemName.trim()}" list mein add ho gaya!`);
+      toast.success(`"${newItemName.trim()}" added to list!`);
       setNewItemName('');
       setNewQty(2);
       setShowAddModal(false);
@@ -264,7 +264,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
     if (orders.length === 0) return;
     const pendingOrders = orders.filter((o) => !o.isDeliveredToKitchen);
     if (pendingOrders.length === 0) {
-      toast.info('Sabhi samaan pehle se kitchen store mein jama hai.');
+      toast.info('All items are already in kitchen store.');
       return;
     }
 
@@ -273,7 +273,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
       for (const order of pendingOrders) {
         await onReceiveOrderStock(order.id);
       }
-      toast.success('📦 Sabhi samaan Kitchen Inventory Stock mein jama ho gaya!');
+      toast.success('All items inwarded to Kitchen Inventory Stock!');
     } catch {
       toast.error('Failed to inward stock');
     } finally {
@@ -294,52 +294,20 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-base sm:text-lg font-black text-white">
-                  {currentLang === 'hi' ? 'Market Buying List (क्या-क्या लाना है)' : 'Market Procurement List'}
+                  Market Procurement List
                 </h2>
                 <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  {currentLang === 'hi'
-                    ? `${totalDoneCount} of ${totalItemsCount} Le Liye`
-                    : `${totalDoneCount} of ${totalItemsCount} Bought`}
+                  {totalDoneCount} of {totalItemsCount} Bought
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                {currentLang === 'hi'
-                  ? 'Market ya dukaan se jo samaan le liya ho, uske aage "Le Liya" dabayein aur kitna liya woh select karein.'
-                  : 'Check off items as you buy them. Adjust quantity taken and tap "Mark Bought".'}
+                Check off items as you buy them. Adjust quantity taken and tap "Mark Bought".
               </p>
             </div>
           </div>
 
           {/* Quick Header Actions */}
           <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-            {/* 2-Option Language Switcher (Hindi / English) */}
-            <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-700 shadow-inner">
-              <button
-                type="button"
-                onClick={() => handleLangToggle('hi')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-black transition cursor-pointer flex items-center gap-1 ${
-                  currentLang === 'hi'
-                    ? 'bg-amber-500 text-black shadow-md'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <span>🇮🇳</span>
-                <span>हिंदी</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleLangToggle('en')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-black transition cursor-pointer flex items-center gap-1 ${
-                  currentLang === 'en'
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                <span>🇬🇧</span>
-                <span>English</span>
-              </button>
-            </div>
-
             <button
               onClick={onRefresh}
               className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
@@ -354,7 +322,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
               className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-black uppercase tracking-wider shadow-md shadow-amber-500/20 active:scale-95 transition cursor-pointer whitespace-nowrap"
             >
               <Plus size={16} className="stroke-[3]" />
-              <span>{currentLang === 'hi' ? '+ Naya Samaan Jodein' : '+ Add New Item'}</span>
+              <span>+ Add New Item</span>
             </button>
           </div>
         </div>
@@ -363,9 +331,9 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
         {totalItemsCount > 0 && (
           <div className="space-y-1.5 pt-1">
             <div className="flex items-center justify-between text-xs font-bold text-slate-400">
-              <span>{currentLang === 'hi' ? 'Khareedari Progress' : 'Procurement Progress'}</span>
+              <span>Procurement Progress</span>
               <span className="text-emerald-400 font-mono">
-                {progressPercent}% {currentLang === 'hi' ? 'Poora Hua' : 'Completed'} ({totalDoneCount}/{totalItemsCount})
+                {progressPercent}% Completed ({totalDoneCount}/{totalItemsCount})
               </span>
             </div>
             <div className="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
@@ -382,11 +350,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
           <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-3 flex-wrap">
             <span className="text-xs text-emerald-400 font-bold flex items-center gap-1.5">
               <CheckCircle2 size={15} />
-              <span>
-                {currentLang === 'hi'
-                  ? `${totalDoneCount} items le liye gaye hain.`
-                  : `${totalDoneCount} items marked bought.`}
-              </span>
+              <span>{totalDoneCount} items marked bought.</span>
             </span>
 
             <button
@@ -396,16 +360,14 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
             >
               <Truck size={14} />
               <span>
-                {receivingOrderId === 'ALL'
-                  ? (currentLang === 'hi' ? 'Stock Jama Ho Raha Hai...' : 'Inwarding...')
-                  : (currentLang === 'hi' ? '📦 Kitchen Store Mein Stock Jama Karein' : '📦 Inward to Kitchen Store Stock')}
+                {receivingOrderId === 'ALL' ? 'Inwarding...' : 'Inward to Kitchen Store Stock'}
               </span>
             </button>
           </div>
         )}
       </div>
 
-      {/* ━━━ 2. SIMPLE FILTER TABS: All / Pending / Le Liye ━━━ */}
+      {/* ━━━ 2. SIMPLE FILTER TABS: All / Pending / Bought ━━━ */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
         <div className="flex items-center gap-1.5 p-1 bg-slate-900 border border-slate-800 rounded-xl overflow-x-auto">
           <button
@@ -417,7 +379,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            {currentLang === 'hi' ? `Sabhi Samaan (${totalItemsCount})` : `All Items (${totalItemsCount})`}
+            All Items ({totalItemsCount})
           </button>
 
           <button
@@ -429,7 +391,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
                 : 'text-amber-400/90 hover:text-white'
             }`}
           >
-            <span>{currentLang === 'hi' ? 'Bache Hue (To Buy)' : 'To Buy (Pending)'}</span>
+            <span>To Buy (Pending)</span>
             <span className="px-1.5 py-0.2 rounded-full bg-black/20 text-[10px]">
               {totalPendingCount}
             </span>
@@ -444,7 +406,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
                 : 'text-emerald-400/90 hover:text-white'
             }`}
           >
-            <span>{currentLang === 'hi' ? '✓ Le Liye (Bought)' : '✓ Bought (Completed)'}</span>
+            <span>✓ Bought (Completed)</span>
             <span className="px-1.5 py-0.2 rounded-full bg-black/20 text-[10px]">
               {totalDoneCount}
             </span>
@@ -483,7 +445,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
               : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'
           }`}
         >
-          {currentLang === 'hi' ? 'Sabhi Dukaanein (All Shops)' : 'All Stores'}
+          {currentLang ? 'All Stores' : 'All Stores'}
         </button>
 
         {COMMON_SHOPS.map((s) => (
@@ -513,9 +475,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
             <div className="flex items-center gap-2">
               <PackagePlus size={18} className="text-amber-400" />
               <h3 className="text-sm font-black text-white">
-                {currentLang === 'hi'
-                  ? 'Add Item to Market List (मार्केट से क्या लाना है?)'
-                  : 'Add Item to Market List'}
+                Add Item to Market List
               </h3>
             </div>
             <button
@@ -531,7 +491,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
             {/* Shop Category */}
             <div>
               <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                {currentLang === 'hi' ? 'Shop / Category (दुकान) *' : 'Store / Category *'}
+                Store / Category *
               </label>
               <select
                 value={newShopId}
@@ -549,14 +509,14 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
             {/* Item Name */}
             <div>
               <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                {currentLang === 'hi' ? 'Item Name (समान का नाम) *' : 'Item Name *'}
+                Item Name *
               </label>
               <input
                 type="text"
                 required
                 value={newItemName}
                 onChange={(e) => setNewItemName(e.target.value)}
-                placeholder={currentLang === 'hi' ? 'e.g. Aloo, Chicken, Paneer, Milk...' : 'e.g. Potatoes, Chicken, Milk...'}
+                placeholder="e.g. Potatoes, Chicken, Milk..."
                 className="w-full h-10 px-3 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
               />
             </div>
@@ -565,7 +525,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                  {currentLang === 'hi' ? 'Quantity (मात्रा) *' : 'Quantity *'}
+                  Quantity *
                 </label>
                 <input
                   type="number"
@@ -579,7 +539,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
               </div>
               <div>
                 <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                  {currentLang === 'hi' ? 'Unit (इकाई)' : 'Unit'}
+                  Unit
                 </label>
                 <select
                   value={newUnit}
@@ -610,7 +570,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
               className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-black uppercase tracking-wider flex items-center gap-1.5 shadow transition disabled:opacity-50 cursor-pointer"
             >
               {submittingAdd ? <RefreshCw size={13} className="animate-spin" /> : <Plus size={14} />}
-              <span>{currentLang === 'hi' ? 'List Mein Jodein' : 'Add to List'}</span>
+              <span>Add to List</span>
             </button>
           </div>
         </form>
@@ -628,23 +588,19 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
             🛒
           </div>
           <h3 className="text-sm font-bold text-white">
-            {currentLang === 'hi' ? 'Koi samaan baaki nahi hai' : 'No items remaining'}
+            No items remaining
           </h3>
           <p className="text-xs text-slate-400 max-w-sm mx-auto">
             {viewFilter === 'PENDING'
-              ? (currentLang === 'hi'
-                  ? 'Badiya! Sabhi samaan khareed liye gaye hain.'
-                  : 'Great! All items have been purchased.')
-              : (currentLang === 'hi'
-                  ? 'Market list mein abhi koi item nahi hai. Upar "+ Naya Samaan Jodein" daba kar add karein.'
-                  : 'No items in market list. Click "+ Add New Item" above to add.')}
+              ? 'Great! All items have been purchased.'
+              : 'No items in market list. Click "+ Add New Item" above to add.'}
           </p>
           <button
             onClick={() => setShowAddModal(true)}
             className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 shadow cursor-pointer"
           >
             <Plus size={14} />
-            <span>{currentLang === 'hi' ? '+ Naya Samaan Jodein' : '+ Add Item to Buy'}</span>
+            <span>+ Add Item to Buy</span>
           </button>
         </div>
       ) : (
@@ -688,11 +644,11 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
 
                     <div className="flex items-center gap-2 mt-1 text-xs text-slate-400">
                       <span>
-                        {currentLang === 'hi' ? 'Lana Tha:' : 'Required:'}{' '}
+                        Required:{' '}
                         <strong className="text-amber-300 font-mono">{item.quantity} {item.unit}</strong>
                       </span>
                       {item.supplierName && (
-                        <span>• {currentLang === 'hi' ? 'Dukaan:' : 'Store:'} <span className="text-slate-300">{item.supplierName}</span></span>
+                        <span>• Store: <span className="text-slate-300">{item.supplierName}</span></span>
                       )}
                     </div>
                   </div>
@@ -706,7 +662,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
                       {/* Kitna Liya Quantity Stepper */}
                       <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-700">
                         <span className="text-[10px] font-bold text-slate-400 px-1 uppercase tracking-wider">
-                          {currentLang === 'hi' ? 'Kitna Liya?' : 'Qty Taken:'}
+                          Qty Taken:
                         </span>
 
                         <button
@@ -750,7 +706,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
                         ) : (
                           <Check size={14} className="stroke-[3]" />
                         )}
-                        <span>{currentLang === 'hi' ? 'Le Liya ✅' : 'Mark Bought ✅'}</span>
+                        <span>Mark Bought</span>
                       </button>
                     </div>
                   ) : (
@@ -759,9 +715,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
                       <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-bold text-xs">
                         <CheckCheck size={15} className="text-emerald-400" />
                         <span>
-                          {currentLang === 'hi'
-                            ? `✓ ${currentQty} ${item.unit} Le Liya`
-                            : `✓ ${currentQty} ${item.unit} Bought`}
+                          ✓ {currentQty} {item.unit} Bought
                         </span>
                       </div>
 
@@ -770,7 +724,7 @@ export const KitchenMarketListTab: React.FC<KitchenMarketListTabProps> = ({
                         disabled={isSaving}
                         onClick={() => handleUndoLeLiya(item.orderId, item.id)}
                         className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition cursor-pointer"
-                        title={currentLang === 'hi' ? 'Wapas Badle (Undo)' : 'Undo'}
+                        title="Undo"
                       >
                         {isSaving ? <RefreshCw size={13} className="animate-spin" /> : <RotateCcw size={13} />}
                       </button>

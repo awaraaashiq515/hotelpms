@@ -8,7 +8,7 @@ import {
 import { kotsApi, KotTicket } from '@/lib/api/kots';
 import { useToast } from '@/components/ui/Toast';
 import { PrintKOT } from '@/components/kots/PrintKOT';
-import { useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { use } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { resolveOrderSource } from '@/lib/order-source';
@@ -32,6 +32,8 @@ const ITEM_STATUS_COLORS: Record<string, string> = {
 
 export default function KotDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
+  const routeParams = useParams();
+  const propertyCode = routeParams?.propertyCode as string | undefined;
   const { id } = use(params);
   const { showToast } = useToast();
   const [kot, setKot] = useState<KotTicket | null>(null);
@@ -255,19 +257,34 @@ export default function KotDetailPage({ params }: { params: Promise<{ id: string
 
   const activeItems = kot.items.filter((i) => i.status !== 'CANCELLED');
   const totalUnits = activeItems.reduce((sum, i) => sum + i.quantity, 0);
+  const resolvedSource = resolveOrderSource({
+    orderType: kot.order?.orderType,
+    tableNo: kot.tableNo || kot.order?.tableNo,
+    roomId: kot.roomId || (kot as any).order?.roomId,
+    room: (kot as any).room,
+    table: (kot as any).table,
+  });
+  const isRoomOrder = resolvedSource.category === 'ROOM_SERVICE';
 
   return (
     <div className="space-y-8 pb-32">
       {/* Page Header */}
       <PageHeader
         title={`KOT No. ${seqNum || kot.kotNo.replace(/\D/g, '').slice(-4)}`}
-        subtitle={`Order: ${kot.order?.orderNo} · ${kot.order?.orderType} · ${totalUnits} Units`}
+        subtitle={`Order: ${kot.order?.orderNo} · ${isRoomOrder ? `Room Order (${resolvedSource.label})` : kot.order?.orderType} · ${totalUnits} Units`}
         showBack
-        backUrl="/kots"
+        backUrl={propertyCode ? `/${propertyCode}/kots` : '/kots'}
         actions={
-          <span className={`px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border shadow-sm ${STATUS_COLORS[kot.status] || 'bg-gray-50 text-gray-500 border-gray-100'}`}>
-            {kot.status}
-          </span>
+          <div className="flex items-center gap-2">
+            {isRoomOrder && (
+              <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border shadow-sm bg-amber-50 text-amber-700 border-amber-200">
+                🛎️ Room Order · {resolvedSource.label}
+              </span>
+            )}
+            <span className={`px-4 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border shadow-sm ${STATUS_COLORS[kot.status] || 'bg-gray-50 text-gray-500 border-gray-100'}`}>
+              {kot.status}
+            </span>
+          </div>
         }
       />
 

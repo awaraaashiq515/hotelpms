@@ -369,7 +369,6 @@ export default function OperationsPage() {
     { label: 'Meal Plan Grid',    perm: 'POS Terminal',    icon: LayoutGrid,     path: `/hotel/meal-and-service-hub`, feature: 'POS' },
     { label: 'Live Notifications', icon: Bell,             path: `${p}/operations/notifications`, feature: 'POS' },
     { label: 'Table Bookings',    perm: 'Table Bookings',  icon: CalendarDays,   path: `${p}/table-reservations`, feature: 'TABLES', roles: ['POSSYSTEM'] },
-    { label: 'Live Occupancy',    perm: 'Table Layout',    icon: Eye,            path: `${p}/operations/occupancy`, feature: 'HMS' },
     { label: 'Waste Management',  perm: 'POS Terminal',    icon: Trash2,         path: `${p}/operations/waste-management`, feature: 'POS' },
   ];
 
@@ -515,14 +514,16 @@ export default function OperationsPage() {
                 </h2>
               </div>
               <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => window.open(`/staff-portal${p}`, '_blank')}
-                  className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-indigo-900/30 hover:bg-indigo-900/50 border border-indigo-700/50 text-indigo-300 rounded-xl font-bold text-[10px] uppercase tracking-wider transition-colors cursor-pointer"
-                >
-                  <Tablet className="w-3.5 h-3.5" />
-                  <span>Staff Portal</span>
-                </button>
+                {false && (
+                  <button
+                    type="button"
+                    onClick={() => window.open(`/staff-portal${p}`, '_blank')}
+                    className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-indigo-900/30 hover:bg-indigo-900/50 border border-indigo-700/50 text-indigo-300 rounded-xl font-bold text-[10px] uppercase tracking-wider transition-colors cursor-pointer"
+                  >
+                    <Tablet className="w-3.5 h-3.5" />
+                    <span>Staff Portal</span>
+                  </button>
+                )}
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                   {property?.name || propertyCode}
                 </span>

@@ -14,7 +14,7 @@ import {
   Save, CheckCircle2, UserPlus, CarFront, Trophy, QrCode, Star, Receipt, Maximize2,
   Coffee, IceCream, Pizza, Soup, CookingPot, ChefHat, CupSoda,
   Cake, Fish, Popcorn, Sandwich, Wine, Gift, Tag, Flame, Snowflake, Droplets, FlaskConical,
-  BedDouble
+  BedDouble, X
 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { productsApi, Product } from '@/lib/api/products';
@@ -219,6 +219,7 @@ export default function RestaurantPosView({
   const [themeChecked, setThemeChecked] = useState(true);
 
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [combos, setCombos] = useState<any[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -1624,9 +1625,9 @@ Total Amount: ₹${grandTotal.toFixed(2)}
   if (loading) return <div className="h-screen bg-slate-950 flex items-center justify-center text-white">Loading POS...</div>;
 
   return (
-    <div style={themeStyles} className={`flex h-full w-full ${theme === 'dark' ? 'bg-[#111111] text-slate-200' : 'bg-[#fdf8f8] text-[#2d1515]'} overflow-hidden font-sans selection:bg-pos-primary/30 transition-colors duration-500`}>
+    <div style={themeStyles} className={`relative flex flex-col lg:flex-row h-full min-h-0 w-full ${theme === 'dark' ? 'bg-[#111111] text-slate-200' : 'bg-[#fdf8f8] text-[#2d1515]'} overflow-hidden font-sans selection:bg-pos-primary/30 transition-colors duration-500`}>
       {/* CENTER - Product Grid (Dynamic Theme Layout) */}
-      <div className={`flex-1 flex flex-col h-full overflow-hidden ${
+      <div className={`flex-1 min-w-0 flex flex-col h-full overflow-hidden ${
         themeLayout === 'BAR' 
           ? 'bg-[#080810]' 
           : (themeLayout === 'CAFE' || themeLayout === 'TABLET_CAFE') 
@@ -1636,8 +1637,8 @@ Total Amount: ₹${grandTotal.toFixed(2)}
         {themeLayout === 'BAR' ? (
           <>
             {/* BAR THEME TOP BAR */}
-            <div className="px-3 py-1.5 flex items-center justify-between gap-3 bg-white/[0.01] border-b border-white/[0.05] backdrop-blur-md flex-shrink-0 z-10">
-              <div className="flex items-center gap-2">
+            <div className="px-3 py-1.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 lg:gap-3 bg-white/[0.01] border-b border-white/[0.05] backdrop-blur-md flex-shrink-0 z-10">
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
                 <button
                   onClick={() => router.push(operationsPath)}
                   className="p-2 hover:bg-white/5 rounded-xl transition-all text-slate-500 hover:text-white"
@@ -1704,7 +1705,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                 )}
               </div>
 
-              <div className="flex-1 flex items-center gap-2 max-w-xl">
+              <div className="w-full lg:w-auto lg:flex-1 flex items-center gap-2 lg:max-w-xl order-last lg:order-none">
                 <div className="relative flex-1 group">
                   <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-[#E8A838] transition-colors" size={14} />
                   <input 
@@ -1762,14 +1763,14 @@ Total Amount: ₹${grandTotal.toFixed(2)}
             </div>
 
             {/* BAR PRODUCTS GRID / LIST */}
-            <div className="flex-1 overflow-y-auto p-3 scrollbar-thin">
+            <div className="flex-1 overflow-y-auto p-3 pb-24 lg:pb-3 scrollbar-thin">
               {filteredProducts.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center gap-3 opacity-20 py-12">
                   <FlaskConical size={44} className="text-slate-500" />
                   <p className="text-[11px] text-slate-400 font-bold uppercase tracking-widest">No spirits/drinks found</p>
                 </div>
               ) : viewMode === 'grid' ? (
-                <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-8 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-8 gap-2">
                   {filteredProducts.map((product, idx) => {
                     const accent = BAR_ACCENTS[idx % BAR_ACCENTS.length];
                     const isInCart = cart.some(i => i.id === product.id);
@@ -1910,8 +1911,8 @@ Total Amount: ₹${grandTotal.toFixed(2)}
         ) : (themeLayout === 'CAFE' || themeLayout === 'TABLET_CAFE') ? (
           <>
             {/* CAFE THEME TOP BAR */}
-            <div className="px-3 py-1.5 flex items-center justify-between gap-3 bg-white/[0.01] border-b border-white/[0.05] backdrop-blur-md flex-shrink-0 z-10">
-              <div className="flex items-center gap-2">
+            <div className="px-3 py-1.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 lg:gap-3 bg-white/[0.01] border-b border-white/[0.05] backdrop-blur-md flex-shrink-0 z-10">
+              <div className="flex items-center gap-2 min-w-0 flex-wrap">
                 <button
                   onClick={() => router.push(operationsPath)}
                   className="p-2 hover:bg-white/5 rounded-xl transition-all text-slate-500 hover:text-white"
@@ -1978,7 +1979,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                 )}
               </div>
 
-              <div className="flex-1 flex items-center gap-2 max-w-xl">
+              <div className="w-full lg:w-auto lg:flex-1 flex items-center gap-2 lg:max-w-xl order-last lg:order-none">
                 <div className="relative flex-1 group">
                   <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-[#D4956A] transition-colors" size={14} />
                   <input 
@@ -2069,7 +2070,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
             )}
 
             {/* CAFE PRODUCTS GRID / LIST */}
-            <div className="flex-1 overflow-y-auto p-3 scrollbar-thin">
+            <div className="flex-1 overflow-y-auto p-3 pb-24 lg:pb-3 scrollbar-thin">
               {filteredProducts.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center gap-3 opacity-20 py-12">
                   <Coffee size={44} className="text-slate-500" />
@@ -2098,7 +2099,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                     })}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-8 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-8 gap-2">
                     {filteredProducts.map((product, idx) => {
                       const accent = CAFE_ACCENTS[idx % CAFE_ACCENTS.length];
                       const isInCart = cart.some(i => i.id === product.id);
@@ -2243,8 +2244,8 @@ Total Amount: ₹${grandTotal.toFixed(2)}
         ) : (
           <>
             {/* ORIGINAL RESTAURANT TOP BAR */}
-            <div className="px-3 py-1 flex items-center justify-between gap-3">
-               <div className="flex items-center gap-2">
+            <div className="px-3 py-1.5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 lg:gap-3">
+               <div className="flex items-center gap-2 min-w-0 flex-wrap">
                  <button
                    onClick={() => router.push(operationsPath)}
                    className="p-2 hover:bg-gray-100 dark:hover:bg-slate-800 rounded-xl transition-all text-slate-500 hover:text-pos-primary"
@@ -2319,8 +2320,8 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                  )}
                </div>
 
-               <div className="flex-1 flex items-center gap-2 max-w-xl">
-                  <div className="relative flex-1 group">
+               <div className="w-full lg:w-auto lg:flex-1 flex flex-wrap sm:flex-nowrap items-center gap-2 lg:max-w-xl order-last lg:order-none">
+                  <div className="relative flex-1 min-w-[150px] group">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 group-focus-within:text-pos-primary transition-colors" size={16} />
                     <input 
                       type="text" 
@@ -2495,9 +2496,9 @@ Total Amount: ₹${grandTotal.toFixed(2)}
             </div>
 
             {/* PRODUCTS */}
-            <div className="flex-1 overflow-y-auto p-3 pt-0.5 scroll-smooth no-scrollbar">
+            <div className="flex-1 overflow-y-auto p-3 pt-0.5 pb-24 lg:pb-3 scroll-smooth no-scrollbar">
               {viewMode === 'grid' ? (
-                <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-8 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-8 gap-2">
                    {/* Show Combos ONLY if 'combos' category is selected */}
                     {selectedCategory === 'combos' && filteredCombos.map((combo, idx) => {
                       const cardColor = { bg: '#fff5f5', border: '#feb2b2', text: '#9b2c2c', textSub: '#c53030' };
@@ -2877,15 +2878,54 @@ Total Amount: ₹${grandTotal.toFixed(2)}
           </div>
         )}
       </div>
+      {/* MOBILE STICKY BOTTOM CART BAR */}
+      <div className={`lg:hidden fixed bottom-0 left-0 right-0 z-30 px-3 py-2.5 border-t backdrop-blur-md shadow-[0_-8px_30px_rgba(0,0,0,0.25)] ${theme === 'dark' ? 'bg-[#161616]/95 border-white/10 text-white' : 'bg-white/95 border-slate-200 text-slate-900'}`}>
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-pos-primary/15 border border-pos-primary/30 flex items-center justify-center text-pos-primary shrink-0 relative">
+              <ShoppingBag size={18} />
+              {cart.length > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-pos-primary text-white text-[10px] font-black flex items-center justify-center shadow">
+                  {cart.reduce((sum, i) => sum + i.quantity, 0)}
+                </span>
+              )}
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                {cart.reduce((sum, i) => sum + i.quantity, 0)} {cart.reduce((sum, i) => sum + i.quantity, 0) === 1 ? 'Item' : 'Items'}
+              </p>
+              <p className="text-lg font-black text-pos-primary leading-tight tracking-tight">₹{grandTotal.toFixed(2)}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsMobileCartOpen(true)}
+            className="px-4 py-2.5 rounded-xl bg-pos-primary text-white font-black text-xs uppercase tracking-wider shadow-lg shadow-pos-primary/25 active:scale-95 transition-all flex items-center gap-1.5 shrink-0"
+          >
+            <span>View Cart & Bill</span>
+            <ChevronRight size={15} />
+          </button>
+        </div>
+      </div>
+
       {/* RIGHT SIDEBAR - Cart & Checkout (Dark/Sleek) */}
-      <div className={`w-[460px] ${theme === 'dark' ? 'bg-[#1a1a1a] border-white/5' : 'bg-white border-pos-primary/20'} border-l flex flex-col h-full sticky top-0 shadow-2xl z-10 transition-all duration-300`}>
+      <div className={`${isMobileCartOpen ? 'fixed inset-0 z-40 flex w-full' : 'hidden lg:flex'} lg:static lg:w-[420px] xl:w-[460px] ${theme === 'dark' ? 'bg-[#1a1a1a] border-white/5' : 'bg-white border-pos-primary/20'} lg:border-l flex-col h-full lg:sticky lg:top-0 shadow-2xl lg:z-10 transition-all duration-300`}>
         {/* Fixed Header */}
         <div className="p-3 pb-1 flex flex-col gap-2">
-           <div className="flex items-center justify-between">
-              <div>
-                 <h2 className={`text-lg font-black ${theme === 'dark' ? 'text-slate-100' : 'text-slate-800'} tracking-tight`}>
-                   {terminalMode === 'BAR' ? 'Bar Order' : terminalMode === 'CAFE' ? 'Cafe Order' : 'Order Details'}
-                 </h2>
+           <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                 <button
+                   type="button"
+                   onClick={() => setIsMobileCartOpen(false)}
+                   className="lg:hidden p-2 rounded-xl border border-slate-200 dark:border-white/10 text-slate-500 hover:text-pos-primary shrink-0"
+                   aria-label="Close cart"
+                 >
+                   <X size={18} />
+                 </button>
+                 <div className="min-w-0">
+                    <h2 className={`text-lg font-black ${theme === 'dark' ? 'text-slate-100' : 'text-slate-800'} tracking-tight`}>
+                      {terminalMode === 'BAR' ? 'Bar Order' : terminalMode === 'CAFE' ? 'Cafe Order' : 'Order Details'}
+                    </h2>
                  <p className="text-[9px] font-black text-slate-500 uppercase tracking-[0.1em]">
                    {tableName || (orderType === 'ROOM_SERVICE' ? `Room Service (Room ${roomServiceRoomNo || preSelectedRoomNo || '?'})` : orderType === 'DELIVERY' ? 'Delivery Order' : orderType === 'PICKUP' ? 'Pick Up' : 'Counter Service')}
                  </p>
@@ -2938,6 +2978,7 @@ Total Amount: ₹${grandTotal.toFixed(2)}
                      </div>
                    </div>
                  )}
+                 </div>
               </div>
               
               <div className="flex items-center gap-2 ml-auto">
