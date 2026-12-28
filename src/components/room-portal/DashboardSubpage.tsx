@@ -19,6 +19,7 @@ export default function DashboardSubpage({ title, emoji, accentColor, children }
       <header
         className="px-3.5 sm:px-7 sticky top-0 z-50"
         style={{
+          paddingTop: 'env(safe-area-inset-top, 0px)',
           background: 'rgba(5,10,20,0.9)',
           backdropFilter: 'blur(20px)',
           borderBottom: '1px solid rgba(99,102,241,0.15)',

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import { validateGstin } from '@/lib/hotel/gst-validation';
+import { getSavedPaperSize, extractGstin } from '@/lib/print-utils';
 
 // ─── Modular Component Imports ──────────────────────────────────────────────
 import ReceiptModal, { FolioDetail, computeGstBreakdown } from '@/components/hotel/checkout/ReceiptModal';
@@ -543,7 +544,7 @@ function CheckoutDetailContent() {
 
       const gstDetails = computeGstBreakdown(folioToPrint, nights);
       const prop = folioToPrint.reservation?.property;
-      const propertyGstin = prop?.taxDetails || (folioToPrint.reservation?.property as any)?.taxDetails || 'Not Registered / Pending in Settings';
+      const propertyGstin = extractGstin(prop?.taxDetails) || extractGstin((folioToPrint.reservation?.property as any)?.taxDetails) || 'Not Registered / Pending in Settings';
       const guestGstin = folioToPrint.reservation?.gstNumber || folioToPrint.guest?.gstNumber || '';
 
       const hotelBillPayload = {
@@ -580,6 +581,11 @@ function CheckoutDetailContent() {
         ],
       };
 
+      if (getSavedPaperSize() === 'A4') {
+        setAutoPrintModal(true);
+        return;
+      }
+
       const res = await fetch('/api/print', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -599,11 +605,13 @@ function CheckoutDetailContent() {
       if (res.ok && printResult.success) {
         toast.success('✅ Bill printed on connected printer!', { id: 'checkout-bill-print' });
       } else {
-        toast.info('Printer did not respond. Check Bluetooth/USB connection.', { id: 'checkout-bill-print' });
+        toast.info('Opening A4 / browser print...', { id: 'checkout-bill-print' });
+        setAutoPrintModal(true);
       }
     } catch (err: any) {
       console.warn('Auto print failed:', err);
-      toast.info('Print error: ' + (err.message || 'Check printer connection'), { id: 'checkout-bill-print' });
+      toast.info('Opening A4 / browser print...', { id: 'checkout-bill-print' });
+      setAutoPrintModal(true);
     }
   }, []);
 

@@ -372,6 +372,7 @@ export default function RoomPortalDashboard() {
           <header
             className="relative z-10 px-3.5 py-2.5 sm:px-7 sm:py-0"
             style={{
+              paddingTop: 'env(safe-area-inset-top, 0px)',
               background: 'rgba(5,10,20,0.85)',
               backdropFilter: 'blur(20px)',
               borderBottom: '1px solid rgba(99,102,241,0.15)',

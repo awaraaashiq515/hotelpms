@@ -9,7 +9,7 @@ import {
   Coffee, Waves, Dumbbell, ChevronDown, ChevronUp, Mail,
   Lock, User, Briefcase, UserPlus, Bus, Car, Bike, Tent, Map,
   Edit3, CreditCard, FileText, Upload, BedDouble, CalendarDays, List,
-  MessageSquare,
+  MessageSquare, Trash2,
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import GroupEnquiryModal from '@/components/agent-portal/GroupEnquiryModal';
@@ -297,6 +297,9 @@ export default function AgentPortal() {
     }
   };
 
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
   // ── Logout ─────────────────────────────────────────────────────────────────
   const handleLogout = () => {
     fetch('/api/agent-portal/auth', { method: 'DELETE' }).catch(() => {});
@@ -309,6 +312,26 @@ export default function AgentPortal() {
     } catch (_) { }
     setView('auth');
     setAuthMode('login');
+  };
+
+  // ── Delete Account ─────────────────────────────────────────────────────────
+  const handleDeleteAccount = async () => {
+    setDeletingAccount(true);
+    try {
+      const res = await fetch('/api/agent-portal/delete-account', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        toast.error(data.message || 'Could not delete account. Please sign in again.');
+        return;
+      }
+      setShowDeleteAccountModal(false);
+      toast.success('Your account has been permanently deleted.');
+      handleLogout();
+    } catch {
+      toast.error('Network error while deleting account.');
+    } finally {
+      setDeletingAccount(false);
+    }
   };
 
   // ── Refresh Agent Data ─────────────────────────────────────────────────────
@@ -753,7 +776,10 @@ export default function AgentPortal() {
 
       {/* ─── TOP NAV (hidden on auth page) ──────────────────────────────────── */}
       {view !== 'auth' && (
-        <nav className="sticky top-0 z-50 bg-[#050a14]/95 backdrop-blur-md border-b border-slate-800/70">
+        <nav
+          className="sticky top-0 z-50 bg-[#050a14]/95 backdrop-blur-md border-b border-slate-800/70"
+          style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+        >
           <div className="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
             <div className="flex items-center gap-3">
               {(view === 'hotel-detail' || view === 'book') && (
@@ -800,7 +826,13 @@ export default function AgentPortal() {
           VIEW: AUTH — Login / Register
       ════════════════════════════════════════════════════════════════════════ */}
       {view === 'auth' && (
-        <div className="min-h-screen flex flex-col items-center justify-center p-4 relative overflow-hidden">
+        <div
+          className="min-h-dvh flex flex-col items-center justify-center p-4 relative overflow-hidden"
+          style={{
+            paddingTop: 'calc(16px + env(safe-area-inset-top, 0px))',
+            paddingBottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
+          }}
+        >
           {/* Background glows */}
           <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[600px] h-[400px] bg-violet-600/10 rounded-full blur-3xl pointer-events-none" />
           <div className="absolute bottom-0 right-0 w-[400px] h-[300px] bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
@@ -2241,12 +2273,18 @@ export default function AgentPortal() {
                 </div>
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button onClick={() => setView('home')} className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs font-black text-slate-300 hover:text-white flex items-center gap-1.5">
                 <Home size={13} /> Find Hotels
               </button>
               <button onClick={() => refreshAgent()} className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white" title="Refresh Bookings">
                 <RefreshCw size={14} />
+              </button>
+              <button
+                onClick={() => setShowDeleteAccountModal(true)}
+                className="px-3 py-2 rounded-xl bg-rose-950/60 border border-rose-500/30 text-xs font-black text-rose-300 hover:bg-rose-900/60 hover:text-rose-200 flex items-center gap-1.5 transition-all"
+              >
+                <Trash2 size={13} /> Delete Account
               </button>
             </div>
           </div>
@@ -2643,7 +2681,10 @@ export default function AgentPortal() {
 
       {/* ─── STICKY MOBILE BOTTOM NAVIGATION BAR ───────────────────────────────── */}
       {view !== 'auth' && agent && (
-        <div className="fixed bottom-0 left-0 right-0 z-50 bg-[#070c18]/95 backdrop-blur-xl border-t border-slate-800/80 px-2 py-2 shadow-2xl">
+        <div
+          className="fixed bottom-0 left-0 right-0 z-50 bg-[#070c18]/95 backdrop-blur-xl border-t border-slate-800/80 px-2 pt-2 shadow-2xl"
+          style={{ paddingBottom: 'max(8px, env(safe-area-inset-bottom, 0px))' }}
+        >
           <div className="max-w-md mx-auto flex items-center justify-between">
             {/* 1. Hotels */}
             <button
@@ -2896,6 +2937,44 @@ export default function AgentPortal() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showDeleteAccountModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-3xl bg-slate-950 border border-rose-500/30 p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
+                <Trash2 size={20} />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-white">Delete Account</h3>
+                <p className="text-xs text-slate-400">Permanent account removal</p>
+              </div>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              This will permanently deactivate your AgentBook account, remove your personal profile details, and sign you out. This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setShowDeleteAccountModal(false)}
+                className="h-10 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={handleDeleteAccount}
+                className="h-10 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {deletingAccount ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                <span>{deletingAccount ? 'Deleting...' : 'Delete Account Permanently'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

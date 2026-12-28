@@ -5,6 +5,14 @@ import { invoicesApi, Invoice } from '@/lib/api/invoices';
 import { Printer, X, Download, AlertCircle, DollarSign, RefreshCw, Star } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { esc } from '@/lib/print-html';
+import {
+  PaperSize,
+  getSavedPaperSize,
+  savePaperSize,
+  getPrintPageStyles,
+  printHtmlDocument,
+} from '@/lib/print-utils';
+import { PaperSizeSelector } from '@/components/ui/PaperSizeSelector';
 
 interface InvoiceDetailModalProps {
   invoiceId: string;
@@ -14,6 +22,12 @@ interface InvoiceDetailModalProps {
 export function InvoiceDetailModal({ invoiceId, onClose }: InvoiceDetailModalProps) {
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [loading, setLoading] = useState(true);
+  const [paperSize, setPaperSize] = useState<PaperSize>(() => getSavedPaperSize('STANDARD'));
+
+  const handlePaperSizeChange = (size: PaperSize) => {
+    setPaperSize(size);
+    savePaperSize(size);
+  };
 
   useEffect(() => {
     const fetchDetail = async () => {
@@ -44,29 +58,14 @@ export function InvoiceDetailModal({ invoiceId, onClose }: InvoiceDetailModalPro
   const handlePrint = () => {
     if (!invoice) return;
 
-    const printWindow = window.open('', '_blank', 'width=450,height=700');
-    if (!printWindow) {
-      alert("Please allow popups to print the invoice.");
-      return;
-    }
-
-    printWindow.document.write(`
+    printHtmlDocument(`
       <!DOCTYPE html>
       <html>
         <head>
           <title>Invoice - ${esc(invoice.invoiceNo)}</title>
           <style>
-            @page { size: 80mm auto; margin: 0; }
+            ${getPrintPageStyles(paperSize)}
             * { margin: 0; padding: 0; box-sizing: border-box; }
-            body { 
-              width: 80mm; 
-              padding: 10mm 4mm; 
-              font-family: 'Courier New', Courier, monospace; 
-              font-size: 11px; 
-              color: #000; 
-              line-height: 1.1; 
-              background: #fff;
-            }
             .text-center { text-align: center; }
             .text-right { text-align: right; }
             .font-bold { font-weight: 900; }
@@ -78,10 +77,10 @@ export function InvoiceDetailModal({ invoiceId, onClose }: InvoiceDetailModalPro
             td { vertical-align: top; padding: 2mm 0; font-weight: 900; }
             .total-row { display: flex; justify-content: space-between; margin-bottom: 1.5mm; }
             .grand-total { font-size: 17px; font-weight: 900; margin-top: 2mm; }
-            .footer { margin-top: 15mm; font-size: 9px; opacity: 0.8; }
+            .footer { margin-top: 8mm; font-size: 9px; opacity: 0.8; }
           </style>
         </head>
-        <body onload="window.print(); setTimeout(() => window.close(), 1000);">
+        <body>
           <div class="text-center font-bold">
             <h1 style="font-size: 24px; margin-bottom: 1mm; letter-spacing: -0.5px;">${esc(invoice.property?.name || 'ORDERMINT PMS')}</h1>
             ${invoice.property?.address ? `<p style="font-size: 10px; margin-bottom: 1mm; font-weight: normal;">${esc(invoice.property.address)}</p>` : '<p style="font-size: 10px; margin-bottom: 1mm; font-weight: normal;">Premium Hospitality Solutions</p>'}
@@ -151,7 +150,6 @@ export function InvoiceDetailModal({ invoiceId, onClose }: InvoiceDetailModalPro
         </body>
       </html>
     `);
-    printWindow.document.close();
   };
 
   if (loading) return (
@@ -357,17 +355,20 @@ export function InvoiceDetailModal({ invoiceId, onClose }: InvoiceDetailModalPro
       )}
 
       {/* Footer Actions */}
-      <div className="flex gap-4 pt-6 border-t border-gray-100 dark:border-slate-800">
-        <Button 
-          onClick={handlePrint}
-          className="flex-1 bg-pos-primary hover:bg-red-700 text-white font-bold tracking-widest gap-2"
-        >
-          <Printer size={16} />
-          PRINT INVOICE
-        </Button>
-        <Button variant="secondary" onClick={onClose} className="flex-1 font-bold tracking-widest gap-2">
-          CLOSE
-        </Button>
+      <div className="flex flex-col sm:flex-row sm:items-center gap-4 pt-6 border-t border-gray-100 dark:border-slate-800">
+        <PaperSizeSelector value={paperSize} onChange={handlePaperSizeChange} compact />
+        <div className="flex flex-1 gap-3">
+          <Button 
+            onClick={handlePrint}
+            className="flex-1 bg-pos-primary hover:bg-red-700 text-white font-bold tracking-widest gap-2"
+          >
+            <Printer size={16} />
+            PRINT INVOICE
+          </Button>
+          <Button variant="secondary" onClick={onClose} className="flex-1 font-bold tracking-widest gap-2">
+            CLOSE
+          </Button>
+        </div>
       </div>
     </div>
   );

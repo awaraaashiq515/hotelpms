@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import { esc } from '@/lib/print-html';
+import { printHtmlDocument } from '@/lib/print-utils';
 
 /** Amount a folio line counts for in the totals (matches lib/hotel/folio-ledger grossOf) */
 function lineGross(t: any): number {
@@ -300,152 +301,141 @@ function BillingContent() {
   // Trigger browser print
   const handlePrint = () => {
     const printContent = printRef.current?.innerHTML;
-    const originalContent = document.body.innerHTML;
-    
-    if (printContent) {
-      // Create a style element for clean print layout
-      const printWindow = window.open('', '_blank');
-      if (printWindow) {
-        printWindow.document.write(`
-          <html>
-            <head>
-              <title>Invoice - ${esc(selectedFolio?.folioNo)}</title>
-              <style>
-                body {
-                  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-                  color: #1e293b;
-                  padding: 40px;
-                  background: white;
-                }
-                .invoice-container {
-                  max-width: 800px;
-                  margin: 0 auto;
-                }
-                .header {
-                  display: flex;
-                  justify-content: space-between;
-                  border-bottom: 2px solid #e2e8f0;
-                  padding-bottom: 20px;
-                  margin-bottom: 30px;
-                }
-                .company-title {
-                  font-size: 24px;
-                  font-weight: 900;
-                  text-transform: uppercase;
-                  color: #4f46e5;
-                }
-                .invoice-title {
-                  font-size: 28px;
-                  font-weight: 900;
-                  color: #0f172a;
-                }
-                .meta-grid {
-                  display: grid;
-                  grid-template-cols: 1fr 1fr;
-                  gap: 40px;
-                  margin-bottom: 40px;
-                }
-                .section-title {
-                  font-size: 10px;
-                  font-weight: 800;
-                  text-transform: uppercase;
-                  color: #64748b;
-                  letter-spacing: 0.05em;
-                  margin-bottom: 8px;
-                }
-                .details-box {
-                  background: #f8fafc;
-                  border: 1px solid #e2e8f0;
-                  padding: 16px;
-                  border-radius: 12px;
-                }
-                .detail-line {
-                  display: flex;
-                  justify-content: space-between;
-                  font-size: 13px;
-                  margin-bottom: 6px;
-                }
-                .detail-label {
-                  color: #64748b;
-                  font-weight: 500;
-                }
-                .detail-val {
-                  font-weight: 700;
-                  color: #0f172a;
-                }
-                table {
-                  width: 100%;
-                  border-collapse: collapse;
-                  margin-bottom: 30px;
-                }
-                th {
-                  border-bottom: 2px solid #e2e8f0;
-                  padding: 12px 8px;
-                  font-size: 11px;
-                  font-weight: 800;
-                  text-transform: uppercase;
-                  color: #64748b;
-                  text-align: left;
-                }
-                td {
-                  border-bottom: 1px solid #f1f5f9;
-                  padding: 12px 8px;
-                  font-size: 13px;
-                  color: #334155;
-                }
-                .amount-col {
-                  text-align: right;
-                }
-                .totals-section {
-                  display: flex;
-                  flex-direction: column;
-                  align-items: flex-end;
-                  gap: 8px;
-                  margin-top: 20px;
-                }
-                .total-line {
-                  display: flex;
-                  justify-content: space-between;
-                  width: 250px;
-                  font-size: 13px;
-                }
-                .total-line.grand-total {
-                  font-size: 18px;
-                  font-weight: 900;
-                  border-top: 2px solid #e2e8f0;
-                  padding-top: 8px;
-                  color: #4f46e5;
-                }
-                .footer {
-                  margin-top: 60px;
-                  text-align: center;
-                  font-size: 11px;
-                  color: #94a3b8;
-                  border-top: 1px solid #e2e8f0;
-                  padding-top: 20px;
-                }
-                @media print {
-                  body { padding: 0; }
-                  button { display: none; }
-                }
-              </style>
-            </head>
-            <body>
-              <div class="invoice-container">
-                ${printContent}
-              </div>
-              <script>
-                window.onload = function() {
-                  window.print();
-                  window.close();
-                }
-              </script>
-            </body>
-          </html>
-        `);
-        printWindow.document.close();
-      }
-    }
+    if (!printContent) return;
+
+    printHtmlDocument(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Invoice - ${esc(selectedFolio?.folioNo)}</title>
+          <style>
+            @page { size: A4; margin: 12mm; }
+            body {
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+              color: #1e293b;
+              padding: 12px;
+              background: white;
+            }
+            .invoice-container {
+              max-width: 800px;
+              margin: 0 auto;
+            }
+            .header {
+              display: flex;
+              justify-content: space-between;
+              border-bottom: 2px solid #e2e8f0;
+              padding-bottom: 20px;
+              margin-bottom: 30px;
+            }
+            .company-title {
+              font-size: 24px;
+              font-weight: 900;
+              text-transform: uppercase;
+              color: #4f46e5;
+            }
+            .invoice-title {
+              font-size: 28px;
+              font-weight: 900;
+              color: #0f172a;
+            }
+            .meta-grid {
+              display: grid;
+              grid-template-cols: 1fr 1fr;
+              gap: 40px;
+              margin-bottom: 40px;
+            }
+            .section-title {
+              font-size: 10px;
+              font-weight: 800;
+              text-transform: uppercase;
+              color: #64748b;
+              letter-spacing: 0.05em;
+              margin-bottom: 8px;
+            }
+            .details-box {
+              background: #f8fafc;
+              border: 1px solid #e2e8f0;
+              padding: 16px;
+              border-radius: 12px;
+            }
+            .detail-line {
+              display: flex;
+              justify-content: space-between;
+              font-size: 13px;
+              margin-bottom: 6px;
+            }
+            .detail-label {
+              color: #64748b;
+              font-weight: 500;
+            }
+            .detail-val {
+              font-weight: 700;
+              color: #0f172a;
+            }
+            table {
+              width: 100%;
+              border-collapse: collapse;
+              margin-bottom: 30px;
+            }
+            th {
+              border-bottom: 2px solid #e2e8f0;
+              padding: 12px 8px;
+              font-size: 11px;
+              font-weight: 800;
+              text-transform: uppercase;
+              color: #64748b;
+              text-align: left;
+            }
+            td {
+              border-bottom: 1px solid #f1f5f9;
+              padding: 12px 8px;
+              font-size: 13px;
+              color: #334155;
+            }
+            .amount-col {
+              text-align: right;
+            }
+            .totals-section {
+              display: flex;
+              flex-direction: column;
+              align-items: flex-end;
+              gap: 8px;
+              margin-top: 20px;
+            }
+            .total-line {
+              display: flex;
+              justify-content: space-between;
+              width: 250px;
+              font-size: 13px;
+            }
+            .total-line.grand-total {
+              font-size: 18px;
+              font-weight: 900;
+              border-top: 2px solid #e2e8f0;
+              padding-top: 8px;
+              color: #4f46e5;
+            }
+            .footer {
+              margin-top: 60px;
+              text-align: center;
+              font-size: 11px;
+              color: #94a3b8;
+              border-top: 1px solid #e2e8f0;
+              padding-top: 20px;
+            }
+            @media print {
+              body { padding: 0; background: #ffffff !important; }
+              button { display: none; }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="invoice-container">
+            ${printContent}
+          </div>
+        </body>
+      </html>
+    `);
   };
 
   const gstTxns = selectedFolio?.transactions?.filter((t: any) => t.sourceModule === 'GST') || [];

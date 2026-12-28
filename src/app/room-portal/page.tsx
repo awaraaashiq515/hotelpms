@@ -30,10 +30,14 @@ export default function RoomPortalLogin() {
   const [propertyId, setPropertyId] = useState('');
   const [propertyCode, setPropertyCode] = useState('');
   const [propertyName, setPropertyName] = useState('');
+  const [showHotelSwitch, setShowHotelSwitch] = useState(false);
+  const [hotelCodeInput, setHotelCodeInput] = useState('');
+  const [guestAuth, setGuestAuth] = useState('');
+  const [showGuestAuth, setShowGuestAuth] = useState(false);
 
   const roomInputRef = useRef<HTMLInputElement>(null);
 
-  const fetchActiveRooms = async (pId?: string, pCode?: string) => {
+  const fetchActiveRooms = async (pId?: string, pCode?: string, persistSelection = false) => {
     try {
       const params = new URLSearchParams();
       if (pId) params.set('propertyId', pId);
@@ -44,13 +48,36 @@ export default function RoomPortalLogin() {
         if (Array.isArray(d.activeRooms)) {
           setActiveRooms(d.activeRooms);
         }
-        if (d.property && (!propertyName || propertyName === 'Hotel Room Portal')) {
-          setPropertyName(d.property.brandName || d.property.name || 'Hotel Room Portal');
-          if (d.property.id && !pId) setPropertyId(d.property.id);
-          if (d.property.code && !pCode) setPropertyCode(d.property.code);
+        if (d.property) {
+          const resolvedName = d.property.brandName || d.property.name || 'Hotel Room Portal';
+          if (persistSelection || !propertyName || propertyName === 'Hotel Room Portal') {
+            setPropertyName(resolvedName);
+          }
+          if (d.property.id && (persistSelection || !pId)) setPropertyId(d.property.id);
+          if (d.property.code && (persistSelection || !pCode)) setPropertyCode(d.property.code);
+          if (persistSelection) {
+            if (d.property.id) localStorage.setItem('room_portal_property_id', d.property.id);
+            if (d.property.code) localStorage.setItem('room_portal_property', d.property.code);
+            localStorage.setItem('room_portal_property_name', resolvedName);
+          }
+          return true;
         }
       }
     } catch {}
+    return false;
+  };
+
+  const handleApplyHotelCode = async () => {
+    const code = hotelCodeInput.trim();
+    if (!code) return;
+    const ok = await fetchActiveRooms(undefined, code, true);
+    if (ok) {
+      toast.success(`Connected to ${code.toUpperCase()}`);
+      setShowHotelSwitch(false);
+      setHotelCodeInput('');
+    } else {
+      toast.error('Hotel code not found. Please check and try again.');
+    }
   };
 
   // Live clock & auto-detect property
@@ -161,6 +188,7 @@ export default function RoomPortalLogin() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           roomNumber: targetRoom,
+          mobile: guestAuth.trim() || undefined,
           propertyId: propertyId || undefined,
           propertyCode: propertyCode || undefined,
         }),
@@ -211,7 +239,10 @@ export default function RoomPortalLogin() {
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: '24px 20px',
+          paddingTop: 'calc(24px + env(safe-area-inset-top, 0px))',
+          paddingBottom: 'calc(56px + env(safe-area-inset-bottom, 0px))',
+          paddingLeft: '20px',
+          paddingRight: '20px',
           position: 'relative',
           overflow: 'hidden',
         }}
@@ -315,9 +346,87 @@ export default function RoomPortalLogin() {
                 {propertyName || 'Hotel Room Portal'}
               </h1>
             </div>
-            <p style={{ color: 'rgb(148,163,184)', fontSize: '13px', margin: 0 }}>
+            <p style={{ color: 'rgb(148,163,184)', fontSize: '13px', margin: '0 0 10px 0' }}>
               Enter your room number to open your in-room tablet &amp; services
             </p>
+            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {propertyCode && (
+                <span
+                  style={{
+                    padding: '3px 10px',
+                    borderRadius: '999px',
+                    background: 'rgba(99,102,241,0.12)',
+                    border: '1px solid rgba(99,102,241,0.28)',
+                    color: 'rgb(165,180,252)',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                  }}
+                >
+                  Hotel: {propertyCode}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowHotelSwitch((v) => !v)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'rgb(129,140,248)',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  textDecoration: 'underline',
+                  padding: '2px 4px',
+                }}
+              >
+                {showHotelSwitch ? 'Cancel' : propertyCode ? 'Change Hotel' : 'Set Hotel Code'}
+              </button>
+            </div>
+
+            {showHotelSwitch && (
+              <div
+                style={{
+                  marginTop: '10px',
+                  display: 'flex',
+                  gap: '8px',
+                  justifyContent: 'center',
+                }}
+              >
+                <input
+                  type="text"
+                  value={hotelCodeInput}
+                  onChange={(e) => setHotelCodeInput(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleApplyHotelCode()}
+                  placeholder="Enter Hotel Code (e.g. ASHOKA)"
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid rgba(99,102,241,0.35)',
+                    background: 'rgba(15,23,42,0.85)',
+                    color: 'white',
+                    fontSize: '13px',
+                    width: '210px',
+                    outline: 'none',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={handleApplyHotelCode}
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: 'rgb(99,102,241)',
+                    color: 'white',
+                    fontSize: '12px',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Apply
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Main Card */}
@@ -387,6 +496,51 @@ export default function RoomPortalLogin() {
               />
 
               {/* H13: Never display a public list of occupied rooms on tablet login */}
+              <div style={{ marginTop: '10px', textAlign: 'right' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowGuestAuth((v) => !v)}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'rgb(148,163,184)',
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  {showGuestAuth ? 'Hide Mobile / PIN' : 'Verify with Mobile / PIN (Optional)'}
+                </button>
+              </div>
+
+              {showGuestAuth && (
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  value={guestAuth}
+                  onChange={(e) => {
+                    setGuestAuth(e.target.value);
+                    setError('');
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && handleOpenPortal()}
+                  placeholder="Registered Mobile Number (optional)"
+                  style={{
+                    width: '100%',
+                    marginTop: '8px',
+                    padding: '12px 16px',
+                    borderRadius: '14px',
+                    border: '1px solid rgba(99,102,241,0.3)',
+                    background: 'rgba(15,23,42,0.7)',
+                    color: 'white',
+                    fontSize: '15px',
+                    fontWeight: 600,
+                    textAlign: 'center',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              )}
             </div>
 
             {error && <ErrorMessage message={error} />}

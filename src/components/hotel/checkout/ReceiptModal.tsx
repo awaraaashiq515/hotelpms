@@ -5,6 +5,7 @@ import { CheckCircle2, Printer, X, Download, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { extractSupplierGstin } from '@/lib/hotel/gst-validation';
 import { esc } from '@/lib/print-html';
+import { printHtmlDocument, extractGstin, getSavedPaperSize } from '@/lib/print-utils';
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -777,24 +778,25 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = fal
   const triggerBrowserPrint = useCallback(() => {
     const printContent = printRef.current?.innerHTML;
     if (!printContent) return;
-    const w = window.open('', '_blank');
-    if (!w) return;
 
-    w.document.write(`
+    printHtmlDocument(`
+      <!DOCTYPE html>
       <html>
       <head>
         <title>Invoice - ${esc(displayInvoiceNo)}</title>
         <style>
+          @page { size: A4; margin: 12mm; }
           @media print {
-            body { margin: 0; padding: 15mm; font-size: 11px; }
-            .no-print { display: none; }
+            html, body { margin: 0 !important; padding: 0 !important; background: #ffffff !important; color: #1e293b !important; }
+            body { font-size: 11px; }
+            .no-print { display: none !important; }
             .page-break { page-break-before: always; }
           }
           body {
             font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
             color: #1e293b;
             background: #ffffff;
-            padding: 30px;
+            padding: 10mm;
             line-height: 1.5;
           }
           ${INVOICE_CSS}
@@ -807,13 +809,13 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = fal
       </body>
       </html>
     `);
-    w.document.close();
-    setTimeout(() => {
-      w.print();
-    }, 500);
   }, [displayInvoiceNo]);
 
   const handlePrint = useCallback(async () => {
+    if (getSavedPaperSize() === 'A4') {
+      triggerBrowserPrint();
+      return;
+    }
     setPrinting(true);
     toast.loading('🖨️ Printing bill on connected printer...', { id: 'hotel-receipt-print' });
     try {
@@ -897,7 +899,7 @@ export default function ReceiptModal({ folio, nights, invoiceNo, autoPrint = fal
 
       // Compute full GST breakdown
       const gstDetails = computeGstBreakdown(folio, nights);
-      const propertyGstin = property?.taxDetails || (folio.reservation?.property as any)?.taxDetails || 'Not Registered / Pending in Settings';
+      const propertyGstin = extractGstin(property?.taxDetails) || extractGstin((folio.reservation?.property as any)?.taxDetails) || 'Not Registered / Pending in Settings';
       const guestGstin = folio.reservation?.gstNumber || folio.guest?.gstNumber || '';
 
       const hotelBillPayload = {

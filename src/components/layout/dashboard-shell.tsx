@@ -126,19 +126,23 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({ children, sessio
 
   return (
     <div
-      className={`h-dvh flex flex-col bg-[#f8fafc] dark:bg-[#090d16] text-slate-900 dark:text-slate-100 selection:bg-indigo-600 selection:text-white overflow-hidden relative ${isHotelAdminRoute ? 'dark' : ''}`}
+      className={`h-dvh flex flex-col bg-[#f8fafc] dark:bg-[#090d16] text-slate-900 dark:text-slate-100 selection:bg-indigo-600 selection:text-white overflow-hidden relative print:h-auto print:overflow-visible print:block print:bg-white print:text-black ${isHotelAdminRoute ? 'dark' : ''}`}
       style={isHotelAdminRoute ? { colorScheme: 'only dark' } : undefined}
     >
-      {navBar}
+      <div className="print:hidden shrink-0">
+        {navBar}
+      </div>
       
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        {sideBar}
+      <div className="flex flex-1 min-h-0 overflow-hidden print:h-auto print:overflow-visible print:block">
+        <div className="print:hidden shrink-0 flex">
+          {sideBar}
+        </div>
         
         {(() => {
           const isChatRoute = pathname.includes('/hoteladmin/chat');
           return (
-            <main className={`flex-1 min-w-0 overflow-y-auto bg-[#f8fafc] dark:bg-[#090d16] no-scrollbar relative ${isHotelAdminRoute ? (isChatRoute ? 'pb-16 lg:pb-0' : 'pb-20 lg:pb-0') : ''}`}>
-              <div className={`h-full w-full ${isChatRoute || relativePath === '/billing' || relativePath === '/bar-pos' || relativePath === '/cafe-pos' || relativePath === '/operations/delivery' ? 'p-0' : 'p-3 sm:p-4 md:p-6 lg:p-8'}`}>
+            <main className={`flex-1 min-w-0 overflow-y-auto bg-[#f8fafc] dark:bg-[#090d16] no-scrollbar relative print:h-auto print:overflow-visible print:bg-white print:pb-0 ${isHotelAdminRoute ? (isChatRoute ? 'pb-16 lg:pb-0' : 'pb-20 lg:pb-0') : ''}`}>
+              <div className={`h-full w-full print:h-auto print:p-0 ${isChatRoute || relativePath === '/billing' || relativePath === '/bar-pos' || relativePath === '/cafe-pos' || relativePath === '/operations/delivery' ? 'p-0' : 'p-3 sm:p-4 md:p-6 lg:p-8'}`}>
                 {children}
               </div>
             </main>
@@ -147,7 +151,11 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({ children, sessio
       </div>
 
       {/* Mobile App Bottom Bar for Hotel Admin */}
-      {isHotelAdminRoute && <HotelAdminMobileNav />}
+      {isHotelAdminRoute && (
+        <div className="print:hidden">
+          <HotelAdminMobileNav />
+        </div>
+      )}
     </div>
   );
 };

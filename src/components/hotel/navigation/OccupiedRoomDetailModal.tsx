@@ -29,6 +29,7 @@ import {
 import Link from 'next/link';
 import type { RoomBoardItem } from '@/types/hotel/room-board.types';
 import { esc } from '@/lib/print-html';
+import { printHtmlDocument } from '@/lib/print-utils';
 
 interface OccupiedRoomDetailModalProps {
   isOpen: boolean;
@@ -91,16 +92,15 @@ export function OccupiedRoomDetailModal({
 
   const handlePrintVoucher = () => {
     if (!guest) return;
-    const printWin = window.open('', '_blank', 'width=800,height=900');
-    if (!printWin) return;
 
-    printWin.document.write(`
+    printHtmlDocument(`
       <!DOCTYPE html>
       <html>
         <head>
           <title>Stay Confirmation Voucher - Room ${esc(room.roomNumber)} - ${esc(guest.bookingNo)}</title>
           <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 28px; color: #0f172a; margin: 0; background: #fff; }
+            @page { size: A4; margin: 12mm; }
+            body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 20px; color: #0f172a; margin: 0; background: #fff; }
             .header { display: flex; justify-content: space-between; border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 20px; }
             .title { font-size: 22px; font-weight: 800; color: #1e1b4b; }
             .subtitle { font-size: 12px; color: #64748b; margin-top: 4px; }
@@ -170,13 +170,9 @@ export function OccupiedRoomDetailModal({
           <div class="footer">
             Printed on ${new Date().toLocaleString('en-IN')} · Front Desk Room Status System
           </div>
-          <script>
-            window.onload = function() { window.print(); }
-          </script>
         </body>
       </html>
     `);
-    printWin.document.close();
   };
 
   return createPortal(

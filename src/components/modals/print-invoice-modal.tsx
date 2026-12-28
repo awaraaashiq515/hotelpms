@@ -1,10 +1,19 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Invoice } from '@/lib/api/invoices';
 import { X, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { esc } from '@/lib/print-html';
+import {
+  PaperSize,
+  getSavedPaperSize,
+  savePaperSize,
+  getPrintPageStyles,
+  printHtmlDocument,
+  extractGstin,
+} from '@/lib/print-utils';
+import { PaperSizeSelector } from '@/components/ui/PaperSizeSelector';
 
 interface PrintInvoiceModalProps {
   invoice: Invoice;
@@ -15,27 +24,22 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
   invoice,
   onClose
 }) => {
-  const handlePrint = () => {
-    const printWindow = window.open('', '_blank', 'width=450,height=700');
-    if (!printWindow) return;
+  const [paperSize, setPaperSize] = useState<PaperSize>(() => getSavedPaperSize('STANDARD'));
 
-    printWindow.document.write(`
+  const handlePaperSizeChange = (size: PaperSize) => {
+    setPaperSize(size);
+    savePaperSize(size);
+  };
+
+  const handlePrint = () => {
+    printHtmlDocument(`
       <!DOCTYPE html>
       <html>
         <head>
           <title>Invoice - ${esc(invoice.invoiceNo)}</title>
           <style>
-            @page { size: 80mm auto; margin: 0; }
+            ${getPrintPageStyles(paperSize)}
             * { margin: 0; padding: 0; box-sizing: border-box; }
-            body { 
-              width: 80mm; 
-              padding: 10mm 4mm; 
-              font-family: 'Courier New', Courier, monospace; 
-              font-size: 11px; 
-              color: #000; 
-              line-height: 1.1; 
-              background: #fff;
-            }
             .text-center { text-align: center; }
             .text-right { text-align: right; }
             .font-bold { font-weight: 900; }
@@ -47,15 +51,15 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
             td { vertical-align: top; padding: 2mm 0; font-weight: 900; }
             .total-row { display: flex; justify-content: space-between; margin-bottom: 1.5mm; }
             .grand-total { font-size: 17px; font-weight: 900; margin-top: 2mm; }
-            .footer { margin-top: 15mm; font-size: 9px; opacity: 0.8; }
+            .footer { margin-top: 8mm; font-size: 9px; opacity: 0.8; }
           </style>
         </head>
-        <body onload="window.print(); setTimeout(() => window.close(), 1000);">
+        <body>
           <div class="text-center font-bold">
             <h1 style="font-size: 24px; margin-bottom: 1mm; letter-spacing: -0.5px;">${esc(invoice.property?.name || 'POS RESTAURANT')}</h1>
             ${invoice.property?.address ? `<p style="font-size: 10px; margin-bottom: 1mm; font-weight: normal;">${esc(invoice.property.address)}</p>` : '<p style="font-size: 10px; margin-bottom: 1mm; font-weight: normal;">Premium Dining Experience</p>'}
             ${invoice.property?.phone ? `<p style="font-size: 11px;">PH: ${esc(invoice.property.phone)}</p>` : ''}
-            ${(invoice.property?.gstNo || invoice.property?.taxDetails) ? `<p style="font-size: 11px; border: 1px solid #000; display: inline-block; padding: 0.5mm 3mm; margin-top: 2mm;">GSTIN: ${esc(invoice.property.gstNo || invoice.property.taxDetails)}</p>` : ''}
+            ${extractGstin(invoice.property?.gstNo || invoice.property?.taxDetails) ? `<p style="font-size: 11px; border: 1px solid #000; display: inline-block; padding: 0.5mm 3mm; margin-top: 2mm;">GSTIN: ${esc(extractGstin(invoice.property?.gstNo || invoice.property?.taxDetails))}</p>` : ''}
           </div>
 
           <div class="double-line" style="margin-top: 6mm;"></div>
@@ -121,7 +125,6 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
         </body>
       </html>
     `);
-    printWindow.document.close();
   };
 
   return (
@@ -134,16 +137,23 @@ export const PrintInvoiceModal: React.FC<PrintInvoiceModalProps> = ({
              </div>
              <div>
                 <h3 className="text-sm font-black text-gray-900 uppercase tracking-widest leading-none">Invoice Terminal</h3>
-                <p className="text-[10px] text-gray-400 font-bold uppercase mt-2 tracking-tighter">80mm Professional Layout Preview</p>
+                <p className="text-[10px] text-gray-400 font-bold uppercase mt-2 tracking-tighter">
+                  {paperSize === 'SMALL' ? '58mm Small Thermal' : paperSize === 'A4' ? 'A4 Full Page' : '80mm Thermal (Epson)'}
+                </p>
              </div>
           </div>
-          <button onClick={onClose} className="p-3 hover:bg-gray-100 rounded-full transition-all text-gray-400 hover:text-red-500 active:scale-90">
-            <X size={24} />
-          </button>
+          <div className="flex items-center gap-2">
+            <PaperSizeSelector value={paperSize} onChange={handlePaperSizeChange} compact />
+            <button onClick={onClose} className="p-3 hover:bg-gray-100 rounded-full transition-all text-gray-400 hover:text-red-500 active:scale-90">
+              <X size={24} />
+            </button>
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-12 bg-gray-50 flex justify-center no-scrollbar">
-          <div className="bg-white p-12 shadow-[0_10px_40px_rgba(0,0,0,0.05)] w-[80mm] min-h-[140mm] font-mono text-[11px] text-black border border-gray-100 relative">
+          <div className={`bg-white p-12 shadow-[0_10px_40px_rgba(0,0,0,0.05)] min-h-[140mm] font-mono text-[11px] text-black border border-gray-100 relative ${
+            paperSize === 'A4' ? 'w-full max-w-[186mm]' : paperSize === 'SMALL' ? 'w-[58mm]' : 'w-[80mm]'
+          }`}>
              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-b from-gray-50 to-transparent" />
              
              <div className="text-center font-black space-y-2 mb-8">

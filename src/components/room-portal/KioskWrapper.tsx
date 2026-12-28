@@ -28,9 +28,14 @@ export default function KioskWrapper({
   const holdInterval = useRef<NodeJS.Timeout | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
+  const isCapacitorNative = useCallback(() => {
+    if (typeof window === 'undefined') return false;
+    return Boolean((window as any).Capacitor) || (navigator.userAgent || '').includes('Capacitor');
+  }, []);
+
   // --- Fullscreen Management ---
   const requestFullscreen = useCallback(() => {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || isCapacitorNative()) return;
     const el = document.documentElement;
     const req = el.requestFullscreen || (el as any).webkitRequestFullscreen || (el as any).mozRequestFullScreen || (el as any).msRequestFullscreen;
     if (req) {
@@ -48,7 +53,10 @@ export default function KioskWrapper({
   }, []);
 
   const exitFullscreen = useCallback(() => {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || isCapacitorNative()) {
+      setIsFullscreen(false);
+      return;
+    }
     const isFull = !!(
       document.fullscreenElement ||
       (document as any).webkitFullscreenElement ||

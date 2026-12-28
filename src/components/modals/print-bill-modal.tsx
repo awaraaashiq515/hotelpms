@@ -5,6 +5,14 @@ import { X, Printer, FileText, Receipt } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { toast } from 'sonner';
 import { esc } from '@/lib/print-html';
+import {
+  PaperSize,
+  getSavedPaperSize,
+  savePaperSize,
+  getPrintPageStyles,
+  printHtmlDocument,
+  extractGstin,
+} from '@/lib/print-utils';
 
 export interface PrintBillModalProps {
   bill: any;
@@ -13,7 +21,12 @@ export interface PrintBillModalProps {
 
 export const PrintBillModal: React.FC<PrintBillModalProps> = ({ bill, onClose }) => {
   // 'SMALL' = 58mm thermal, 'STANDARD' = 80mm thermal, 'A4' = A4 document
-  const [paperSize, setPaperSize] = useState<'SMALL' | 'STANDARD' | 'A4'>('STANDARD');
+  const [paperSize, setPaperSize] = useState<PaperSize>(() => getSavedPaperSize('STANDARD'));
+
+  const handlePaperSizeChange = (size: PaperSize) => {
+    setPaperSize(size);
+    savePaperSize(size);
+  };
   const getSubtotal = () => {
     if (typeof bill.subtotal === 'number') return bill.subtotal;
     return (bill.items || []).reduce((s: number, i: any) => s + (Number(i.totalAmount) || (Number(i.quantity) * Number(i.unitPrice)) || 0), 0);
@@ -59,40 +72,14 @@ export const PrintBillModal: React.FC<PrintBillModalProps> = ({ bill, onClose })
       toast.error(`❌ Direct print failed: ${e.message}. Falling back to browser print.`);
     }
 
-    const pageCss =
-      paperSize === 'A4'
-        ? `@page { size: A4; margin: 15mm; }`
-        : paperSize === 'SMALL'
-        ? `@page { size: 58mm auto; margin: 0; }`
-        : `@page { size: 80mm auto; margin: 0; }`;
-
-    const bodyWidth =
-      paperSize === 'A4' ? '180mm' : paperSize === 'SMALL' ? '52mm' : '76mm';
-    const bodyPadding =
-      paperSize === 'A4' ? '0' : '10mm 4mm';
-    const bodyFontSize =
-      paperSize === 'A4' ? '12px' : '11px';
-
-    const printWindow = window.open('', '_blank', 'width=450,height=700');
-    if (!printWindow) return;
-
-    printWindow.document.write(`
+    printHtmlDocument(`
       <!DOCTYPE html>
       <html>
         <head>
           <title>Invoice - ${esc(bill.orderNo)}</title>
           <style>
-            ${pageCss}
+            ${getPrintPageStyles(paperSize)}
             * { margin: 0; padding: 0; box-sizing: border-box; }
-            body { 
-              width: ${bodyWidth}; 
-              padding: ${bodyPadding}; 
-              font-family: 'Courier New', Courier, monospace; 
-              font-size: ${bodyFontSize}; 
-              color: #000; 
-              line-height: 1.1; 
-              background: #fff;
-            }
             .text-center { text-align: center; }
             .text-right { text-align: right; }
             .font-bold { font-weight: 900; }
@@ -104,15 +91,15 @@ export const PrintBillModal: React.FC<PrintBillModalProps> = ({ bill, onClose })
             td { vertical-align: top; padding: 2mm 0; font-weight: 900; }
             .total-row { display: flex; justify-content: space-between; margin-bottom: 1.5mm; }
             .grand-total { font-size: 17px; font-weight: 900; margin-top: 2mm; }
-            .footer { margin-top: 15mm; font-size: 9px; opacity: 0.8; }
+            .footer { margin-top: 8mm; font-size: 9px; opacity: 0.8; }
           </style>
         </head>
-        <body onload="window.print(); setTimeout(() => window.close(), 1000);">
+        <body>
           <div class="text-center font-bold">
             <h1 style="font-size: 24px; margin-bottom: 1mm; letter-spacing: -0.5px;">${esc(bill.property?.name || 'POS RESTAURANT')}</h1>
             ${bill.property?.address ? `<p style="font-size: 10px; margin-bottom: 1mm; font-weight: normal;">${esc(bill.property.address)}</p>` : '<p style="font-size: 10px; margin-bottom: 1mm; font-weight: normal;">Premium Dining Experience</p>'}
             ${bill.property?.phone ? `<p style="font-size: 11px;">PH: ${esc(bill.property.phone)}</p>` : ''}
-            ${(bill.property?.gstNo || bill.property?.taxDetails) ? `<p style="font-size: 11px; border: 1px solid #000; display: inline-block; padding: 0.5mm 3mm; margin-top: 2mm;">GSTIN: ${esc(bill.property.gstNo || bill.property.taxDetails)}</p>` : ''}
+            ${extractGstin(bill.property?.gstNo || bill.property?.taxDetails) ? `<p style="font-size: 11px; border: 1px solid #000; display: inline-block; padding: 0.5mm 3mm; margin-top: 2mm;">GSTIN: ${esc(extractGstin(bill.property?.gstNo || bill.property?.taxDetails))}</p>` : ''}
           </div>
 
           <div class="double-line" style="margin-top: 6mm;"></div>
@@ -177,7 +164,6 @@ export const PrintBillModal: React.FC<PrintBillModalProps> = ({ bill, onClose })
         </body>
       </html>
     `);
-    printWindow.document.close();
   };
 
   return (
@@ -218,7 +204,7 @@ export const PrintBillModal: React.FC<PrintBillModalProps> = ({ bill, onClose })
               return (
                 <button
                   key={key}
-                  onClick={() => setPaperSize(key)}
+                  onClick={() => handlePaperSizeChange(key)}
                   className={`flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition-all duration-200 font-bold ${
                     colors[color]
                   } ${active ? 'shadow-md scale-[1.03]' : 'hover:scale-[1.01]'}`}

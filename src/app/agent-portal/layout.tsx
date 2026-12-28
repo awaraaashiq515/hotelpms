@@ -23,6 +23,7 @@ export const viewport: Viewport = {
   themeColor: '#060913',
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
 };
 
 export default function AgentPortalLayout({
@@ -30,5 +31,15 @@ export default function AgentPortalLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <div className="min-h-screen bg-[#060913] text-slate-100">{children}</div>;
+  return (
+    <div
+      className="min-h-dvh bg-[#060913] text-slate-100"
+      style={{
+        paddingLeft: 'env(safe-area-inset-left, 0px)',
+        paddingRight: 'env(safe-area-inset-right, 0px)',
+      }}
+    >
+      {children}
+    </div>
+  );
 }

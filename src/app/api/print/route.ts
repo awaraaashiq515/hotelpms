@@ -4,6 +4,7 @@ import { printToNetwork } from '@/lib/network-printer';
 import { printToSystem } from '@/lib/system-printer';
 import { prisma } from '@/lib/prisma';
 import { guardSession } from '@/lib/api-guard';
+import { extractGstin } from '@/lib/print-utils';
 
 async function sendToPrinter(data: string | Buffer, printer: any) {
   if (printer.connectionType === 'SYSTEM') {
@@ -103,6 +104,14 @@ export async function POST(req: NextRequest) {
 
         const isMptPrinter = /mpt/i.test(printer.name || '') || /mpt/i.test(printer.ipAddress || '');
         const shouldCut = printer.autoCut && !isMptPrinter;
+        const is58mm = printer.paperSize === '58mm' || (isMptPrinter && printer.paperSize !== '80mm');
+        const lineWidth = is58mm ? 30 : 44;
+        const separator = '-'.repeat(lineWidth) + '\n';
+        const formatPair = (left: string, right: string) => {
+          const space = Math.max(1, lineWidth - left.length - right.length);
+          return `${left}${' '.repeat(space)}${right}\n`;
+        };
+        const cleanGstin = extractGstin(property?.taxDetails) || extractGstin((property as any)?.gstNo) || extractGstin((property as any)?.gstNumber);
 
         if (isTest) {
           data += ESC_POS.ALIGN_CENTER;
@@ -183,7 +192,7 @@ export async function POST(req: NextRequest) {
         }
 
         if (hotelBill) {
-            const hGstin = hotelBill.hotelGstin || property?.taxDetails || (property as any)?.gstNumber || 'Not Registered / Pending in Settings';
+            const hGstin = extractGstin(hotelBill.hotelGstin) || cleanGstin || 'Not Registered';
             const isB2b = Boolean(hotelBill.guestGstin || hotelBill.guestCompany);
 
             data += ESC_POS.ALIGN_CENTER;
@@ -192,9 +201,9 @@ export async function POST(req: NextRequest) {
             data += ESC_POS.BOLD_OFF;
             if (property?.address) data += `${property.address}\n`;
             if (property?.phone) data += `Tel: ${property.phone}\n`;
-            data += `Hotel GSTIN: ${hGstin}\n`;
+            data += `GSTIN: ${hGstin}\n`;
             if (hotelBill.placeOfSupply) data += `Place of Supply: ${hotelBill.placeOfSupply}\n`;
-            data += '--------------------------------\n';
+            data += separator;
             data += ESC_POS.ALIGN_CENTER;
             data += ESC_POS.BOLD_ON;
             data += `${isB2b ? 'TAX INVOICE (B2B)' : 'TAX INVOICE'}\n`;
@@ -282,17 +291,21 @@ export async function POST(req: NextRequest) {
             data += ESC_POS.BOLD_OFF;
             if (property?.address) data += `${property.address}\n`;
             if (property?.phone) data += `PH: ${property.phone}\n`;
-            if (property?.taxDetails) data += `GSTIN: ${property.taxDetails}\n`;
-            data += '--------------------------------\n';
+            if (cleanGstin) data += `GSTIN: ${cleanGstin}\n`;
+            data += separator;
 
             // ── Bill info ─────────────────────────────────────────
             data += ESC_POS.ALIGN_LEFT;
             data += `Bill: ${bill.orderNo || 'N/A'}\n`;
             data += `Table: ${bill.tableNo || 'WALK-IN'}\n`;
             data += `Date: ${new Date().toLocaleString('en-IN')}\n`;
-            data += '--------------------------------\n';
-            data += 'ITEM             QTY    PRICE\n';
-            data += '--------------------------------\n';
+            data += separator;
+
+            const nameCol = is58mm ? 16 : 28;
+            const qtyCol = is58mm ? 4 : 6;
+            const priceCol = lineWidth - nameCol - qtyCol;
+            data += `${'ITEM'.padEnd(nameCol)}${'QTY'.padStart(qtyCol)}${'PRICE'.padStart(priceCol)}\n`;
+            data += separator;
 
             // ── Items ─────────────────────────────────────────────
             // item.price (frontend) OR item.unitPrice/sellingPrice (DB)
@@ -301,14 +314,18 @@ export async function POST(req: NextRequest) {
               data += '(no items)\n';
             } else {
               billItems.forEach((item: any) => {
-                const itemName = (item.name || item.itemName || item.product?.name || 'Item').substring(0, 18).padEnd(18);
+                const rawName = String(item.name || item.itemName || item.product?.name || 'Item').trim();
+                const itemName = rawName.substring(0, nameCol - 1).padEnd(nameCol);
                 const qty = Number(item.quantity) || 0;
                 // Support all common price field names from different call sites
                 const unitPrice = Number(
                   item.price ?? item.unitPrice ?? item.sellingPrice ?? item.basePrice ?? 0
                 );
-                const lineTotal = (qty * unitPrice).toFixed(0).padStart(10);
-                data += `${itemName}${qty.toString().padStart(4)}${lineTotal}\n`;
+                const lineTotal = (qty * unitPrice).toFixed(2).padStart(priceCol);
+                data += `${itemName}${qty.toString().padStart(qtyCol)}${lineTotal}\n`;
+                if (rawName.length > nameCol - 1) {
+                  data += `  ${rawName.substring(nameCol - 1, lineWidth - 2)}\n`;
+                }
               });
             }
 
@@ -324,16 +341,16 @@ export async function POST(req: NextRequest) {
             );
             const taxLabel = bill.taxLabel || 'Tax';
 
-            data += '--------------------------------\n';
-            data += ESC_POS.ALIGN_RIGHT;
-            data += `Subtotal: Rs.${subtotal.toFixed(2)}\n`;
-            if (memDisc > 0) data += `Membership: -Rs.${memDisc.toFixed(2)}\n`;
-            if (manDisc > 0) data += `Discount:   -Rs.${manDisc.toFixed(2)}\n`;
-            data += `${taxLabel}: Rs.${tax.toFixed(2)}\n`;
+            data += separator;
+            data += ESC_POS.ALIGN_LEFT;
+            data += formatPair('Subtotal:', `Rs.${subtotal.toFixed(2)}`);
+            if (memDisc > 0) data += formatPair('Membership:', `-Rs.${memDisc.toFixed(2)}`);
+            if (manDisc > 0) data += formatPair('Discount:', `-Rs.${manDisc.toFixed(2)}`);
+            data += formatPair(`${taxLabel}:`, `Rs.${tax.toFixed(2)}`);
             data += ESC_POS.BOLD_ON;
-            data += `TOTAL:    Rs.${grandTotal.toFixed(2)}\n`;
+            data += formatPair('TOTAL:', `Rs.${grandTotal.toFixed(2)}`);
             data += ESC_POS.BOLD_OFF;
-            data += '--------------------------------\n';
+            data += separator;
             data += ESC_POS.ALIGN_CENTER;
             data += 'THANK YOU!\n';
             data += 'VISIT AGAIN\n';

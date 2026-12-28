@@ -23,6 +23,7 @@ export const viewport: Viewport = {
   themeColor: '#060913',
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
 };
 
 export default function StaffAppLayout({
@@ -30,5 +31,15 @@ export default function StaffAppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <div className="min-h-screen bg-[#060913] text-slate-100">{children}</div>;
+  return (
+    <div
+      className="min-h-dvh bg-[#060913] text-slate-100"
+      style={{
+        paddingTop: 'env(safe-area-inset-top, 0px)',
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+      }}
+    >
+      {children}
+    </div>
+  );
 }

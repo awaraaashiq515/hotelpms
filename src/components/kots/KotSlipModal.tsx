@@ -4,6 +4,14 @@ import React from 'react';
 import { Utensils, X, Printer, ChefHat, CheckCircle } from 'lucide-react';
 import { printerService } from '@/lib/printer-service';
 import { esc } from '@/lib/print-html';
+import {
+  PaperSize,
+  getSavedPaperSize,
+  savePaperSize,
+  getPrintPageStyles,
+  printHtmlDocument,
+} from '@/lib/print-utils';
+import { PaperSizeSelector } from '@/components/ui/PaperSizeSelector';
 
 interface KotSlipItem {
   name: string;
@@ -38,6 +46,12 @@ export function KotSlipModal({ kot, onClose }: KotSlipModalProps) {
   // Must be declared before any early return (Rules of Hooks)
   const [isPrinting, setIsPrinting] = React.useState(false);
   const [printers, setPrinters] = React.useState<any[]>([]);
+  const [paperSize, setPaperSize] = React.useState<PaperSize>(() => getSavedPaperSize('STANDARD'));
+
+  const handlePaperSizeChange = (size: PaperSize) => {
+    setPaperSize(size);
+    savePaperSize(size);
+  };
 
   React.useEffect(() => {
     fetch('/api/setup/properties/current')
@@ -118,26 +132,14 @@ export function KotSlipModal({ kot, onClose }: KotSlipModalProps) {
   }
 
   const doBrowserPrint = () => {
-    const printWindow = window.open('', '_blank', 'width=450,height=700');
-    if (!printWindow) return;
-
-    printWindow.document.write(`
+    printHtmlDocument(`
       <!DOCTYPE html>
       <html>
         <head>
           <title>KOT - ${esc(kot.kotNo)}</title>
           <style>
-            @page { size: 80mm auto; margin: 0; }
+            ${getPrintPageStyles(paperSize)}
             * { margin: 0; padding: 0; box-sizing: border-box; }
-            body { 
-              width: 80mm; 
-              padding: 8mm 4mm; 
-              font-family: 'Courier New', Courier, monospace; 
-              font-size: 13px; 
-              color: #000; 
-              line-height: 1.1; 
-              background: #fff;
-            }
             .text-center { text-align: center; }
             .font-black { font-weight: 900; }
             .uppercase { text-transform: uppercase; }
@@ -152,7 +154,7 @@ export function KotSlipModal({ kot, onClose }: KotSlipModalProps) {
             .header-info { display: flex; justify-content: space-between; margin-bottom: 1.5mm; font-weight: 900; font-size: 13px; }
           </style>
         </head>
-        <body onload="window.print(); setTimeout(() => window.close(), 1000);">
+        <body>
           <div class="text-center font-black">
             <h1 style="font-size: 14px; margin-bottom: 1mm; opacity: 0.8;">${esc(property?.name || 'POS RESTAURANT')}</h1>
             <h2 style="font-size: 28px; margin-bottom: 1mm;">${esc(mainTitle)}</h2>
@@ -210,7 +212,6 @@ export function KotSlipModal({ kot, onClose }: KotSlipModalProps) {
         </body>
       </html>
     `);
-    printWindow.document.close();
   };
 
   const handlePrint = async () => {
@@ -373,6 +374,12 @@ export function KotSlipModal({ kot, onClose }: KotSlipModalProps) {
               </div>
             ))}
           </div>
+        </div>
+
+        {/* Paper Size Selector */}
+        <div className="px-6 pb-3 flex items-center justify-between">
+          <span className="text-[10px] font-black uppercase tracking-widest text-gray-400">Print Size</span>
+          <PaperSizeSelector value={paperSize} onChange={handlePaperSizeChange} compact />
         </div>
 
         {/* Footer Actions */}

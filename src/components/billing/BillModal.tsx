@@ -16,6 +16,15 @@ import {
 } from 'lucide-react';
 import { printerService } from '@/lib/printer-service';
 import { esc } from '@/lib/print-html';
+import {
+  PaperSize,
+  getSavedPaperSize,
+  savePaperSize,
+  getPrintPageStyles,
+  printHtmlDocument,
+  extractGstin,
+} from '@/lib/print-utils';
+import { PaperSizeSelector } from '@/components/ui/PaperSizeSelector';
 
 export interface BillData {
   orderNo: string;
@@ -75,6 +84,12 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
   const [settledInvoiceId, setSettledInvoiceId] = React.useState<string | null>(null);
   const [sendWhatsApp, setSendWhatsApp] = React.useState(false);
   const [billsHidden, setBillsHidden] = React.useState(false);
+  const [paperSize, setPaperSize] = React.useState<PaperSize>(() => getSavedPaperSize('STANDARD'));
+
+  const handlePaperSizeChange = (size: PaperSize) => {
+    setPaperSize(size);
+    savePaperSize(size);
+  };
 
   React.useEffect(() => {
     const pid = initialProperty?.id || bill?.propertyId || '';
@@ -553,9 +568,6 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
       }
     }
 
-    const printWindow = window.open('', '_blank', 'width=450,height=700');
-    if (!printWindow) return;
-
     const subtotalAmt = bill.subtotal || 0;
     const membershipDiscountAmt = membershipDiscount || 0;
     const manualDiscountAmt = bill.manualDiscount || 0;
@@ -564,23 +576,14 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
     const taxAmt = bill.tax || 0;
     const grandTotalAmt = Math.max(0, subtotalAmt - membershipDiscountAmt - manualDiscountAmt - couponDiscountAmt - loyaltyDiscountAmt + taxAmt);
 
-    printWindow.document.write(`
+    printHtmlDocument(`
       <!DOCTYPE html>
       <html>
         <head>
           <title>Invoice - ${esc(bill.orderNo)}</title>
           <style>
-            @page { size: 80mm auto; margin: 0; }
+            ${getPrintPageStyles(paperSize)}
             * { margin: 0; padding: 0; box-sizing: border-box; }
-            body { 
-              width: 80mm; 
-              padding: 8mm 4mm; 
-              font-family: 'Courier New', Courier, monospace; 
-              font-size: 11px; 
-              color: #000; 
-              line-height: 1.1; 
-              background: #fff;
-            }
             .text-center { text-align: center; }
             .text-right { text-align: right; }
             .font-bold { font-weight: 900; }
@@ -594,15 +597,15 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
             .hsn { font-size: 8px; font-weight: normal; opacity: 0.8; }
             .total-row { display: flex; justify-content: space-between; margin-bottom: 1mm; font-weight: 900; font-size: 11px; }
             .grand-total { font-size: 16px; font-weight: 900; margin-top: 2mm; }
-            .footer { margin-top: 10mm; font-size: 9px; opacity: 0.8; }
+            .footer { margin-top: 6mm; font-size: 9px; opacity: 0.8; }
           </style>
         </head>
-        <body onload="window.print(); setTimeout(() => window.close(), 1000);">
+        <body>
           <div class="text-center font-bold">
             <h1 style="font-size: 20px; margin-bottom: 1mm;">${esc(property?.name || 'POS RESTAURANT')}</h1>
             ${property?.address ? `<p style="font-size: 9px; font-weight: normal; margin-bottom: 0.5mm;">${esc(property.address)}</p>` : ''}
             ${property?.phone ? `<p style="font-size: 9px; font-weight: normal; margin-bottom: 0.5mm;">PH: ${esc(property.phone)}</p>` : ''}
-            ${property?.taxDetails ? `<p style="font-size: 9px; font-weight: 900; margin-bottom: 1mm;">GSTIN: ${esc(property.taxDetails)}</p>` : ''}
+            ${extractGstin(property?.taxDetails) ? `<p style="font-size: 9px; font-weight: 900; margin-bottom: 1mm;">GSTIN: ${esc(extractGstin(property?.taxDetails))}</p>` : ''}
             <p style="font-size: 10px; margin-top: 1mm;">${esc((() => {
               const d = bill.createdAt ? new Date(bill.createdAt) : new Date();
               return format(isValid(d) ? d : new Date(), 'dd/MM/yyyy HH:mm');
@@ -672,7 +675,6 @@ export const BillModal: React.FC<BillModalProps> = ({ bill, onClose, isProforma 
         </body>
       </html>
     `);
-    printWindow.document.close();
   };
 
   const handleWhatsApp = () => {
@@ -1188,6 +1190,11 @@ Thank you! Visit again.`;
                       </div>
                   </div>
                 )}
+
+                <div className="flex items-center justify-between gap-2 mb-3 bg-slate-50 dark:bg-slate-950/45 px-3 py-2 rounded-xl border border-slate-200/60 dark:border-slate-800/80">
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Print Size</span>
+                  <PaperSizeSelector value={paperSize} onChange={handlePaperSizeChange} compact />
+                </div>
 
                 <div className="mt-auto">
                   <button 

@@ -18,7 +18,7 @@ export const PrintKOT: React.FC<PrintKotProps> = ({ kot, seqNum }) => {
   const ticketTitle = isBar ? '🍽 Bar Ticket' : isCafe ? '🍽 Cafe Ticket' : '🍽 Kitchen Ticket';
 
   return (
-    <div className="p-8 bg-white max-w-[400px] mx-auto font-mono text-black">
+    <div className="print-kot-area p-4 sm:p-6 bg-white w-full max-w-[80mm] mx-auto font-mono text-black">
       {/* Header */}
       <div className="text-center border-b-2 border-dashed border-gray-400 pb-6 mb-6">
         <div className="text-2xl font-black uppercase tracking-tight mb-1">{ticketTitle}</div>
@@ -115,15 +115,19 @@ export const PrintKOT: React.FC<PrintKotProps> = ({ kot, seqNum }) => {
 
       <style>{`
         @media print {
+          @page { margin: 2mm; }
+          body { background: #ffffff !important; color: #000000 !important; }
           body * { visibility: hidden; }
-          .print-kot-area, .print-kot-area * { visibility: visible; }
+          .print-kot-area, .print-kot-area * { visibility: visible; color: #000000 !important; }
           .print-kot-area {
             position: absolute;
             left: 0;
             top: 0;
-            width: 80mm;
-            padding: 4mm;
-            font-family: monospace;
+            width: 100%;
+            max-width: 74mm;
+            padding: 2mm 3mm;
+            font-family: 'Courier New', Courier, monospace;
+            background: #ffffff !important;
           }
         }
       `}</style>
