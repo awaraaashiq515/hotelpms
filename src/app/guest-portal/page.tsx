@@ -2,7 +2,7 @@
 
 import { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Hotel, Phone, Lock, Eye, EyeOff, LogIn, Loader2, Sparkles, User, DoorClosed, ArrowRight } from 'lucide-react';
+import { Hotel, Lock, Eye, EyeOff, LogIn, Loader2, Sparkles, User, DoorClosed, ArrowRight } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import Link from 'next/link';
 
@@ -16,21 +16,38 @@ function GuestPortalLoginContent() {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // If already logged into Room Portal, open /room-portal/dashboard directly
+  // Auto-redirect returning guests to /guest-portal/dashboard
   useEffect(() => {
-    const existingRoomToken = localStorage.getItem('room_portal_token');
-    if (!existingRoomToken) return;
-    fetch('/api/room-portal/me', {
-      headers: { Authorization: `Bearer ${existingRoomToken}` },
-    })
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.success) {
-          router.replace('/room-portal/dashboard');
-        }
+    const existingGuestToken = localStorage.getItem('guest_token');
+    if (existingGuestToken) {
+      fetch('/api/guest-portal/me', {
+        headers: { Authorization: `Bearer ${existingGuestToken}` },
       })
-      .catch(() => {});
-  }, [router]);
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.success) {
+            router.replace('/guest-portal/dashboard');
+          }
+        })
+        .catch(() => {});
+      return;
+    }
+
+    if (roomParam) {
+      const existingRoomToken = localStorage.getItem('room_portal_token');
+      if (!existingRoomToken) return;
+      fetch('/api/room-portal/me', {
+        headers: { Authorization: `Bearer ${existingRoomToken}` },
+      })
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.success) {
+            router.replace('/room-portal/dashboard');
+          }
+        })
+        .catch(() => {});
+    }
+  }, [router, roomParam]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,6 +70,8 @@ function GuestPortalLoginContent() {
         localStorage.setItem('guest_token', data.token);
         if (data.roomPortalToken) {
           localStorage.setItem('room_portal_token', data.roomPortalToken);
+        }
+        if (roomParam && data.roomPortalToken) {
           router.push('/room-portal/dashboard');
         } else {
           router.push('/guest-portal/dashboard');
@@ -185,7 +204,7 @@ function GuestPortalLoginContent() {
             {/* Help Text */}
             <div className="mt-6 pt-5 border-t border-slate-800/60 text-center">
               <p className="text-[11px] text-slate-500 leading-relaxed">
-                Don't have your credentials? Please contact the hotel front desk<br />and they will resend your login details.
+                Don&apos;t have your credentials? Please contact the hotel front desk<br />and they will resend your login details.
               </p>
             </div>
           </div>

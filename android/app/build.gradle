@@ -24,6 +24,18 @@ if (agentKeystorePropertiesFile.exists()) {
     agentKeystoreProperties.load(new FileInputStream(agentKeystorePropertiesFile))
 }
 
+def roomKeystorePropertiesFile = rootProject.file("room-keystore.properties")
+def roomKeystoreProperties = new Properties()
+if (roomKeystorePropertiesFile.exists()) {
+    roomKeystoreProperties.load(new FileInputStream(roomKeystorePropertiesFile))
+}
+
+def guestKeystorePropertiesFile = rootProject.file("guest-keystore.properties")
+def guestKeystoreProperties = new Properties()
+if (guestKeystorePropertiesFile.exists()) {
+    guestKeystoreProperties.load(new FileInputStream(guestKeystorePropertiesFile))
+}
+
 android {
     namespace = "com.ordermint.pos"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -73,6 +85,22 @@ android {
                 keyPassword agentKeystoreProperties['keyPassword']
             }
         }
+        roomRelease {
+            if (roomKeystorePropertiesFile.exists()) {
+                storeFile file(roomKeystoreProperties['storeFile'])
+                storePassword roomKeystoreProperties['storePassword']
+                keyAlias roomKeystoreProperties['keyAlias']
+                keyPassword roomKeystoreProperties['keyPassword']
+            }
+        }
+        guestRelease {
+            if (guestKeystorePropertiesFile.exists()) {
+                storeFile file(guestKeystoreProperties['storeFile'])
+                storePassword guestKeystoreProperties['storePassword']
+                keyAlias guestKeystoreProperties['keyAlias']
+                keyPassword guestKeystoreProperties['keyPassword']
+            }
+        }
     }
     flavorDimensions += "app"
     productFlavors {
@@ -100,6 +128,18 @@ android {
             versionCode 1
             versionName "1.0"
         }
+        room {
+            dimension "app"
+            applicationId "com.ordermint.room"
+            versionCode 1
+            versionName "1.0"
+        }
+        guest {
+            dimension "app"
+            applicationId "com.ordermint.guest"
+            versionCode 1
+            versionName "1.0"
+        }
     }
     buildTypes {
         release {
@@ -115,6 +155,10 @@ android {
             flavor.signingConfig signingConfigs.staffRelease
         } else if (flavor.name == "agent" && signingConfigs.findByName("agentRelease")) {
             flavor.signingConfig signingConfigs.agentRelease
+        } else if (flavor.name == "room" && roomKeystorePropertiesFile.exists() && signingConfigs.findByName("roomRelease")) {
+            flavor.signingConfig signingConfigs.roomRelease
+        } else if (flavor.name == "guest" && guestKeystorePropertiesFile.exists() && signingConfigs.findByName("guestRelease")) {
+            flavor.signingConfig signingConfigs.guestRelease
         }
     }
     applicationVariants.all { variant ->
@@ -125,6 +169,10 @@ android {
                 outputFileName = "OrderMintStaff.apk"
             } else if (variant.flavorName == "agent") {
                 outputFileName = "OrderMintAgent.apk"
+            } else if (variant.flavorName == "room") {
+                outputFileName = "OrderMintRoom.apk"
+            } else if (variant.flavorName == "guest") {
+                outputFileName = "OrderMintGuest.apk"
             } else {
                 outputFileName = "OrderMintPMS.apk"
             }

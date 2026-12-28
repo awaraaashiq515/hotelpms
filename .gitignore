@@ -70,6 +70,7 @@ android/keystore.properties
 android/display-keystore.properties
 android/staff-keystore.properties
 android/agent-keystore.properties
+android/guest-keystore.properties
 android/local.properties
 
 /backups

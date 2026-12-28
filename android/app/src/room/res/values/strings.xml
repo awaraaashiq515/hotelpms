@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">OrderMint Room</string>
+    <string name="title_activity_main">OrderMint Room</string>
+    <string name="package_name">com.ordermint.room</string>
+    <string name="custom_url_scheme">com.ordermint.room</string>
+</resources>

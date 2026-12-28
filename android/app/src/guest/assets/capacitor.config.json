@@ -1,0 +1,16 @@
+{
+	"appId": "com.ordermint.guest",
+	"appName": "OrderMint Guest",
+	"webDir": "public",
+	"server": {
+		"androidScheme": "https",
+		"cleartext": true,
+		"url": "https://ordermintpms.in/guest-portal",
+		"errorPath": "offline.html",
+		"allowNavigation": [
+			"ordermintpms.in",
+			"*.ordermintpms.in"
+		]
+	},
+	"appendUserAgent": "Capacitor OrderMintGuestApp"
+}

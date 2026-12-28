@@ -28,10 +28,16 @@ const APPS = {
     displayName: 'OrderMint Room',
     url: 'https://ordermintpms.in/room-portal',
   },
+  guest: {
+    appId: 'com.ordermint.guest',
+    appName: 'OrderMint Guest',
+    displayName: 'OrderMint Guest',
+    url: 'https://ordermintpms.in/guest-portal',
+  },
 };
 
 if (!APPS[target]) {
-  console.error('Usage: node scripts/switch-ios-app.mjs <staff|agent|pms|room>');
+  console.error('Usage: node scripts/switch-ios-app.mjs <staff|agent|pms|room|guest>');
   process.exit(1);
 }
 

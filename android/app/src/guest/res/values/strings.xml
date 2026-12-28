@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">OrderMint Guest</string>
+    <string name="title_activity_main">OrderMint Guest</string>
+    <string name="package_name">com.ordermint.guest</string>
+    <string name="custom_url_scheme">com.ordermint.guest</string>
+</resources>

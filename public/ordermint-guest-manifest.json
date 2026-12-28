@@ -1,0 +1,26 @@
+{
+  "id": "/guest-portal",
+  "name": "OrderMint Guest",
+  "short_name": "OrderMint Guest",
+  "description": "Hotel Guest Self-Service App for bookings, billing, room service, and concierge.",
+  "start_url": "/guest-portal",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050a14",
+  "theme_color": "#6366f1",
+  "icons": [
+    {
+      "src": "/ordermint-guest-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/ordermint-guest-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

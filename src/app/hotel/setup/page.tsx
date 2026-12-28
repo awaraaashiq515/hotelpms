@@ -1398,9 +1398,18 @@ export default function HotelSetupWizardPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setShowRoomModal(true)}
-                      disabled={roomTypes.length === 0}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                      onClick={() => {
+                        if (roomTypes.length === 0) {
+                          notify('Please add at least one Room Category above first!', 'err');
+                          return;
+                        }
+                        setEditingRoom(null);
+                        setShowRoomModal(true);
+                      }}
+                      title={roomTypes.length === 0 ? 'Add a Room Category first' : 'Add a single room'}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-opacity cursor-pointer ${
+                        roomTypes.length === 0 ? 'opacity-50' : ''
+                      }`}
                     >
                       <Plus size={14} /> Single Room
                     </button>
@@ -3277,15 +3286,27 @@ export default function HotelSetupWizardPage() {
       )}
 
       {showRoomModal && (
-        <RoomAddModal
-          roomTypes={roomTypes}
-          initialRoom={editingRoom}
-          onClose={() => {
-            setShowRoomModal(false);
-            setEditingRoom(null);
+        <div
+          className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/80 backdrop-blur-sm p-4 md:p-8 flex items-start justify-center animate-in fade-in duration-200"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowRoomModal(false);
+              setEditingRoom(null);
+            }
           }}
-          onSave={handleSaveRoom}
-        />
+        >
+          <div className="w-full max-w-5xl my-auto bg-[#0b1222] border border-slate-800 rounded-3xl shadow-2xl overflow-hidden">
+            <RoomAddModal
+              roomTypes={roomTypes}
+              initialRoom={editingRoom}
+              onClose={() => {
+                setShowRoomModal(false);
+                setEditingRoom(null);
+              }}
+              onSave={handleSaveRoom}
+            />
+          </div>
+        </div>
       )}
 
       <EmailBookingConfigModal
