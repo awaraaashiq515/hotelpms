@@ -17,6 +17,7 @@ import {
   Bell,
   X,
   MessageSquare,
+  ArrowLeft,
 } from 'lucide-react';
 import {
   CaptainOverviewData,
@@ -253,9 +254,21 @@ export default function CaptainPortalPage() {
       <Toaster position="top-center" richColors />
 
       {/* Top Sticky Mobile Header */}
-      <header className="sticky top-0 z-30 bg-[#080d1e]/95 backdrop-blur-md border-b border-slate-800/80 px-4 py-3">
+      <header
+        className="sticky top-0 z-30 bg-[#080d1e]/95 backdrop-blur-md border-b border-slate-800/80 px-4 pb-3"
+        style={{ paddingTop: 'calc(12px + env(safe-area-inset-top, 0px))' }}
+      >
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
+            {activeTab !== (scope === 'ROOM_SERVICE' ? 'room-orders' : 'tables') && (
+              <button
+                onClick={() => setActiveTab(scope === 'ROOM_SERVICE' ? 'room-orders' : 'tables')}
+                aria-label="Back"
+                className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-500/35 text-indigo-300 flex items-center justify-center shrink-0 active:scale-95 transition-all"
+              >
+                <ArrowLeft size={16} />
+              </button>
+            )}
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shrink-0 shadow-lg shadow-indigo-500/20">
               <Crown size={18} className="text-white" />
             </div>

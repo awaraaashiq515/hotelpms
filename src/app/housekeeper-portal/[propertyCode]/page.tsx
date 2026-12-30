@@ -214,6 +214,22 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
 
   /* Core Data States */
   const [activeTab, setActiveTab] = useState<HKTab>('rooms')
+  const [tabHistory, setTabHistory] = useState<HKTab[]>([])
+  const navigateTab = (key: HKTab) => {
+    if (key !== activeTab) {
+      setTabHistory(prev => [...prev.slice(-10), activeTab])
+    }
+    setActiveTab(key)
+  }
+  const goBackTab = () => {
+    if (tabHistory.length > 0) {
+      const prevTab = tabHistory[tabHistory.length - 1]
+      setTabHistory(prev => prev.slice(0, -1))
+      setActiveTab(prevTab)
+    } else {
+      setActiveTab('rooms')
+    }
+  }
   const [rooms, setRooms] = useState<HKRoom[]>([])
   const [roomsLoading, setRoomsLoading] = useState(false)
   const [filterStatus, setFilterStatus] = useState('ALL')
@@ -1611,7 +1627,7 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
   /* ══════════ SESSION LOADING ══════════ */
   if (sessionChecking) {
     return (
-      <div style={{ minHeight: '100dvh', background: '#060810', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: '"Inter",-apple-system,sans-serif', color: '#64748b', fontSize: 13 }}>
+      <div style={{ minHeight: '100dvh', paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)', background: '#060810', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: '"Inter",-apple-system,sans-serif', color: '#64748b', fontSize: 13 }}>
         <div style={{ width: 22, height: 22, borderRadius: '50%', border: '2.5px solid #6366f1', borderTopColor: 'transparent', animation: 'spin 0.8s linear infinite', marginRight: 10 }} />
         Checking session status…
       </div>
@@ -1659,66 +1675,90 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
       <Toaster richColors position="top-center" theme="dark" />
 
       {/* ─── HEADER (Glassmorphic Premium & Notch Safe) ─── */}
-      <header style={{ flexShrink: 0, padding: 'calc(10px + env(safe-area-inset-top, 0px)) 12px 10px', background: 'linear-gradient(135deg, rgba(124,58,237,0.08) 0%, rgba(6,7,12,0.95) 100%)', borderBottom: '1px solid rgba(124,58,237,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, backdropFilter: 'blur(24px)', boxShadow: '0 4px 24px rgba(0,0,0,0.4)', zIndex: 30 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0, flex: 1 }}>
+      <header style={{ flexShrink: 0, padding: 'calc(10px + env(safe-area-inset-top, 0px)) 10px 10px', background: 'linear-gradient(135deg, rgba(124,58,237,0.08) 0%, rgba(6,7,12,0.95) 100%)', borderBottom: '1px solid rgba(124,58,237,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, backdropFilter: 'blur(24px)', boxShadow: '0 4px 24px rgba(0,0,0,0.4)', zIndex: 30 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, flex: 1 }}>
+          {activeTab !== 'rooms' && (
+            <button
+              onClick={goBackTab}
+              aria-label="Back"
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 9,
+                background: 'rgba(124,58,237,0.2)',
+                border: '1px solid rgba(167,139,250,0.4)',
+                color: '#ddd6fe',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 15,
+                fontWeight: 900,
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              ←
+            </button>
+          )}
           {user.avatarUrl ? (
             <img src={user.avatarUrl} alt={user.fullName}
-              style={{ width: 36, height: 36, borderRadius: 12, objectFit: 'cover', border: '2px solid rgba(124,58,237,0.5)', flexShrink: 0, boxShadow: '0 0 12px rgba(124,58,237,0.25)' }} />
+              style={{ width: 32, height: 32, borderRadius: 10, objectFit: 'cover', border: '2px solid rgba(124,58,237,0.5)', flexShrink: 0, boxShadow: '0 0 12px rgba(124,58,237,0.25)' }} />
           ) : (
-            <div style={{ width: 36, height: 36, borderRadius: 12, background: 'linear-gradient(135deg,#7c3aed,#db2777)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, boxShadow: '0 0 20px rgba(124,58,237,0.4)', flexShrink: 0 }}>🧹</div>
+            <div style={{ width: 32, height: 32, borderRadius: 10, background: 'linear-gradient(135deg,#7c3aed,#db2777)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, boxShadow: '0 0 20px rgba(124,58,237,0.4)', flexShrink: 0 }}>🧹</div>
           )}
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: 13, fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.2, color: '#f8fafc', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{propName}</div>
-            <div style={{ fontSize: 9.5, color: '#a78bfa', fontWeight: 700, marginTop: 2, letterSpacing: '0.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <div style={{ fontSize: 12.5, fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.2, color: '#f8fafc', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{propName}</div>
+            <div style={{ fontSize: 9.5, color: '#a78bfa', fontWeight: 700, marginTop: 1, letterSpacing: '0.02em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {user.fullName} · Housekeeper
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
           <button
-            onClick={() => setActiveTab('orders')}
+            onClick={() => navigateTab('orders')}
             style={{
               background: activeTab === 'orders' ? 'rgba(16,185,129,0.28)' : 'rgba(16,185,129,0.14)',
               border: activeTab === 'orders' ? '1px solid rgba(52,211,153,0.7)' : '1px solid rgba(16,185,129,0.35)',
-              borderRadius: 10,
-              padding: '5px 8px',
+              borderRadius: 8,
+              padding: '5px 6px',
               color: '#34d399',
               fontSize: 10,
               fontWeight: 800,
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              gap: 3,
+              gap: 2,
+              whiteSpace: 'nowrap',
             }}
             title="View All Running Orders (Rooms & Tables)"
           >
-            📋 Orders
+            📋<span style={{ fontSize: 9.5 }}>Orders</span>
           </button>
           <button
             onClick={() => {
               setOrderModalInitialRoom('')
               setShowOrderModal(true)
             }}
-            style={{ background: 'rgba(234,88,12,0.18)', border: '1px solid rgba(234,88,12,0.4)', borderRadius: 10, padding: '5px 8px', color: '#fb923c', fontSize: 10, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 3 }}
+            style={{ background: 'rgba(234,88,12,0.18)', border: '1px solid rgba(234,88,12,0.4)', borderRadius: 8, padding: '5px 6px', color: '#fb923c', fontSize: 10, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 2, whiteSpace: 'nowrap' }}
             title="Place Food / Amenity Order"
           >
-            🍽️ Order
+            🍽️
           </button>
           <button
             onClick={() => {
               setSelectedKycRoom(null)
               setShowKycModal(true)
             }}
-            style={{ background: 'rgba(99,102,241,0.18)', border: '1px solid rgba(99,102,241,0.4)', borderRadius: 10, padding: '5px 8px', color: '#a5b4fc', fontSize: 10, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 3 }}
+            style={{ background: 'rgba(99,102,241,0.18)', border: '1px solid rgba(99,102,241,0.4)', borderRadius: 8, padding: '5px 6px', color: '#a5b4fc', fontSize: 10, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 2, whiteSpace: 'nowrap' }}
             title="Attach Photo / Scan Guest ID (KYC)"
           >
-            📸 KYC
+            📸
           </button>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, background: isOnline ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.1)', border: `1px solid ${isOnline ? 'rgba(16,185,129,0.25)' : 'rgba(239,68,68,0.25)'}`, borderRadius: 20, padding: '3px 8px', fontSize: 8.5, fontWeight: 800, color: isOnline ? '#34d399' : '#f87171' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 3, background: isOnline ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.1)', border: `1px solid ${isOnline ? 'rgba(16,185,129,0.25)' : 'rgba(239,68,68,0.25)'}`, borderRadius: 16, padding: '3px 6px', fontSize: 8.5, fontWeight: 800, color: isOnline ? '#34d399' : '#f87171', whiteSpace: 'nowrap' }}>
             <div style={{ width: 5, height: 5, borderRadius: '50%', background: isOnline ? '#34d399' : '#f87171', boxShadow: isOnline ? '0 0 6px #34d399' : '0 0 6px #f87171' }} />
             {isOnline ? 'LIVE' : 'OFF'}
           </div>
-          <button onClick={handleLogout} title="Sign Out" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 10, padding: '6px 10px', cursor: 'pointer', color: '#f87171', fontSize: 11, fontWeight: 800, fontFamily: 'inherit' }}>
+          <button onClick={handleLogout} title="Sign Out" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 8, padding: '5px 8px', cursor: 'pointer', color: '#f87171', fontSize: 11, fontWeight: 800, fontFamily: 'inherit' }}>
             ⏻
           </button>
         </div>
@@ -1740,6 +1780,32 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
 
       {/* ─── VIEWPORT MAIN CONTENT ─── */}
       <div style={{ flex: 1, overflowY: 'auto', WebkitOverflowScrolling: 'touch', overscrollBehaviorY: 'contain' }}>
+        {activeTab !== 'rooms' && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 12px', borderBottom: '1px solid rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.015)' }}>
+            <button
+              onClick={goBackTab}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '6px 11px',
+                borderRadius: 9,
+                background: 'rgba(255,255,255,0.06)',
+                border: '1px solid rgba(255,255,255,0.1)',
+                color: '#e2e8f0',
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: 'pointer',
+                fontFamily: 'inherit',
+              }}
+            >
+              ← Back
+            </button>
+            <span style={{ fontSize: 11, fontWeight: 800, color: '#94a3b8', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+              {allViews.find(v => v.key === activeTab)?.emoji} {allViews.find(v => v.key === activeTab)?.label}
+            </span>
+          </div>
+        )}
 
         {/* ══ ROOMS GRID TAB ══ */}
         {activeTab === 'rooms' && (
@@ -3811,7 +3877,7 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
         {primaryTabs.map(t => {
           const isActive = activeTab === t.key
           return (
-            <button key={t.key} onClick={() => setActiveTab(t.key)}
+            <button key={t.key} onClick={() => navigateTab(t.key)}
               style={{
                 flex: 1,
                 minWidth: 0,
@@ -3975,7 +4041,7 @@ export default function HousekeeperPortalPage({ params }: { params?: Promise<{ p
                   <button
                     key={view.key}
                     onClick={() => {
-                      setActiveTab(view.key)
+                      navigateTab(view.key)
                       setShowMoreMenu(false)
                     }}
                     style={{

@@ -204,6 +204,7 @@ export function StaffKycModal({
         const formData = new FormData();
         if (selectedGuest.guestId) formData.append('guestId', selectedGuest.guestId);
         if (selectedGuest.reservationId) formData.append('reservationId', selectedGuest.reservationId);
+        if (selectedGuest.roomId) formData.append('roomId', selectedGuest.roomId);
         formData.append('idType', idType);
         formData.append('idNumber', idNumber.trim());
         formData.append('file', selectedFile);
@@ -219,6 +220,7 @@ export function StaffKycModal({
           body: JSON.stringify({
             guestId: selectedGuest.guestId,
             reservationId: selectedGuest.reservationId,
+            roomId: selectedGuest.roomId,
             idType,
             idNumber: idNumber.trim(),
             base64Image: base64Image || previewUrl,
@@ -251,7 +253,9 @@ export function StaffKycModal({
       g.roomNumber?.toLowerCase().includes(q) ||
       g.guestName?.toLowerCase().includes(q) ||
       g.phone?.toLowerCase().includes(q) ||
-      g.bookingNo?.toLowerCase().includes(q)
+      g.bookingNo?.toLowerCase().includes(q) ||
+      g.propertyName?.toLowerCase().includes(q) ||
+      g.propertyCode?.toLowerCase().includes(q)
     );
   });
 
@@ -367,10 +371,12 @@ export function StaffKycModal({
                         <p className="p-2 text-center text-xs text-slate-500">No matching rooms found</p>
                       ) : (
                         filteredList.map((g) => {
-                          const isSel = selectedGuest?.reservationId === g.reservationId;
+                          const isSel = g.reservationId
+                            ? selectedGuest?.reservationId === g.reservationId
+                            : selectedGuest?.roomId === g.roomId;
                           return (
                             <button
-                              key={g.reservationId || g.guestId}
+                              key={g.reservationId || g.roomId || g.guestId}
                               type="button"
                               onClick={() => handleSelectTarget(g)}
                               className={`w-full p-2 rounded-lg text-left flex items-center justify-between text-xs transition-colors ${
@@ -379,12 +385,17 @@ export function StaffKycModal({
                                   : 'hover:bg-slate-900 text-slate-300 border border-transparent'
                               }`}
                             >
-                              <div className="flex items-center gap-2">
-                                <span className="font-black text-amber-300 font-mono">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="font-black text-amber-300 font-mono shrink-0">
                                   Room {g.roomNumber}
                                 </span>
-                                <span className="font-semibold text-white">{g.guestName}</span>
-                                {g.phone && <span className="text-[10px] text-slate-400">({g.phone})</span>}
+                                <span className="font-semibold text-white truncate">{g.guestName}</span>
+                                {g.phone && <span className="text-[10px] text-slate-400 shrink-0">({g.phone})</span>}
+                                {g.propertyName && (
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-bold truncate max-w-[110px]">
+                                    {g.propertyName}
+                                  </span>
+                                )}
                               </div>
                               <div>
                                 {g.isVerified ? (

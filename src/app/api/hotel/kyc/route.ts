@@ -71,15 +71,52 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ success: false, message: 'No property selected' }, { status: 400 });
       }
 
+      // If the staff member is on a restaurant property (e.g. rst-0987) or is an owner/admin
+      // with multiple properties in the same organization, include all hotel properties
+      // belonging to the same organization (unless businessType is BOTH_SEPARATE).
+      let targetPropertyIds: string[] = [propertyIdFilter];
+      const prop = await prisma.property.findUnique({
+        where: { id: propertyIdFilter },
+        select: {
+          hmsEnabled: true,
+          type: true,
+          organizationId: true,
+          organization: { select: { businessType: true } },
+        },
+      });
+      const orgId = prop?.organizationId || session.organizationId;
+      const isRestaurantProp = prop && !prop.hmsEnabled && prop.type !== 'HOTEL';
+      const isOwnerOrAdmin = ['HOTEL_ADMIN', 'SUPER_ADMIN', 'ORG_ADMIN', 'ADMIN'].includes(
+        String(session.role || '').toUpperCase()
+      );
+      if (orgId && prop?.organization?.businessType !== 'BOTH_SEPARATE' && (isRestaurantProp || isOwnerOrAdmin)) {
+        const orgHotels = await prisma.property.findMany({
+          where: {
+            organizationId: orgId,
+            OR: [{ hmsEnabled: true }, { type: 'HOTEL' }],
+          },
+          select: { id: true },
+        });
+        if (orgHotels.length > 0) {
+          const hotelIds = orgHotels.map((h) => h.id);
+          targetPropertyIds = isRestaurantProp
+            ? hotelIds
+            : Array.from(new Set([propertyIdFilter, ...hotelIds]));
+        }
+      }
+
       const activeReservations = await prisma.reservation.findMany({
         where: {
           deletedAt: null,
-          propertyId: propertyIdFilter,
+          propertyId: { in: targetPropertyIds },
           status: { in: ['CONFIRMED', 'CHECKED_IN'] },
         },
         orderBy: { arrivalDate: 'desc' },
         take: 100,
         include: {
+          property: {
+            select: { name: true, code: true },
+          },
           guest: {
             include: {
               documents: {
@@ -95,7 +132,7 @@ export async function GET(request: NextRequest) {
         },
       });
 
-      const formatted = activeReservations.map((r) => {
+      const formattedReservations = activeReservations.map((r) => {
         const roomNum = r.rooms?.[0]?.room?.roomNumber || r.assignedRoomId || 'Unassigned';
         const doc = r.guest?.documents?.[0];
         const isVerified = Boolean(doc?.documentUrl || (r.guest?.idType && r.guest?.idNumber));
@@ -106,14 +143,54 @@ export async function GET(request: NextRequest) {
           guestId: r.guestId,
           guestName: `${r.guest?.firstName || ''} ${r.guest?.lastName || ''}`.trim() || 'Guest',
           phone: r.guest?.mobile || '',
+          roomId: r.rooms?.[0]?.roomId || undefined,
           roomNumber: roomNum,
           roomType: r.roomType?.name || 'Standard',
+          propertyName: r.property?.name || '',
+          propertyCode: r.property?.code || '',
           idType: r.guest?.idType || 'Aadhaar Card',
           idNumber: maskId(r.guest?.idNumber),
           isVerified,
           documentUrl: doc?.documentUrl || null,
+          hasActiveGuest: true,
         };
       });
+
+      // Also include all rooms from the target hotel properties that don't currently
+      // have an active reservation so staff can always see & select owner property rooms.
+      const allRooms = await prisma.room.findMany({
+        where: { propertyId: { in: targetPropertyIds } },
+        orderBy: [{ roomNumber: 'asc' }],
+        include: {
+          property: { select: { name: true, code: true } },
+          roomType: { select: { name: true } },
+        },
+      });
+      const activeRoomKeys = new Set(
+        formattedReservations.map((item) => `${item.propertyCode}:${String(item.roomNumber).toLowerCase()}`)
+      );
+      const vacantRooms = allRooms
+        .filter((room) => !activeRoomKeys.has(`${room.property?.code || ''}:${room.roomNumber.toLowerCase()}`))
+        .map((room) => ({
+          reservationId: '',
+          bookingNo: '',
+          status: room.status,
+          guestId: '',
+          guestName: room.status === 'OCCUPIED' ? 'Occupied (Walk-in)' : 'Vacant Room',
+          phone: '',
+          roomId: room.id,
+          roomNumber: room.roomNumber,
+          roomType: room.roomType?.name || 'Standard',
+          propertyName: room.property?.name || '',
+          propertyCode: room.property?.code || '',
+          idType: 'Aadhaar Card',
+          idNumber: '',
+          isVerified: false,
+          documentUrl: null,
+          hasActiveGuest: false,
+        }));
+
+      const formatted = [...formattedReservations, ...vacantRooms];
 
       return NextResponse.json({
         success: true,
@@ -231,6 +308,7 @@ export async function POST(request: NextRequest) {
     const contentType = request.headers.get('content-type') || '';
     let guestId = '';
     let reservationId = '';
+    let roomId = '';
     let idType = 'Aadhaar Card';
     let idNumber = '';
     let uploadedUrl = '';
@@ -249,6 +327,7 @@ export async function POST(request: NextRequest) {
       const formData = await request.formData();
       guestId = (formData.get('guestId') as string) || '';
       reservationId = (formData.get('reservationId') as string) || '';
+      roomId = (formData.get('roomId') as string) || '';
       idType = (formData.get('idType') as string) || 'Aadhaar Card';
       idNumber = (formData.get('idNumber') as string) || '';
       extraEmail = (formData.get('email') as string) || (formData.get('guestEmail') as string) || '';
@@ -276,6 +355,7 @@ export async function POST(request: NextRequest) {
       const body = await request.json();
       guestId = body.guestId || '';
       reservationId = body.reservationId || '';
+      roomId = body.roomId || '';
       idType = body.idType || 'Aadhaar Card';
       idNumber = body.idNumber || '';
       extraEmail = body.email || body.guestEmail || '';
@@ -313,6 +393,32 @@ export async function POST(request: NextRequest) {
         select: { guestId: true }
       });
       if (res?.guestId) guestId = res.guestId;
+    }
+
+    if (!guestId && roomId) {
+      const session = await getSession();
+      if (!session) {
+        return NextResponse.json({ success: false, message: 'Please sign in to attach KYC to a room.' }, { status: 401 });
+      }
+      const room = await prisma.room.findUnique({
+        where: { id: roomId },
+        include: { property: { select: { organizationId: true } } },
+      });
+      if (!room || (session.role !== 'SUPER_ADMIN' && room.property.organizationId !== session.organizationId)) {
+        return denied();
+      }
+      const walkinGuest = await prisma.guest.create({
+        data: {
+          organizationId: room.property.organizationId,
+          firstName: `Room ${room.roomNumber} Guest`,
+          mobile: extraMobile ? extraMobile.trim() : null,
+          email: extraEmail ? extraEmail.trim() : null,
+          address: extraAddress ? extraAddress.trim() : null,
+          idType: idType || null,
+          idNumber: idNumber || null,
+        },
+      });
+      guestId = walkinGuest.id;
     }
 
     if (!guestId) {

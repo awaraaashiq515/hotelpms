@@ -963,6 +963,7 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
 
   /* UI */
   const [activeTab, setActiveTab] = useState<Tab>('ptt')
+  const [tabHistory, setTabHistory] = useState<Tab[]>([])
   const [showKycModal, setShowKycModal] = useState(false)
   const [selectedKycGuest, setSelectedKycGuest] = useState<any | null>(null)
   const [myDiscountInfo, setMyDiscountInfo] = useState<{ maxDiscountPercent: number; usages: any[] }>({ maxDiscountPercent: 0, usages: [] })
@@ -2522,7 +2523,7 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
      Staff come here already authenticated from /login
   ══════════════════════════════════════════════════════ */
   if (!user) return (
-    <div style={{ minHeight: '100dvh', background: '#06080f', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: '"Inter",-apple-system,sans-serif', gap: 16 }}>
+    <div style={{ minHeight: '100dvh', paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)', background: '#06080f', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: '"Inter",-apple-system,sans-serif', gap: 16 }}>
       <div style={{ width: 48, height: 48, border: '3px solid rgba(99,102,241,0.2)', borderTopColor: '#6366f1', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
       <p style={{ fontSize: 12, fontWeight: 700, color: '#475569', letterSpacing: '0.1em', textTransform: 'uppercase' }}>Loading Staff Portal...</p>
       <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
@@ -2544,6 +2545,9 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
 
   /* When user opens tabs — clear corresponding unread badges */
   const handleTabChange = (key: Tab) => {
+    if (key !== activeTab) {
+      setTabHistory(prev => [...prev.slice(-10), activeTab])
+    }
     setActiveTab(key)
     if (key === 'messages') {
       setUnreadCount(0)
@@ -2555,13 +2559,46 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
     }
   }
 
+  const handleGoBack = () => {
+    if (tabHistory.length > 0) {
+      const prevTab = tabHistory[tabHistory.length - 1]
+      setTabHistory(prev => prev.slice(0, -1))
+      setActiveTab(prevTab)
+    } else {
+      setActiveTab('ptt')
+    }
+  }
+
   return (
-    <div style={{ height: '100dvh', maxWidth: 500, margin: '0 auto', background: '#0a0c12', fontFamily: '"Inter",-apple-system,sans-serif', color: '#f1f5f9', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div style={{ height: '100dvh', minHeight: '-webkit-fill-available', maxWidth: 500, margin: '0 auto', background: '#0a0c12', fontFamily: '"Inter",-apple-system,sans-serif', color: '#f1f5f9', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <Toaster richColors position="top-center" theme="dark" />
 
       {/* ━━━ HEADER ━━━ */}
-      <header style={{ flexShrink: 0, padding: '10px 16px', background: 'rgba(255,255,255,0.025)', borderBottom: '1px solid rgba(255,255,255,0.07)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', backdropFilter: 'blur(16px)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <header style={{ flexShrink: 0, padding: 'calc(10px + env(safe-area-inset-top, 0px)) 12px 10px', background: 'rgba(255,255,255,0.025)', borderBottom: '1px solid rgba(255,255,255,0.07)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, backdropFilter: 'blur(16px)', zIndex: 30 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+          {activeTab !== 'ptt' && (
+            <button
+              onClick={handleGoBack}
+              aria-label="Back"
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 9,
+                background: 'rgba(99,102,241,0.16)',
+                border: '1px solid rgba(99,102,241,0.35)',
+                color: '#a5b4fc',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 15,
+                fontWeight: 900,
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              ←
+            </button>
+          )}
           {user.avatarUrl ? (
             <img
               src={user.avatarUrl}
@@ -2571,14 +2608,14 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
           ) : (
             <div style={{ width: 32, height: 32, borderRadius: 9, background: 'linear-gradient(135deg,#6366f1,#818cf8)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, boxShadow: '0 0 12px rgba(99,102,241,0.3)', flexShrink: 0 }}>📻</div>
           )}
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1 }}>{propName}</div>
-            <div style={{ fontSize: 9, color: '#64748b', fontWeight: 700, marginTop: 2, textTransform: 'uppercase', letterSpacing: '0.1em' }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontSize: 12, fontWeight: 900, letterSpacing: '-0.02em', lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{propName}</div>
+            <div style={{ fontSize: 9, color: '#64748b', fontWeight: 700, marginTop: 2, textTransform: 'uppercase', letterSpacing: '0.08em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {user.fullName} · {user.designation || user.staffMember?.designation || (user.role?.name && !user.role.name.includes('Housekeeper') ? user.role.name : 'Waiter')}
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'rgba(255,255,255,0.05)', borderRadius: 7, padding: '3px 9px', border: '1px solid rgba(255,255,255,0.08)' }}>
             <div style={{ width: 6, height: 6, borderRadius: '50%', background: statusColor, boxShadow: `0 0 5px ${statusColor}`, flexShrink: 0 }} />
             <span style={{ fontSize: 9, fontWeight: 800, color: '#94a3b8', letterSpacing: '0.1em', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
@@ -2759,9 +2796,9 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
       )}
 
       {/* ━━━ TABS ━━━ */}
-      <div style={{ flexShrink: 0, display: 'flex', background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid rgba(255,255,255,0.06)', padding: '3px 6px', gap: 3 }}>
+      <div style={{ flexShrink: 0, display: 'flex', overflowX: 'auto', WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid rgba(255,255,255,0.06)', padding: '4px 6px', gap: 3 }}>
         {tabs.map(t => (
-          <button key={t.key} onClick={() => handleTabChange(t.key)} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '7px 4px', borderRadius: 9, border: 'none', cursor: 'pointer', transition: 'all 0.18s', background: activeTab === t.key ? 'rgba(99,102,241,0.18)' : 'transparent', color: activeTab === t.key ? '#818cf8' : '#475569', fontFamily: 'inherit', position: 'relative' }}>
+          <button key={t.key} onClick={() => handleTabChange(t.key)} style={{ flex: '1 0 auto', minWidth: 56, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '7px 6px', borderRadius: 9, border: 'none', cursor: 'pointer', transition: 'all 0.18s', background: activeTab === t.key ? 'rgba(99,102,241,0.18)' : 'transparent', color: activeTab === t.key ? '#818cf8' : '#475569', fontFamily: 'inherit', position: 'relative' }}>
             <span style={{ fontSize: 13, position: 'relative' }}>
               {t.emoji}
               {/* Unread badge — only on Messages tab */}
@@ -2850,7 +2887,33 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
       </div>
 
       {/* ━━━ SCROLLABLE TAB CONTENT ━━━ */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '14px 13px 24px', WebkitOverflowScrolling: 'touch' }}>
+      <div style={{ flex: 1, overflowY: 'auto', padding: '14px 13px calc(24px + env(safe-area-inset-bottom, 0px))', WebkitOverflowScrolling: 'touch' }}>
+        {activeTab !== 'ptt' && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 12, paddingBottom: 10, borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
+            <button
+              onClick={handleGoBack}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '6px 11px',
+                borderRadius: 9,
+                background: 'rgba(255,255,255,0.06)',
+                border: '1px solid rgba(255,255,255,0.1)',
+                color: '#e2e8f0',
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: 'pointer',
+                fontFamily: 'inherit',
+              }}
+            >
+              ← Back
+            </button>
+            <span style={{ fontSize: 11, fontWeight: 800, color: '#94a3b8', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+              {tabs.find(t => t.key === activeTab)?.emoji} {tabs.find(t => t.key === activeTab)?.label}
+            </span>
+          </div>
+        )}
         {(myDiscountInfo.maxDiscountPercent > 0 || myDiscountInfo.usages.length > 0) && (
           <div style={{
             marginBottom: 12,
@@ -3439,20 +3502,30 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
       {showRoomOrderModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: '#090d16', zIndex: 1000, display: 'flex', flexDirection: 'column', color: '#fff', fontFamily: 'inherit' }}>
           {/* Header */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', borderBottom: '1px solid rgba(255,255,255,0.06)', flexShrink: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {selectedRoomNumber && (
-                <button onClick={() => { setSelectedRoomId(''); setSelectedRoomNumber(''); }} style={{ background: 'transparent', border: 'none', color: '#818cf8', cursor: 'pointer', fontSize: 18, display: 'flex', alignItems: 'center', padding: 0 }}>➔</button>
-              )}
-              <span style={{ fontSize: 14, fontWeight: 800, letterSpacing: '0.05em' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 14px 12px', borderBottom: '1px solid rgba(255,255,255,0.06)', flexShrink: 0, background: '#090d16' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <button
+                onClick={() => {
+                  if (selectedRoomNumber) {
+                    setSelectedRoomId('');
+                    setSelectedRoomNumber('');
+                  } else {
+                    setShowRoomOrderModal(false);
+                  }
+                }}
+                style={{ background: 'rgba(99,102,241,0.16)', border: '1px solid rgba(99,102,241,0.35)', borderRadius: 8, color: '#a5b4fc', cursor: 'pointer', fontSize: 12, fontWeight: 800, display: 'flex', alignItems: 'center', padding: '5px 10px', flexShrink: 0 }}
+              >
+                ← Back
+              </button>
+              <span style={{ fontSize: 14, fontWeight: 800, letterSpacing: '0.03em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {!selectedRoomNumber ? '🏨 Select Hotel Room' : `🛎️ Room ${selectedRoomNumber} — Order`}
               </span>
             </div>
-            <button onClick={() => setShowRoomOrderModal(false)} style={{ background: 'rgba(255,255,255,0.05)', border: 'none', borderRadius: '50%', width: 28, height: 28, color: '#94a3b8', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>✕</button>
+            <button onClick={() => setShowRoomOrderModal(false)} style={{ background: 'rgba(255,255,255,0.05)', border: 'none', borderRadius: '50%', width: 28, height: 28, color: '#94a3b8', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>✕</button>
           </div>
 
           {/* Modal Content */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
+          <div style={{ flex: 1, overflowY: 'auto', padding: '16px 16px calc(20px + env(safe-area-inset-bottom, 0px))', WebkitOverflowScrolling: 'touch' }}>
             {!selectedRoomNumber ? (
               /* ── Step 1: Room Selector ── */
               <div>
@@ -3689,22 +3762,29 @@ export default function StaffPortalPage({ params }: { params: Promise<{ property
       {showOrderModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: '#090d16', zIndex: 1000, display: 'flex', flexDirection: 'column', color: '#fff', fontFamily: 'inherit' }}>
           {/* Header */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', borderBottom: '1px solid rgba(255,255,255,0.06)', flexShrink: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {orderTableId && (
-                <button onClick={() => setOrderTableId('')} style={{ background: 'transparent', border: 'none', color: '#818cf8', cursor: 'pointer', fontSize: 18, display: 'flex', alignItems: 'center', padding: 0 }}>
-                  ➔
-                </button>
-              )}
-              <span style={{ fontSize: 14, fontWeight: 800, letterSpacing: '0.05em' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 14px 12px', borderBottom: '1px solid rgba(255,255,255,0.06)', flexShrink: 0, background: '#090d16' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <button
+                onClick={() => {
+                  if (orderTableId) {
+                    setOrderTableId('');
+                  } else {
+                    setShowOrderModal(false);
+                  }
+                }}
+                style={{ background: 'rgba(99,102,241,0.16)', border: '1px solid rgba(99,102,241,0.35)', borderRadius: 8, color: '#a5b4fc', cursor: 'pointer', fontSize: 12, fontWeight: 800, display: 'flex', alignItems: 'center', padding: '5px 10px', flexShrink: 0 }}
+              >
+                ← Back
+              </button>
+              <span style={{ fontSize: 14, fontWeight: 800, letterSpacing: '0.03em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {!orderTableId ? 'Select Dining Table' : `Menu: ${dbTables.find(t => t.id === orderTableId)?.name || 'Order'}`}
               </span>
             </div>
-            <button onClick={() => setShowOrderModal(false)} style={{ background: 'rgba(255,255,255,0.05)', border: 'none', borderRadius: '50%', width: 28, height: 28, color: '#94a3b8', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>✕</button>
+            <button onClick={() => setShowOrderModal(false)} style={{ background: 'rgba(255,255,255,0.05)', border: 'none', borderRadius: '50%', width: 28, height: 28, color: '#94a3b8', fontSize: 12, fontWeight: 800, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>✕</button>
           </div>
 
           {/* Modal Content */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '16px' }}>
+          <div style={{ flex: 1, overflowY: 'auto', padding: '16px 16px calc(20px + env(safe-area-inset-bottom, 0px))', WebkitOverflowScrolling: 'touch' }}>
             {!orderTableId ? (
               /* --- Step 1: Table Selector --- */
               <div>
