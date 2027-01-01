@@ -8,6 +8,8 @@ import {
   Tag, BadgePercent, Percent,
 } from 'lucide-react';
 import { PosDiscountApprovalModal } from '@/components/discounts/PosDiscountApprovalModal';
+// The same slab function the server bills with, so the two cannot drift.
+import { accommodationGstRate } from '@/lib/hotel/gst-service';
 
 export interface RoomTypeOption {
   id: string;
@@ -118,7 +120,11 @@ export function AdminBookRoomModal({
   const [isScanning, setIsScanning] = useState(false);
 
   // Billing & Discount
-  const [gstRate, setGstRate] = useState<number>(12); // Default 12% GST
+  // null means follow the statutory slab, derived from the tariff below. Set to
+  // a number only when the operator picks a rate by hand. This was previously
+  // initialised to a flat 12 percent, a rate withdrawn for accommodation on
+  // 18 Jul 2022; see tests/unit/accommodation-rate-pickers.spec.ts.
+  const [gstRateOverride, setGstRateOverride] = useState<number | null>(null);
   const [discountType, setDiscountType] = useState<'FIXED' | 'PERCENT'>('FIXED');
   const [discountValue, setDiscountValue] = useState<string>('0');
   const [discountReason, setDiscountReason] = useState<string>('Owner Special Concession');
@@ -222,6 +228,13 @@ export function AdminBookRoomModal({
   }, [grossSubTotal, discountType, discountNum]);
 
   const netSubTotal = Math.max(0, grossSubTotal - discountAmount);
+  // The rate actually billed: the operator's choice if they made one, else the
+  // statutory slab for this tariff and arrival date. accommodationGstRate is the
+  // same helper the server bills with, so the two cannot drift apart.
+  const gstRate = gstRateOverride ?? accommodationGstRate(
+    selectedRoomType?.baseRate || 0,
+    arrivalDate || undefined,
+  );
   const gstAmount = gstRate > 0 ? Math.round((netSubTotal * gstRate) / 100) : 0;
   const grandTotalCalculated = netSubTotal + gstAmount;
 
@@ -1138,13 +1151,12 @@ export function AdminBookRoomModal({
                 </label>
                 <select
                   value={gstRate}
-                  onChange={e => setGstRate(Number(e.target.value))}
+                  onChange={e => setGstRateOverride(Number(e.target.value))}
                   className="w-full h-10 px-3.5 rounded-xl bg-slate-950 border border-slate-700/80 text-xs text-white font-bold focus:outline-none"
                 >
-                  <option value={0}>0% (Tax Exempted)</option>
-                  <option value={5}>5% (Budget Hotel)</option>
-                  <option value={12}>12% (Standard GST)</option>
-                  <option value={18}>18% (Luxury / Premium)</option>
+                  <option value={0}>0% (complimentary / exempt)</option>
+                  <option value={5}>5% (tariff up to &#8377;7,500/night)</option>
+                  <option value={18}>18% (tariff above &#8377;7,500/night)</option>
                 </select>
               </div>
 
